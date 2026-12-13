@@ -28,6 +28,7 @@ use std::{
 };
 
 /// Binds the provider's redirect back to the browser that started it.
+const GITHUB: &str = "https://github.com";
 const STATE_COOKIE: &str = "__Host-rmail-sso";
 const PENDING_TTL: Duration = Duration::from_secs(600);
 
@@ -128,6 +129,13 @@ async fn fetch_json<T: serde::de::DeserializeOwned>(request: Request<Body>) -> O
 }
 
 async fn discover(issuer: &str) -> Option<Discovery> {
+    if issuer == GITHUB {
+        return Some(Discovery {
+            issuer: GITHUB.into(),
+            authorization_endpoint: "https://github.com/login/oauth/authorize".into(),
+            token_endpoint: "https://github.com/login/oauth/access_token".into(),
+        });
+    }
     let uri: Uri = format!("{issuer}/.well-known/openid-configuration")
         .parse()
         .ok()?;
@@ -167,8 +175,9 @@ async fn start<S: Store>(
     let (state, nonce, verifier) = (random(), random(), random());
     let challenge = URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()));
     let separator = if found.authorization_endpoint.contains('?') { '&' } else { '?' };
+    let scope = if settings.issuer == GITHUB { "user%3Aemail".into() } else { format!("openid%20email&nonce={nonce}") };
     let location = format!(
-        "{}{separator}response_type=code&client_id={}&redirect_uri={}&scope=openid%20email&state={state}&nonce={nonce}&code_challenge={challenge}&code_challenge_method=S256",
+        "{}{separator}response_type=code&client_id={}&redirect_uri={}&scope={scope}&state={state}&code_challenge={challenge}&code_challenge_method=S256",
         found.authorization_endpoint,
         encode(&settings.client_id),
         encode(&redirect_uri),
@@ -238,7 +247,17 @@ fn verified_email(claims: &Value, pending: &Pending, client_id: &str) -> Option<
         _ => false,
     };
     let fresh = claims["exp"].as_i64().is_some_and(|exp| exp > now - 60);
-    let issuer_ok = claims["iss"].as_str().map(|i| i.trim_end_matches('/')) == Some(&pending.issuer);
+    let google = pending.issuer == "https://accounts.google.com";
+    let issuer = claims["iss"].as_str().map(|i| i.trim_end_matches('/'));
+    let issuer_ok = issuer == Some(&pending.issuer) || (google && issuer == Some("accounts.google.com"));
+    if google {
+        let email = claims["email"].as_str()?;
+        let hosted = claims["hd"].as_str().is_some_and(|domain| !domain.is_empty());
+        if claims["email_verified"].as_bool() != Some(true)
+            || !(email.to_ascii_lowercase().ends_with("@gmail.com") || hosted) {
+            return None;
+        }
+    }
     let nonce_ok = claims["nonce"].as_str() == Some(&pending.nonce);
     // Providers that report e-mail verification must say it is verified.
     let email_ok = claims["email_verified"]
@@ -248,6 +267,24 @@ fn verified_email(claims: &Value, pending: &Pending, client_id: &str) -> Option<
     (audience_ok && fresh && issuer_ok && nonce_ok && email_ok)
         .then(|| claims["email"].as_str().map(str::to_owned))
         .flatten()
+}
+
+#[derive(Deserialize)]
+struct GithubEmail {
+    email: String,
+    primary: bool,
+    verified: bool,
+}
+
+async fn github_email(tokens: &Value) -> Option<String> {
+    let token = tokens["access_token"].as_str()?;
+    let request = Request::get("https://api.github.com/user/emails?per_page=100")
+        .header(header::USER_AGENT, "Berry-Mail")
+        .header(header::ACCEPT, "application/vnd.github+json")
+        .header(header::AUTHORIZATION, format!("Bearer {token}"))
+        .body(Body::empty()).ok()?;
+    fetch_json::<Vec<GithubEmail>>(request).await?.into_iter()
+        .find(|email| email.primary && email.verified).map(|email| email.email)
 }
 
 async fn callback<S: Store>(
@@ -304,11 +341,11 @@ async fn callback<S: Store>(
     let Some(tokens) = fetch_json::<Value>(request).await else {
         return fail("sso_unreachable");
     };
-    let Some(email) = tokens["id_token"]
+    let email = if pending.issuer == GITHUB { github_email(&tokens).await } else { tokens["id_token"]
         .as_str()
         .and_then(claims)
-        .and_then(|c| verified_email(&c, &pending, &settings.client_id))
-    else {
+        .and_then(|c| verified_email(&c, &pending, &settings.client_id)) };
+    let Some(email) = email else {
         return fail("sso_failed");
     };
     match work(move || Ok(core.sso_login(&email)?)).await {

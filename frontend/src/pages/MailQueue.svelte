@@ -79,6 +79,10 @@
   /** 자세히 보는 항목(시트). 목록이 바뀌면 새 목록의 같은 항목으로 바꾼다. */
   let openId = $state<number | null>(null), sheetOpen = $state(false);
   const opened = $derived(page.items.find((entry) => entry.id === openId) ?? null);
+  function showDetails(id: number) {
+    openId = id;
+    sheetOpen = true;
+  }
   const STATES = ["pending", "sending", "delivered", "failed", "cancelled"] as const;
   const total = $derived(STATES.reduce((sum, state) => sum + page.counts[state], 0));
   const count = (n: number) => n.toLocaleString(lang);
@@ -135,6 +139,8 @@
   }
   /** 상태 아래 한 줄 사유. 실패는 수신 서버 응답의 뜻, 대기는 일시 오류의 뜻이 있으면 그것을 쓴다. */
   function reason(entry: Entry) {
+    if (entry.state === "failed" && entry.last_code === 550 && entry.failure_status === "5.7.2" &&
+        entry.recipient.toLowerCase().endsWith("@naver.com")) return t("queueNaverAuthentication");
     const label = entry.failure_status ? failureLabels[entry.failure_status] : undefined;
     if (entry.state === "failed") return t(label ?? "queuePermanent");
     if (entry.state === "pending" && label) return t(label);
@@ -193,10 +199,16 @@
         </div>
         {#each page.items as entry (entry.id)}
           <section class="entry" aria-label={entry.recipient}>
-            <h2><button type="button" class="open" aria-haspopup="dialog" onclick={() => { openId = entry.id; sheetOpen = true; }}>{entry.recipient}</button></h2>
+            <h2><button type="button" class="open" aria-haspopup="dialog" onclick={() => showDetails(entry.id)}>{entry.recipient}</button></h2>
             <div class="sub meta">{t("queueSender")} {entry.sender} · {time(entry.created)}</div>
+            {#if entry.state === "failed"}
+              <button type="button" class="badge failure" aria-haspopup="dialog" onclick={() => showDetails(entry.id)}>
+                <Badge tone="danger" icon={icons.failed}>{t("queueShort_failed")}</Badge>
+              </button>
+            {:else}
             <span class="badge"><Badge tone={tones[entry.state]} icon={icons[entry.state]}>{t("queueShort_" + entry.state)}</Badge></span>
             <div class="sub reason">{reason(entry)}</div>
+            {/if}
             <div class="tries"><span class="number">{count(entry.attempts)}</span></div>
             <div class="next" title={entry.state === "pending" ? time(entry.due) : undefined}>{next(entry)}</div>
             <div class="summary">{shortReason(entry)} · {t("queueTriesCount").replace("{n}", count(entry.attempts))} · {next(entry)}</div>
@@ -206,9 +218,8 @@
       </div>
     {/if}
     {#snippet footer()}
-      <span>{page.items.length ? range : ""}</span>
       <span class="pager">
-        <Button variant="secondary" size="small" icon="refresh" label={t("refreshMail")} disabled={busy} onclick={() => act(() => navigate(cursors))}/>
+        {#if page.items.length}<span>{range}</span>{/if}
         <Button variant="secondary" size="small" disabled={busy || cursors.length <= 1}
           onclick={() => act(() => navigate(cursors.slice(0, -1)))}>{t("queuePreviousShort")}</Button>
         <Button variant="secondary" size="small" disabled={busy || page.next === null}
@@ -220,28 +231,30 @@
 
 {#if opened}
   {@const entry = opened}
-  <BottomSheet bind:open={sheetOpen} label={t("queueDetails").replace("{recipient}", entry.recipient)} closeLabel={t("closeMenu")}>
+  <BottomSheet centered bind:open={sheetOpen} label={t("queueDetails").replace("{recipient}", entry.recipient)} closeLabel={t("closeMenu")}>
     {#snippet header()}<span class="sheet-title">{entry.recipient}</span>{/snippet}
     <div class="details">
       <Badge tone={tones[entry.state]} icon={icons[entry.state]}>{t("queueShort_" + entry.state)}</Badge>
-      <dl>
-        <div><dt>{t("queueReason")}</dt><dd>{reason(entry)}</dd></div>
-        <div><dt>{t("queueSender")}</dt><dd class="mono">{entry.sender}</dd></div>
-        <div><dt>{t("queueAcceptedAt")}</dt><dd>{time(entry.created)}</dd></div>
-        <div><dt>{t("queueAttempts")}</dt><dd>{count(entry.attempts)}</dd></div>
-        <div><dt>{t("queueDue")}</dt><dd>{next(entry)}{entry.state === "pending" ? " · " + time(entry.due) : ""}</dd></div>
-        {#if entry.state === "pending"}<div><dt>{t("queueExpires")}</dt><dd>{time(entry.expires)}</dd></div>{/if}
-        {#if entry.last_attempt_at != null}<div><dt>{t("queueLastAttempt")}</dt><dd>{time(entry.last_attempt_at)}</dd></div>{/if}
+      <div class="detail-frame">
+        <table aria-label={t("queueDetails").replace("{recipient}", entry.recipient)}><tbody>
+        <tr><th scope="row">{t("queueReason")}</th><td>{reason(entry)}</td></tr>
+        <tr><th scope="row">{t("queueSender")}</th><td class="mono">{entry.sender}</td></tr>
+        <tr><th scope="row">{t("queueAcceptedAt")}</th><td>{time(entry.created)}</td></tr>
+        <tr><th scope="row">{t("queueAttempts")}</th><td>{count(entry.attempts)}</td></tr>
+        <tr><th scope="row">{t("queueDue")}</th><td>{next(entry)}{entry.state === "pending" ? " · " + time(entry.due) : ""}</td></tr>
+        {#if entry.state === "pending"}<tr><th scope="row">{t("queueExpires")}</th><td>{time(entry.expires)}</td></tr>{/if}
+        {#if entry.last_attempt_at != null}<tr><th scope="row">{t("queueLastAttempt")}</th><td>{time(entry.last_attempt_at)}</td></tr>{/if}
         {#if entry.last_code !== null}
           {@const detail = entry.last_temporary_status ?? (entry.failure_status === "5.0.0" || entry.failure_status === "5.4.7" ? null : entry.failure_status)}
-          <div><dt>{t("queueCode")}</dt><dd class="mono">{entry.last_code}{detail ? " " + detail : ""}</dd></div>
+          <tr><th scope="row">{t("queueCode")}</th><td class="mono">{entry.last_code}{detail ? " " + detail : ""}</td></tr>
         {:else if entry.state === "failed" && entry.failure_status}
-          <div><dt>{t("queueCode")}</dt><dd class="mono">{entry.failure_status}</dd></div>
+          <tr><th scope="row">{t("queueCode")}</th><td class="mono">{entry.failure_status}</td></tr>
         {/if}
         {#if entry.failure_notice}
-          <div><dt>{t("queueNotice")}</dt><dd>{t("queueNotice_" + entry.failure_notice.state)}{#if entry.failure_notice.state === "deferred"}<br />{t("queueNoticeRetry")} · {time(entry.failure_notice.retry_at)}{/if}</dd></div>
+          <tr><th scope="row">{t("queueNotice")}</th><td>{t("queueNotice_" + entry.failure_notice.state)}{#if entry.failure_notice.state === "deferred"}<br />{t("queueNoticeRetry")} · {time(entry.failure_notice.retry_at)}{/if}</td></tr>
         {/if}
-      </dl>
+        </tbody></table>
+      </div>
       {#if entry.state === "pending" || entry.state === "failed"}<div class="sheet-ops">{@render actions(entry)}</div>{/if}
     </div>
   </BottomSheet>
@@ -331,6 +344,7 @@
   .badge {
     grid-area: 1 / 2;
   }
+  .failure { position: relative; display: inline-grid; grid-row: 1 / 3; place-self: center; place-items: center; padding: 0; border: 0; background: transparent; font: inherit; cursor: pointer; }
   .reason {
     grid-area: 2 / 2;
     align-self: start;
@@ -361,7 +375,10 @@
   .pager {
     display: flex;
     gap: var(--space-sm);
-    margin-inline-start: auto;
+    width: 100%;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
   }
   .sheet-title {
     overflow: hidden;
@@ -374,28 +391,32 @@
     gap: var(--space-md);
     padding-bottom: var(--space-sm);
   }
-  dl {
-    display: grid;
-    gap: var(--space-sm);
+  .details > :global(.DesignBadge.danger) { place-self: center; }
+  .detail-frame {
     width: 100%;
-    margin: 0;
+    overflow: hidden;
+    border: var(--size-border) solid var(--color-divider);
+    border-radius: var(--radius-lg);
   }
-  dl > div {
-    display: grid;
-    grid-template-columns: calc(var(--space-xxxl) * 3) minmax(0, 1fr);
-    gap: var(--space-md);
-  }
-  dt {
-    color: var(--color-text-secondary);
-  }
-  dd {
-    margin: 0;
+  .detail-frame table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  .detail-frame th, .detail-frame td {
+    padding: var(--space-sm) var(--space-md);
+    text-align: start;
+    vertical-align: top;
     overflow-wrap: anywhere;
   }
+  .detail-frame th {
+    width: 32%;
+    background: var(--color-surface);
+    color: var(--color-text-secondary);
+    font-weight: var(--text-body-bold-weight);
+  }
+  .detail-frame tr + tr { border-top: var(--size-border) solid var(--color-divider); }
   .mono {
     font-family: var(--font-family-mono);
   }
   .sheet-ops {
+    justify-self: end;
     display: flex;
     gap: var(--space-sm);
   }

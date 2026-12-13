@@ -7,7 +7,6 @@
   import Badge from "../design/DesignBadge.svelte";
   import Card from "../design/DesignCard.svelte";
   import Icon from "../design/DesignIcon.svelte";
-  import PageTitle from "../design/Widgets/PageTitle.svelte";
   import { api, ApiError, type Page } from "../services/api";
   type Session = {
     id: number;
@@ -165,11 +164,35 @@
 
 
 <div class="page">
-  <PageTitle title={t("accountSecurity")}/>
+  <h2>{t("accountSecurity")}</h2>
   {#if notice}<div role="status">{t(notice)}</div>{/if}
-  <!-- 넓은 화면은 같은 너비 두 칸이다. 왼쪽은 인증·세션·기록, 오른쪽은 비밀번호 변경. -->
   <div class="columns">
     <div class="stack">
+      <Card icon="security" title={t("securityPassword")} subtitle={t("securityPasswordHelp")}>
+        <form
+          onsubmit={(e) => {
+            e.preventDefault();
+            void act(change);
+          }}
+        >
+          <Password
+            label={t("securityOld")}
+            show={t("showPassword")}
+            hide={t("hidePassword")}
+            bind:value={current}
+            autocomplete="current-password"
+            disabled={busy}
+          />
+          <NewPasswordFields {t} {busy} bind:replacement bind:confirmation />
+          <div class="actions end">
+            <Button
+              type="submit"
+              disabled={busy || !current || !replacement || !confirmation}
+              >{t("securityPassword")}</Button
+            >
+          </div>
+        </form>
+      </Card>
       <Card>
         <section class="factor" aria-labelledby={factorId}>
           <div class="factor-row">
@@ -200,6 +223,8 @@
           {/if}
         </section>
       </Card>
+    </div>
+    <div class="stack">
       <Card icon="monitor" title={t("securitySessions")} flush>
         {#each sessions?.items ?? [] as row (row.id)}
           <div class="row item">
@@ -261,31 +286,6 @@
         </Card>
       {/if}
     </div>
-    <Card icon="security" title={t("securityPassword")} subtitle={t("securityPasswordHelp")}>
-      <form
-        onsubmit={(e) => {
-          e.preventDefault();
-          void act(change);
-        }}
-      >
-        <Password
-          label={t("securityOld")}
-          show={t("showPassword")}
-          hide={t("hidePassword")}
-          bind:value={current}
-          autocomplete="current-password"
-          disabled={busy}
-        />
-        <NewPasswordFields {t} {busy} bind:replacement bind:confirmation />
-        <div class="actions end">
-          <Button
-            type="submit"
-            disabled={busy || !current || !replacement || !confirmation}
-            >{t("securityPassword")}</Button
-          >
-        </div>
-      </form>
-    </Card>
   </div>
 </div>
 

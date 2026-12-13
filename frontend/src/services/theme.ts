@@ -1,19 +1,16 @@
 const key = "rmail.theme";
-export const themes = ["strawberry", "raspberry", "blueberry"] as const;
+export const themes = ["dark", "light", "system"] as const;
 type Theme = typeof themes[number];
 
-// Strawberry (the default) and blueberry are the token file's light and dark palettes. Raspberry is an extra
-// dark theme generated into themes.css. The attribute is always set so the device's dark mode does not switch palettes.
-const slot: Record<Theme, string> = { strawberry: "light", raspberry: "raspberry", blueberry: "dark" };
-
 function parse(value: string | null): Theme {
-  if (value === "blueberry" || value === "dark") return "blueberry";
-  if (value === "raspberry") return "raspberry";
-  return "strawberry";
+  if (value === "raspberry" || value === "blueberry" || value === "dark") return "dark";
+  if (value === "strawberry" || value === "light") return "light";
+  return "system";
 }
 
 function apply(theme: Theme): Theme {
-  document.documentElement.dataset.theme = slot[theme];
+  if (theme === "system") delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = theme;
   return theme;
 }
 
@@ -21,7 +18,7 @@ export function loadTheme(): Theme {
   try {
     return apply(parse(localStorage.getItem(key)));
   } catch {
-    return apply("strawberry");
+    return apply("system");
   }
 }
 

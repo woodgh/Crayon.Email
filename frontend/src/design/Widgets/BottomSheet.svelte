@@ -6,6 +6,7 @@
     label,
     closeLabel,
     bar = false,
+    centered = false,
     header,
     children,
   }: {
@@ -13,6 +14,7 @@
     label: string;
     closeLabel: string;
     bar?: boolean;
+    centered?: boolean;
     header?: Snippet;
     children: Snippet;
   } = $props();
@@ -42,7 +44,7 @@
   }}
 />
 {#if open}
-  <div class="BottomSheet">
+  <div class="BottomSheet" class:centered>
     <button type="button" class="backdrop" tabindex="-1" aria-hidden="true" onclick={() => (open = false)}></button>
     <!-- 제목(header)이 없으면 닫기 단추는 첫 내용 줄의 오른쪽 끝에 놓인다. -->
     <div class="sheet" class:bar bind:this={sheet} role="dialog" aria-modal="true" aria-label={label}>
@@ -69,6 +71,15 @@
     padding: 0 var(--tab-bar-inset) calc(var(--tab-bar-inset) + env(safe-area-inset-bottom, 0px));
     overflow-y: auto;
     overscroll-behavior: contain;
+  }
+  .centered {
+    align-items: safe center;
+    padding: var(--space-md);
+  }
+  .centered .sheet {
+    width: min(100%, var(--breakpoint-regular));
+    margin: 0;
+    padding: var(--space-lg);
   }
   .backdrop {
     position: fixed;

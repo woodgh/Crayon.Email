@@ -7122,3 +7122,44 @@ fn mailbox_invites_are_scoped_and_consumed_only_on_success() {
     assert!(matches!(f.core.admin_send_markdown(&f.admin, invited.id, "admin@example.com".into(),
         "Test".into(), "Test".into(), None), Err(Error::Denied)));
 }
+
+#[test]
+fn account_backup_filters_archive_at_both_period_boundaries() {
+    let f = setup(0, 0);
+    let db = Connection::open(f.dir.path().join("database/mailserver.db")).unwrap();
+    for date in [99, 100, 199, 200] {
+        let uid = f.core.append(&f.user, f.mailbox, MESSAGE).unwrap();
+        db.execute("UPDATE entries SET internal_date=? WHERE mailbox=? AND uid=?",
+            rusqlite::params![date, f.mailbox, uid]).unwrap();
+    }
+    let dates = |period| {
+        let file = f.core.account_mail_backup_period(&f.admin, period).unwrap();
+        tar::Archive::new(file).entries().unwrap().filter_map(|entry| {
+            let entry = entry.unwrap();
+            entry.path().unwrap().extension().is_some_and(|ext| ext == "eml")
+                .then(|| entry.header().mtime().unwrap())
+        }).collect::<Vec<_>>()
+    };
+    assert_eq!(dates(None), [99, 100, 199, 200]);
+    assert_eq!(dates(Some((100, 200))), [100, 199]);
+    assert!(dates(Some((201, 300))).is_empty());
+}
+
+#[test]
+fn creator_configures_confirmed_forwarding_for_the_selected_account() {
+    let f = setup(0, 0);
+    let target = Some(f.account);
+    let remote = "target@remote.test";
+    assert!(f.core.destination_for(&f.user, target).is_err());
+    assert!(f.core.set_forward_route_for(&f.admin, target, Some(remote.into())).is_err());
+    f.core.request_destination_for(&f.admin, target, remote).unwrap();
+    let job = f.core.claim_delivery().unwrap().unwrap();
+    let mut body = String::new();
+    f.core.delivery_body(&job).unwrap().read_to_string(&mut body).unwrap();
+    let code = body.lines().find(|line| line.len() == 64 && line.bytes().all(|b| b.is_ascii_hexdigit())).unwrap();
+    f.core.confirm_destination_for(&f.admin, target, code.into()).unwrap();
+    f.core.set_forward_route_for(&f.admin, target, Some(remote.into())).unwrap();
+    assert!(f.core.destination(&f.user).unwrap().enabled);
+    f.core.set_forward_route_for(&f.admin, target, None).unwrap();
+    assert!(!f.core.destination(&f.user).unwrap().enabled);
+}

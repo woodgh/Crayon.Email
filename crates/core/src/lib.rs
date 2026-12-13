@@ -402,7 +402,7 @@ pub trait Records: MailboxRecords + DraftRecords + SpamRecords + DestinationReco
 }
 
 pub trait Store: Clone + Send + Sync + 'static {
-    fn account_mail_archive(&self, actor: Id) -> Result<File>;
+    fn account_mail_archive(&self, actor: Id, period: Option<(i64, i64)>) -> Result<File>;
     fn backup_names(&self, after: &str, limit: u16) -> Result<Vec<String>>;
     fn restore_server_snapshot(&self, actor: Id, name: &str) -> Result<()>;
     fn verify_server_snapshot(&self, actor: Id, name: &str) -> Result<()>;
@@ -508,8 +508,15 @@ impl<S: Store> MailCore<S> {
     }
 
     pub fn account_mail_backup(&self, session: &SessionToken) -> Result<File> {
+        self.account_mail_backup_period(session, None)
+    }
+
+    pub fn account_mail_backup_period(&self, session: &SessionToken, period: Option<(i64, i64)>) -> Result<File> {
         let actor = self.authorized(session, |_, actor| Ok(actor))?;
-        let archive = self.0.account_mail_archive(actor)?;
+        if period.is_some_and(|(start, until)| start >= until) {
+            return Err(Error::Invalid);
+        }
+        let archive = self.0.account_mail_archive(actor, period)?;
         self.authorized(session, move |_, current| require(current == actor))?;
         Ok(archive)
     }

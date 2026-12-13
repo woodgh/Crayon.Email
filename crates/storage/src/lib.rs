@@ -801,7 +801,7 @@ impl LocalStore {
 }
 
 impl Store for LocalStore {
-    fn account_mail_archive(&self, actor: i64) -> Result<File> { self.export_account_mail(actor) }
+    fn account_mail_archive(&self, actor: i64, period: Option<(i64, i64)>) -> Result<File> { self.export_account_mail(actor, period) }
     fn backup_names(&self, after: &str, limit: u16) -> Result<Vec<String>> {
         backup::names(&self.0.directory.path.join("backups"), after, limit).map_err(io_error)
     }

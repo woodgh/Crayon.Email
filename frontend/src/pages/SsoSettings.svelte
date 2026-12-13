@@ -4,28 +4,30 @@
   import Button from "../design/DesignButton.svelte";
   import Field from "../design/DesignTextField.svelte";
   import Password from "../design/DesignPasswordField.svelte";
-  import PageTitle from "../design/Widgets/PageTitle.svelte";
-  import SignupSetting from "../auth/SignupSetting.svelte";
+  import Card from "../design/DesignCard.svelte";
+
   /** 서버 관리자의 SSO(OpenID Connect) 제공자 관리: 목록, 추가, 삭제와 등록할 Redirect URI. */
-  let { t, busy, act }: {
+  let { service, t, busy, act }: {
+    service: "Google" | "GitHub";
     t: (key: string) => string;
     busy: boolean;
     act: (fn: () => Promise<void>) => Promise<void>;
   } = $props();
+  const issuer = $derived(service === "Google" ? "https://accounts.google.com" : "https://github.com");
   type Provider = { id: number; name: string; issuer: string; client_id: string };
   let providers = $state<Provider[] | null>(null),
     redirect = $state(""),
     copied = $state(false);
-  let name = $state(""), issuer = $state(""), clientId = $state(""), secret = $state("");
+  let clientId = $state(""), secret = $state("");
   async function load() {
     const result = await api<{ providers: Provider[]; redirect_uri: string | null }>("system/sso");
-    providers = result.providers;
+    providers = result.providers.filter(provider => provider.issuer === issuer);
     redirect = result.redirect_uri ?? "";
   }
-  onMount(() => void act(load));
+  onMount(() => { void load().catch(() => act(load)); });
   async function add() {
-    await api("system/sso", "POST", { name: name.trim(), issuer: issuer.trim(), client_id: clientId.trim(), client_secret: secret });
-    name = issuer = clientId = secret = "";
+    await api("system/sso", "POST", { name: service, issuer, client_id: clientId.trim(), client_secret: secret });
+    clientId = secret = "";
     await load();
   }
   async function remove(provider: Provider) {
@@ -41,9 +43,8 @@
 </script>
 
 <div class="SsoSettings">
-  <PageTitle title={t("ssoMenu")}/>
-  <SignupSetting {t} {busy} {act}/>
-  <p class="lead">{t("ssoHelp")}</p>
+  <Card icon={service === "Google" ? "google" : "github"} title={t("signInWithSso").replace("{name}", service)}>
+  <p class="lead">{t(service === "Google" ? "googleLoginHelp" : "githubLoginHelp")}</p>
   {#if redirect}<section class="redirect">
     <h2>{t("ssoRedirectUri")}</h2>
     <p class="note">{t("ssoRedirectHelp")}</p>
@@ -60,14 +61,12 @@
       {/each}
     </ul>{/if}
   </section>
-  <form onsubmit={(e) => { e.preventDefault(); void act(add); }}>
-    <h2>{t("ssoAdd")}</h2>
-    <Field label={t("ssoName")} bind:value={name} disabled={busy} hint={t("ssoNameHint")}/>
-    <Field label={t("ssoIssuer")} bind:value={issuer} disabled={busy} placeholder="https://accounts.google.com" hint={t("ssoIssuerHint")}/>
+  {#if providers && !providers.length}<form onsubmit={(e) => { e.preventDefault(); void act(add); }}>
     <Field label="Client ID" bind:value={clientId} disabled={busy}/>
     <Password label="Client Secret" show={t("showPassword")} hide={t("hidePassword")} bind:value={secret} autocomplete="new-password" disabled={busy}/>
-    <div><Button type="submit" disabled={busy || !name.trim() || !issuer.trim() || !clientId.trim() || !secret}>{t("ssoAdd")}</Button></div>
-  </form>
+    <div><Button type="submit" disabled={busy || !clientId.trim() || !secret}>{t("ssoAdd")}</Button></div>
+  </form>{/if}
+  </Card>
 </div>
 
 <style>
@@ -78,7 +77,7 @@
   }
   .SsoSettings {
     gap: var(--space-xl);
-    max-width: calc(var(--space-xxxl) * 12);
+    width: 100%;
   }
   h2 {
     margin: 0;

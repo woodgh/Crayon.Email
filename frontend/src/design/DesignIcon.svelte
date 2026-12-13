@@ -1,6 +1,8 @@
 <script module lang="ts">
   /** 프로젝트 아이콘 세트. 24×24 격자, 선 굵기 1.75로 통일한다. */
   const paths = {
+    google: "",
+    github: "M9 21v-3c-4 1-4-2-6-2m12 5v-3c0-1-.3-1.7-1-2 3-.4 6-1.5 6-6a5 5 0 0 0-1.3-3.4 4.5 4.5 0 0 0-.1-3.6s-1.3-.4-3.9 1.3a13 13 0 0 0-6.4 0C5.7 2.6 4.4 3 4.4 3a4.5 4.5 0 0 0-.1 3.6A5 5 0 0 0 3 10c0 4.5 3 5.6 6 6-.6.4-1 1-1 2",
     warning: "M12 3 22 21H2zM12 9v5M12 17v.25",
     wand: "M3 18l11-11 3 3L6 21zM11 10l3 3M6 3v4M4 5h4M19 2v4M17 4h4M20 13v4M18 15h4",
     overview: "M3 3h7v9H3zM14 3h7v5h-7zM14 12h7v9h-7zM3 16h7v5H3z",
@@ -59,7 +61,14 @@
 </script>
 
 <svg data-icon={name} class="DesignIcon" class:large viewBox="0 0 24 24" aria-hidden="true">
-  <path d={paths[name]} />
+  {#if name === "google"}
+    <g stroke="none">
+      <path fill="#4285F4" d="M21.8 12.2c0-.7-.1-1.4-.2-2.1H12v4h5.5a4.7 4.7 0 0 1-2 3.1v2.6h3.3c1.9-1.8 3-4.4 3-7.6Z"/>
+      <path fill="#34A853" d="M12 22c2.7 0 5-.9 6.8-2.5l-3.3-2.6c-.9.6-2 .9-3.5.9-2.6 0-4.8-1.7-5.6-4.1H3v2.7A10 10 0 0 0 12 22Z"/>
+      <path fill="#FBBC05" d="M6.4 13.7a6 6 0 0 1 0-3.4V7.6H3a10 10 0 0 0 0 8.8Z"/>
+      <path fill="#EA4335" d="M12 6.2c1.5 0 2.8.5 3.8 1.5l2.9-2.9A9.6 9.6 0 0 0 12 2a10 10 0 0 0-9 5.6l3.4 2.7A5.9 5.9 0 0 1 12 6.2Z"/>
+    </g>
+  {:else}<path d={paths[name]} />{/if}
 </svg>
 
 <style>

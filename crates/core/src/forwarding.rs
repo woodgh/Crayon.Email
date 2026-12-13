@@ -184,9 +184,13 @@ impl<S: Store> MailCore<S> {
     }
 
     pub fn destination(&self, session: &SessionToken) -> Result<Destination> {
+        self.destination_for(session, None)
+    }
+
+    pub fn destination_for(&self, session: &SessionToken, target: Option<Id>) -> Result<Destination> {
         let policy = self.2;
         self.authorized(session, move |db, actor| {
-            let account = db.owned_account(actor)?;
+            let account = forwarding_account(db, actor, target)?;
             let mut destination = db.destination(account)?;
             destination.domain_verification_required = !policy.permits(db, account)?;
             destination.enabled &= !destination.domain_verification_required;
@@ -195,6 +199,10 @@ impl<S: Store> MailCore<S> {
     }
 
     pub fn request_destination(&self, session: &SessionToken, address: &str) -> Result<()> {
+        self.request_destination_for(session, None, address)
+    }
+
+    pub fn request_destination_for(&self, session: &SessionToken, target: Option<Id>, address: &str) -> Result<()> {
         let address = normalize_recipient(address.trim())?;
         let (_, domain) = address.rsplit_once('@').ok_or(Error::Invalid)?;
         if address.len() > 254 || !valid_hostname(domain) || !domain.contains('.') {
@@ -203,7 +211,7 @@ impl<S: Store> MailCore<S> {
         let domain = domain.to_string();
         let policy = self.2;
         let sender = self.authorized(session, move |db, actor| {
-            let account = db.owned_account(actor)?;
+            let account = forwarding_account(db, actor, target)?;
             policy.authorize(db, account)?;
             db.primary_address(account)
         })?;
@@ -218,21 +226,26 @@ impl<S: Store> MailCore<S> {
         let digest = session.digest();
         self.0.publish(staged, move |db, original, _| {
             let actor = db.principal(&digest)?;
-            let account = db.owned_account(actor)?;
+            let account = forwarding_account(db, actor, target)?;
             if db.primary_address(account)? != sender || db.hosted_domain(&domain)? {
                 return Err(Error::Invalid);
             }
             policy.authorize(db, account)?;
             db.request_destination(account, &address, &hash)?;
-            db.charge_submission(actor, 1)?;
-            db.enqueue(actor, original, &sender, &address)
+            let owner = db.account_owner(account)?;
+            db.charge_submission(owner, 1)?;
+            db.enqueue(owner, original, &sender, &address)
         })
     }
 
     pub fn set_forward_route(&self, session: &SessionToken, address: Option<String>) -> Result<()> {
+        self.set_forward_route_for(session, None, address)
+    }
+
+    pub fn set_forward_route_for(&self, session: &SessionToken, target: Option<Id>, address: Option<String>) -> Result<()> {
         let policy = self.2;
         self.authorized(session, move |db, actor| {
-            let account = db.owned_account(actor)?;
+            let account = forwarding_account(db, actor, target)?;
             if address.is_some() {
                 policy.authorize(db, account)?;
             }
@@ -240,32 +253,50 @@ impl<S: Store> MailCore<S> {
         })
     }
 
-    pub fn cancel_destination_request(
-        &self,
-        session: &SessionToken,
-        address: String,
-    ) -> Result<()> {
+    pub fn cancel_destination_request(&self, session: &SessionToken, address: String) -> Result<()> {
+        self.cancel_destination_request_for(session, None, address)
+    }
+
+    pub fn cancel_destination_request_for(&self, session: &SessionToken, target: Option<Id>, address: String) -> Result<()> {
         self.authorized(session, move |db, actor| {
-            db.cancel_destination_request(db.owned_account(actor)?, &address)
+            db.cancel_destination_request(forwarding_account(db, actor, target)?, &address)
         })
     }
 
     pub fn clear_destination(&self, session: &SessionToken) -> Result<()> {
-        self.authorized(session, |db, actor| {
-            db.clear_destination(db.owned_account(actor)?)
+        self.clear_destination_for(session, None)
+    }
+
+    pub fn clear_destination_for(&self, session: &SessionToken, target: Option<Id>) -> Result<()> {
+        self.authorized(session, move |db, actor| {
+            db.clear_destination(forwarding_account(db, actor, target)?)
         })
     }
 
     pub fn confirm_destination(&self, session: &SessionToken, code: String) -> Result<()> {
+        self.confirm_destination_for(session, None, code)
+    }
+
+    pub fn confirm_destination_for(&self, session: &SessionToken, target: Option<Id>, code: String) -> Result<()> {
         if code.len() != 64 || !code.bytes().all(|ch| ch.is_ascii_hexdigit()) {
             return Err(Error::Invalid);
         }
         let digest = SessionToken::from_bearer(code).digest();
         let policy = self.2;
         self.authorized(session, move |db, actor| {
-            let account = db.owned_account(actor)?;
+            let account = forwarding_account(db, actor, target)?;
             policy.authorize(db, account)?;
             db.confirm_destination(account, &digest)
         })
+    }
+}
+
+fn forwarding_account(db: &dyn Records, actor: Id, target: Option<Id>) -> Result<Id> {
+    match target {
+        Some(account) => {
+            super::require_web_mail_creator(db, actor, account)?;
+            Ok(account)
+        }
+        None => db.owned_account(actor),
     }
 }

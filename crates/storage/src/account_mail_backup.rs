@@ -4,7 +4,7 @@ use rusqlite::{Connection, OpenFlags};
 use std::io::{self, Seek};
 
 impl LocalStore {
-    pub(super) fn export_account_mail(&self, actor: i64) -> Result<File> {
+    pub(super) fn export_account_mail(&self, actor: i64, period: Option<(i64, i64)>) -> Result<File> {
         let root = &self.0.directory.path;
         let guard = backup::originals_lock(root).map_err(|_| Error::Storage)?;
         guard.lock_shared().map_err(|_| Error::Storage)?;
@@ -16,11 +16,13 @@ impl LocalStore {
         let tx = db.transaction().db()?;
         let mut stmt = tx.prepare("SELECT a.local || '@' || d.name,m.id,m.name,e.uid,e.original,e.internal_date,e.flags,o.bytes,o.sha256
             FROM accounts a JOIN domains d ON d.id=a.domain JOIN mailboxes m ON m.account=a.id
-            LEFT JOIN entries e ON e.mailbox=m.id LEFT JOIN originals o ON o.id=e.original
+            LEFT JOIN entries e ON e.mailbox=m.id AND (?2 IS NULL OR (e.internal_date >= ?2 AND e.internal_date < ?3))
+            LEFT JOIN originals o ON o.id=e.original
             JOIN web_mail_creators c ON c.account=a.id AND c.creator=?1
             WHERE a.invited=0 AND (a.owner=?1 OR a.domain IN (SELECT domain FROM registered_domains WHERE principal=?1))
             ORDER BY a.id,m.id,e.uid").db()?;
-        let mut rows = stmt.query([actor]).db()?;
+        let (start, until) = period.unzip();
+        let mut rows = stmt.query(rusqlite::params![actor, start, until]).db()?;
         let mut archive = tar::Builder::new(tempfile::tempfile().map_err(|_| Error::Storage)?);
         let mut last_folder = None;
         while let Some(row) = rows.next().db()? {

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import MailBackup from "./pages/MailBackup.svelte";
   import Contacts from "./pages/Contacts.svelte";
   import HeadingLabel from "./design/Widgets/HeadingLabel.svelte";
   import PageTitle from "./design/Widgets/PageTitle.svelte";
@@ -14,12 +15,11 @@
   import {setPageTitle} from "./design/Widgets/pageTitle";
   import PasswordRule from "./design/Widgets/PasswordRule.svelte";
   import SignUpForm from "./auth/SignUpForm.svelte";
+  import SsoSettings from "./pages/SsoSettings.svelte";
   import SsoButtons from "./auth/SsoButtons.svelte";
   import SideBar from "./design/Widgets/SideBar.svelte";
   import DomainDropdown from "./domains/DomainDropdown.svelte";
   import AuthPanel from "./design/Widgets/AuthPanel.svelte";
-  import StampMark from "./design/Widgets/StampMark.svelte";
-  import type { Berry } from "./design/Widgets/berryArt";
   import DesignIcon, { type IconName } from "./design/DesignIcon.svelte";
   import AuditLog, {readAudit,type AuditPage} from "./pages/AuditLog.svelte";
   import Overview from "./pages/Overview.svelte";
@@ -30,7 +30,6 @@
   import Aliases from "./domains/Aliases.svelte";
   import { readAliasDirectory, readAccounts, type Account, type Domain, type DomainSummary, type Page } from "./services/domain-directory";
   import DomainList from "./domains/DomainList.svelte";
-  import DesignDialog from "./design/DesignDialog.svelte";
   import DomainSection from "./domains/DomainSection.svelte";
   import DomainNameField from "./domains/DomainNameField.svelte";
   import DomainWizard from "./domains/DomainWizard.svelte";
@@ -56,7 +55,6 @@
   let theme = $state(loadTheme());
   let composing=$state(false);
   let sidebarOpen = $state(true);
-  let settingsDialog = $state<ReturnType<typeof DesignDialog>>();
   /** 사이드바 도메인 선택에 보이는 도메인(첫 페이지). */
   let scopeDomainsLoaded = $state(false);
   let scopeDomains = $state<DomainSummary[]>([]);
@@ -89,6 +87,7 @@
     | "signup"
     | "invite"
     | "security"
+    | "settings"
     | "limits"
     | "audit"
     | "applications"
@@ -289,11 +288,12 @@
           selected = domains.find(domain => domain.id === page.domainId) ?? null;
         }
       }
-      openContacts();
+      if (!selected) return false;
+      go("contacts");
       return true;
     }
     if (target === "backups") { go(target); return true; }
-    if (target === "security") { openSecurity(); return true; }
+    if (target === "security" || target === "settings") { go("settings"); return true; }
     if (roles.server_admin) {
       if (target === "limits" && !page.domainId) { limitsView = null; go("limits"); return true; }
       if (target === "serverRules") { go("overview"); return true; }
@@ -486,10 +486,6 @@
     }
     lang = chooseLocale(tags, value || null, navigator.languages, serverLang);
   }
-  function openSecurity(){
-    error="";
-    screen="security";
-  }
   async function logout() {
     await api("session", "DELETE");
     await signedOut();
@@ -560,8 +556,8 @@
             : id === "system" ? "overviewSystem"
             : id,
         ),
-        disabledHint: needsDomain ? t("selectDomainHint") : undefined,
-        disabled: id === "mailbox" ? mailboxNeedsDomain : needsDomain && (id === "domainOverview" || id === "accounts" || id === "dns"),
+        disabledHint: (needsDomain || (id === "contacts" && !selected)) ? t("selectDomainHint") : undefined,
+        disabled: id === "contacts" ? !selected : id === "mailbox" ? mailboxNeedsDomain : needsDomain && (id === "domainOverview" || id === "accounts" || id === "dns"),
         children: id === "mailbox" && (domainMail || !roles?.client_mail_only) && !mailboxNeedsDomain && (domainMail || roles?.has_mailbox) ? mailTree : undefined,
       })),
   );
@@ -586,7 +582,6 @@
   let userMailbox = $state<ReturnType<typeof Mailbox>>();
   const railActions = $derived(roles ? [
     ...(roles.has_mailbox ? [{ id: "rules", icon: "rules" as IconName, text: t("personalSenderRules") }] : []),
-    { id: "security", icon: "security" as IconName, text: t("accountSecurityMenu") },
     { id: "settings", icon: "settings" as IconName, text: t("settingsMenu") },
     { id: "signOut", icon: "signOut" as IconName, text: t("signOut") },
   ] : []);
@@ -600,7 +595,7 @@
       : screen === "domainDetail" ? "domainOverview"
       : screen === "limits" && (!limitsView || limitsView.domain) ? "limits"
       : screen === "dns" ? "dns"
-      : screen === "security" ? "security"
+      : screen === "settings" ? "settings"
       : screen === "senderRules" ? (!selected && personalRulesSelected ? "rules" : "spam")
       : section,
   );
@@ -617,16 +612,12 @@
   let contactLists = $state<Record<string, { email: string; name: string; description: string }[]>>({});
   const contactScope = $derived(String(selected?.id ?? "personal"));
 
-  function openContacts() {
-    if (!selected && scopeDomains.length === 1) selected = scopeDomains[0];
-    go("contacts");
-  }
   function openSection(id: string) {
     if (id === "overview") go("overview");
     else if (id === "spam") void act(openSpam);
     else if (id === "queue") void act(loadQueue);
     else if (id === "audit") void act(loadAudit);
-    else if (id === "contacts") openContacts();
+    else if (id === "contacts") { if (selected) go("contacts"); }
     else if (id === "backups") go(id);
     else if ((id === "applications" || id === "system") && roles?.server_admin) go(id);
     else void act(() => loadDomains());
@@ -658,7 +649,7 @@
   }
   function openRail(id: string) {
     if (id === "settings") {
-      settingsDialog?.open();
+      go("settings");
       return;
     }
     if (id.startsWith("mailbox:")) {
@@ -686,7 +677,6 @@
       return;
     }
     else if (id === "rules") { personalRulesSelected = true; void act(() => loadRules(null)); }
-    else if (id === "security") { if (screen !== "security") openSecurity(); }
     else if (id === "signOut") void act(logout);
     else openSection(id);
   }
@@ -739,7 +729,7 @@
   // 로그인한 뒤의 모든 기능 화면은 같은 너비를 써서 화면을 옮겨도 제목 자리가 움직이지 않는다.
   const wide = $derived(!!roles && !setupSteps);
   // 넓은 배치로 짠 화면만 내용이 그 너비를 다 쓴다. 나머지 화면은 같은 자리에서 좁은 폭으로 놓인다.
-  const full = $derived(domainHeader || ["mailbox", "contacts", "overview", "domains", "queue", "audit", "security", "serverRules", "senderRules", "system"].includes(screen));
+  const full = $derived(domainHeader || ["mailbox", "contacts", "overview", "domains", "queue", "audit", "settings", "serverRules", "senderRules", "applications", "system"].includes(screen));
 </script>
 
 {#snippet passwordRule()}<PasswordRule value={password} text={t("passwordHint")}/>{/snippet}
@@ -752,9 +742,7 @@
     selected={theme}
     label={t("theme")}
     change={(value) => theme = selectTheme(value)}
-  >
-    {#snippet optionIcon(option)}<StampMark small berry={option.value as Berry} />{/snippet}
-  </Dropdown>
+  />
   {#if variant === "field"}<span class="setting-label">{t("language")}</span>{/if}
   {@render languageMenu(variant)}
 {/snippet}
@@ -788,6 +776,7 @@
         const found = scopeDomains.find((d) => String(d.id) === value);
         if (screen === "queue" || screen === "contacts") {
           selected = found ?? null;
+          if (screen === "contacts" && !selected) go("overview");
           return;
         }
         if (screen === "senderRules" && found) {
@@ -1060,10 +1049,16 @@
         <Administrators domain={selected} initial={adminPage} {t} {act} {busy} back={backToDomain}/>
       {:else if screen==="aliases" && selected && aliasDirectory}
         <Aliases domain={selected} initial={aliasDirectory} {t} {act} {busy} back={backToDomain}/>
-      {:else if screen==="security" && roles}
+      {:else if screen==="settings" && roles}
+        <PageTitle icon="settings" title={t("settingsMenu")}/>
+        <Card icon="settings" title={t("settingsMenu")}>
+          <div class="settings-grid">{@render settingsMenu("field")}</div>
+        </Card>
         <AccountSecurity mailbox={roles.has_mailbox} {lang} {t} {busy} {act} signedOut={afterPasswordChange} signOut={()=>act(logout)}/>
       {:else if screen==="applications" && roles?.server_admin}
         <h2><HeadingLabel icon="applications" text={t("applications")}/></h2>
+        <SsoSettings service="Google" {t} {busy} {act}/>
+        <SsoSettings service="GitHub" {t} {busy} {act}/>
       {:else if screen==="system" && roles?.server_admin}
         <SystemStatus {t} {lang} expired={()=>{roles=null;go("login")}}/>
       {:else if screen==="audit" && roles && auditPage}
@@ -1085,16 +1080,12 @@
         </div>
       {:else if screen==="overview" && roles}
         <Overview {t} {lang} expired={()=>{roles=null;go("login")}}/>
-      {:else if screen==="contacts" && roles}
+      {:else if screen==="contacts" && roles && selected}
         <PageTitle icon="contacts" title={t("contacts")}/>
-        {#if !selected}<div class="contact-actions">{@render addContactButton()}</div>{/if}
-        {#if !selected && scopeDomains.length}<p>{t("selectDomainHint")}</p>{/if}
         {#key selected?.id}<Contacts bind:this={contactsPage} {t} contacts={contactLists[contactScope] ?? []} add={contact => { (contactLists[contactScope] ??= []).push(contact); }}/>{/key}
       {:else if screen==="backups" && roles}
         <PageTitle icon="backups" title={t("backups")}/>
-        <Card icon="mailbox" title={t("mailbox")}>
-          <a href="/api/account/mail-backup" download="mail-backup.tar">{t("accountMailBackup")}</a>
-        </Card>
+        <MailBackup {t}/>
       {:else if screen==="queue" && roles && queuePage}
         <MailQueue initial={queuePage} {t} {lang} {busy} {act}/>
       {:else if screen==="dns" && selected && dnsPlan}
@@ -1145,10 +1136,6 @@
   </div>
 </div>
 
-<DesignDialog bind:this={settingsDialog} label={t("settingsMenu")} doneLabel={t("closeMenu")}>
-  <h2 class="dialog-title">{t("settingsMenu")}</h2>
-  <div class="settings-grid">{@render settingsMenu("field")}</div>
-</DesignDialog>
 {#if wizard && addsDomains}
   <DomainWizard {t} close={domain => {
       wizard = false;
@@ -1166,7 +1153,6 @@
 {/if}
 
 <style>
-  .contact-actions { display: flex; justify-content: flex-end; }
   .account-dialog > .dialog-body { min-height: 0; }
   .account-actions { justify-content: flex-end; }
   .account-dialog h2 { margin: 0; font-size: var(--text-title-size); }
