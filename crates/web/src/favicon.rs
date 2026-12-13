@@ -101,7 +101,8 @@ pub(super) async fn preview<S: Store>(
 ) -> Api<Response> {
     let auth = token(&headers)?;
     work(move || {
-        if core.is_server_admin(&auth)? {
+        let roles = core.admin_roles(&auth)?;
+        if roles.server_admin || roles.tenant {
             Ok(())
         } else {
             Err(rmail_core::Error::Denied.into())

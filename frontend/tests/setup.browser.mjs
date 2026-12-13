@@ -510,58 +510,19 @@ async function run() {
   await wizard.getByRole("button",{name:"Next",exact:true}).click();
   await wizard.getByRole("heading",{name:"DNS configuration"}).waitFor();
   if(process.argv.includes("--domain-wizard")){
-    await wizard.getByText(/Cloudflare.*DNS.only/i).waitFor();
-    await wizard.getByText("SPF policy",{exact:true}).waitFor();
-    await wizard.getByText(/This domain sends through an SMTP relay/).waitFor();
-    await wizard.getByRole("cell",{name:"MX",exact:true}).waitFor();
-    await wizard.getByLabel("Mail server hostname").fill("mail.browser.example");
-    await wizard.getByRole("button",{name:"Save and generate records"}).click();
-    await wizard.getByRole("status").filter({hasText:"DNS settings saved"}).waitFor();
-    await wizard.getByRole("table").waitFor();
-    await page.setViewportSize({width:390,height:420});
-    const header=wizard.locator("header");
-    const beforeScroll=await header.boundingBox();
-    const scrolled=await wizard.locator(".wizard").evaluate(panel=>{
-      panel.scrollTop=panel.scrollHeight;
-      return panel.scrollTop;
-    });
-    assert.ok(scrolled>0);
-    assert.equal((await header.boundingBox()).y,beforeScroll.y);
-    assert.ok(await header.getByRole("button",{name:"Close"}).isVisible());
-    await page.setViewportSize({width:390,height:844});
-    await context.grantPermissions(["clipboard-read","clipboard-write"]);
-    const mx=wizard.getByRole("row").filter({has:page.getByRole("cell",{name:"MX",exact:true})});
-    await mx.getByRole("button",{name:"mail.browser.example.",exact:true}).click();
-    assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),"mail.browser.example.");
-    assert.equal(await mx.locator(".copy-cell.copied").innerText(),"mail.browser.example.");
-    assert.equal(await mx.locator(".copy-cell:not(.copied)").count(),1);
-    await wizard.getByRole("button",{name:"Back",exact:true}).click();
+    await wizard.getByRole("button",{name:"Close",exact:true}).click();
+    assert.equal(await page.getByRole("button",{name:"browser.example",exact:true}).count(),0);
+    await click("Add domain");
+    await wizard.getByLabel("Domain name").fill("browser.example");
     await wizard.getByRole("button",{name:"Next",exact:true}).click();
-    await wizard.getByRole("table").waitFor();
+    await wizard.getByLabel("Mail server hostname").fill("mail.browser.example");
     await wizard.getByRole("button",{name:"Next",exact:true}).click();
     await wizard.getByLabel("Mailbox name").fill("alice");
     await wizard.getByLabel("Password",{exact:true}).fill("browser user passphrase");
-    assert.equal(await wizard.getByLabel("External recipient email").getAttribute("required"),null);
-    assert.ok(await wizard.getByRole("button",{name:"Create mail account",exact:true}).isEnabled());
-    await wizard.getByLabel("External recipient email").fill("tester@fixture.example");
-    const response=page.waitForResponse(r=>r.url().endsWith("/mail-test"));
-    await wizard.getByRole("button",{name:"Create account and send test"}).click();
-    const sent=await response;
-    assert.equal(sent.status(),200,await sent.text());
-    const {marker}=await sent.json();
-    const checking=page.waitForResponse(r=>r.url().endsWith("/mail-test"));
-    await wizard.getByRole("button",{name:"Check for reply"}).click();
-    const checked=await checking;
-    assert.equal(checked.status(),200,await checked.text());
-    await wizard.getByText("No matching reply in the inbox yet.").waitFor();
-    execFileSync(process.platform==="win32"?"python":"python3",["-c",[
-      "import smtplib,sys","from email.message import EmailMessage",
-      "m=EmailMessage();m['From']='tester@fixture.example';m['To']='alice@browser.example';m['Subject']='Re: Berry delivery test '+sys.argv[2];m.set_content('test reply')",
-      "with smtplib.SMTP('127.0.0.1',int(sys.argv[1])) as c: c.send_message(m)"
-    ].join("\n"),String(smtpPort),marker]);
-    await wizard.getByRole("button",{name:"Check for reply"}).click();
-    await wizard.getByText("Reply found in the inbox.").waitFor();
+    const creation=page.waitForResponse(r=>r.request().method()==="POST" && r.url().endsWith("/domains"));
     await wizard.getByRole("button",{name:"Finish"}).click();
+    assert.ok((await creation).ok());
+    await domainList();
     const register=page.locator(".domain-list + .domain-register");
     await register.waitFor();
     assert.ok(await register.evaluate(node=>Math.abs(node.getBoundingClientRect().top-node.previousElementSibling.getBoundingClientRect().bottom-parseFloat(getComputedStyle(node.parentElement).rowGap))<2));
@@ -571,7 +532,9 @@ async function run() {
     await wizard.getByLabel("Domain name").fill("disposable.example");
     await wizard.getByRole("button",{name:"Next",exact:true}).click();
     await wizard.getByRole("heading",{name:"DNS configuration"}).waitFor();
-    await wizard.getByRole("button",{name:"Close",exact:true}).click();
+    await wizard.getByRole("button",{name:"Next",exact:true}).click();
+    await wizard.getByRole("button",{name:"Finish"}).click();
+    await domainList();
     const cards = page.locator(".domain-list button.open");
     await cards.nth(1).waitFor();
     const before = await cards.allTextContents();
@@ -602,7 +565,9 @@ async function run() {
     assert.deepEqual(errors,[]);
     return;
   }
-  await wizard.getByRole("button",{name:"Close",exact:true}).click();
+  await wizard.getByRole("button",{name:"Next",exact:true}).click();
+  await wizard.getByRole("button",{name:"Finish"}).click();
+  await domainList();
   await openDomain("browser.example");
   assert.equal(await page.locator("#domain-accounts").count(), 0);
   await menu("Accounts");

@@ -13,6 +13,7 @@
     pressed,
     label,
     icon,
+    fieldStyle = false,
     destructive = false,
     iconOnCompact = false,
     showDesktopIcon = false,
@@ -33,6 +34,7 @@
     icon?: IconName;
     /** plain 단추를 지우기·취소 같은 되돌릴 수 없는 동작으로 그린다(danger 글자색). */
     destructive?: boolean;
+    fieldStyle?: boolean;
     /** 좁은 화면(600 이하)에서는 글을 숨기고 테두리 없는 아이콘 단추로 그린다. 글은 스크린 리더 이름으로 남는다. */
     iconOnCompact?: boolean;
     showDesktopIcon?: boolean;
@@ -43,6 +45,7 @@
 
 <button
   class="DesignButton {variant} {size}"
+  class:fieldStyle
   class:destructive
   class:iconOnCompact
   class:showDesktopIcon
@@ -68,7 +71,7 @@
     align-items: center;
     justify-content: center;
     gap: var(--button-gap);
-    min-height: var(--button-height);
+    min-height: var(--nested-control-height, var(--control-height));
     min-width: var(--button-height);
     padding: var(--space-xs) var(--button-padding-x);
     border: var(--button-border-width) solid var(--button-edge);
@@ -82,6 +85,15 @@
     max-width: 100%;
     cursor: pointer;
     transition: background-color var(--motion-fast) var(--easing-standard);
+  }
+  .fieldStyle {
+    justify-content: flex-start;
+    padding-inline: var(--input-medium-padding-x);
+    border-color: var(--input-border);
+    background: var(--input-background);
+    color: var(--color-text);
+    font-weight: var(--text-body-weight);
+    text-align: start;
   }
   .fill {
     width: 100%;

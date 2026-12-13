@@ -1,8 +1,9 @@
 import { api, ApiError, type Page } from "./api";
 
-export type Account = { id: number; address: string; active: boolean; can_reset_password: boolean };
+export type Account = { used: number; can_use_web_mail: boolean; invited: boolean; id: number; address: string; active: boolean; can_reset_password: boolean };
 export type Domain = { id: number; name: string; active: boolean };
 export type DomainSummary = Domain & {
+  description: string;
   account_count: number;
   membership: string;
   mail_hostname: string | null;

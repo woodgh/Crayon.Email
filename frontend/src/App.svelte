@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Contacts from "./pages/Contacts.svelte";
+  import HeadingLabel from "./design/Widgets/HeadingLabel.svelte";
   import PageTitle from "./design/Widgets/PageTitle.svelte";
   import DnsConfiguration from "./domains/DnsConfiguration.svelte";
   import Records from "./domains/WizardRecords.svelte";
@@ -22,7 +24,6 @@
   import AuditLog, {readAudit,type AuditPage} from "./pages/AuditLog.svelte";
   import Overview from "./pages/Overview.svelte";
   import SystemStatus from "./pages/SystemStatus.svelte";
-  import DomainDashboard from "./pages/DomainDashboard.svelte";
 
   import SenderRules, {readRules, thresholdPath, type RulePage} from "./domains/SenderRules.svelte";
   import Administrators, {readAdmins, type AdminPage} from "./domains/Administrators.svelte";
@@ -57,6 +58,7 @@
   let sidebarOpen = $state(true);
   let settingsDialog = $state<ReturnType<typeof DesignDialog>>();
   /** 사이드바 도메인 선택에 보이는 도메인(첫 페이지). */
+  let scopeDomainsLoaded = $state(false);
   let scopeDomains = $state<DomainSummary[]>([]);
   let loginCode = $state(""), showLoginCode = $state(false);
   let passwordChanged=$state(false);
@@ -89,6 +91,7 @@
     | "security"
     | "limits"
     | "audit"
+    | "applications"
     | "system"
     | "overview"
     | "queue"
@@ -103,6 +106,7 @@
     | "accounts"
     | "allAccounts"
     | "account"
+    | "contacts"
     | "mailbox"
     | "failed";
   let currentTitle=$state("");
@@ -112,7 +116,7 @@
     serverLang = "en",
     chosenBeforeLogin = false,
     pref = $state<string | null>(null);
-  let roles = $state<{ server_admin: boolean; domain_admin: boolean; has_mailbox: boolean; tenant: boolean } | null>(
+  let roles = $state<{ server_admin: boolean; domain_admin: boolean; has_mailbox: boolean; client_mail_only: boolean; tenant: boolean } | null>(
     null,
   );
   let login = $state(""),
@@ -149,7 +153,7 @@
       busy = false;
     }
   }
-  let wizard = $state<{domain:Domain|null}|null>(null);
+  let wizard = $state(false);
   /** 도메인을 관리하는 계정(서버 관리자, 도메인 관리자, 가입한 개인 계정). 도메인이 없으면 메일 계정·메일함을 열 곳이 없다. */
   const managesDomains = $derived(!!roles && (roles.server_admin || roles.domain_admin || roles.tenant));
   /** 도메인을 새로 추가할 수 있는 계정: 서버 관리자와 가입한 개인 계정. */
@@ -166,6 +170,7 @@
     );
     domains = more ? [...domains, ...page.items] : page.items;
     scopeDomains = domains;
+    scopeDomainsLoaded = true;
     next = page.next;
     name = "";
     selected = null;
@@ -275,12 +280,24 @@
       return true;
     }
     if (target === "audit") { await loadAudit(); return true; }
+    if (target === "contacts") {
+      if (page.domainId && managesDomains) {
+        selected = scopeDomains.find(domain => domain.id === page.domainId) ?? null;
+        if (!selected) {
+          await loadDomains();
+          while (next !== null && !domains.some(domain => domain.id === page.domainId)) await loadDomains(true);
+          selected = domains.find(domain => domain.id === page.domainId) ?? null;
+        }
+      }
+      openContacts();
+      return true;
+    }
     if (target === "backups") { go(target); return true; }
     if (target === "security") { openSecurity(); return true; }
     if (roles.server_admin) {
       if (target === "limits" && !page.domainId) { limitsView = null; go("limits"); return true; }
       if (target === "serverRules") { go("overview"); return true; }
-      if (target === "system") { go(target); return true; }
+      if (target === "applications" || target === "system") { go(target); return true; }
     }
     if (target === "senderRules" && !page.domainId) { await openSpam(); return true; }
     if (!(roles.server_admin || roles.domain_admin || roles.tenant) || !(sectionScreens.domains.includes(target) || (target === "mailbox" && domainMail))) return false;
@@ -321,6 +338,8 @@
 
   async function enter(page?: PageLocation) {
     selected = null;
+    contactLists = {};
+    scopeDomainsLoaded = false;
     scopeDomains = [];
     mailDomain = "";
     mailInitial = undefined;
@@ -333,6 +352,7 @@
     if (roles?.server_admin || roles?.domain_admin || roles?.tenant) {
       try {
         scopeDomains = (await api<Page<DomainSummary>>("domains")).items;
+        scopeDomainsLoaded = true;
       } catch {
         scopeDomains = [];
       }
@@ -444,7 +464,8 @@
     } else if (screen === "domain") {
       const { id } = await api<{ id: number }>("domains", "POST", { name });
       const d = { id, name, active: true };
-      await loadAccounts(d);
+      await openDomainDetail(d);
+      await loadAccounts(selected ?? d);
       screen = "account";
     } else if (screen === "account" && selected) {
       await api("domains/" + selected.id + "/accounts", "POST", {
@@ -503,13 +524,15 @@
     newPassword = "";
     screen = s;
   }
-  type Section = "spam" | "overview" | "domains" | "queue" | "audit" | "backups" | "system";
+  type Section = "contacts" | "spam" | "overview" | "domains" | "queue" | "audit" | "backups" | "applications" | "system";
   const sectionScreens: Record<Section, Screen[]> = {
     overview: ["overview"],
+    contacts: ["contacts"],
     spam: ["serverRules"],
     queue: ["queue"],
     audit: ["audit"],
     backups: ["backups"],
+    applications: ["applications"],
     system: ["system"],
     domains: ["domains", "domainDetail", "domain", "account", "accounts", "allAccounts", "domainTraffic", "administrators", "aliases", "dns", "limits", "senderRules"],
   };
@@ -519,9 +542,9 @@
   const needsDomain = $derived(managesDomains && !scopeValue);
   const mailboxNeedsDomain = $derived(needsDomain && (domainMail || !roles?.has_mailbox));
   const navItems = $derived(
-    ((roles?.server_admin ? ["overview", "domainOverview", "accounts", "dns", "mailbox", "spam", "queue", "audit", "backups", "limits", "system"]
-      : roles?.tenant || roles?.domain_admin ? ["overview", "domainOverview", "accounts", "dns", "mailbox", "spam", "queue", "audit", "backups"]
-      : roles ? ["overview", "mailbox", "spam", "queue", "audit", "backups"] : []) as (Section | "domainOverview" | "accounts" | "dns" | "limits" | "mailbox")[])
+    ((roles?.server_admin ? ["overview", "domainOverview", "accounts", "dns", "mailbox", "contacts", "spam", "queue", "audit", "backups", "limits", "applications", "system"]
+      : roles?.tenant || roles?.domain_admin ? ["overview", "domainOverview", "accounts", "dns", "mailbox", "contacts", "spam", "queue", "audit", "backups"]
+      : roles ? ["overview", "mailbox", "contacts", "spam", "queue", "audit", "backups"] : []) as (Section | "domainOverview" | "accounts" | "dns" | "limits" | "mailbox")[])
       .map((id) => ({
         id,
         dividerAfter: id === "backups" && !!roles?.server_admin,
@@ -539,7 +562,7 @@
         ),
         disabledHint: needsDomain ? t("selectDomainHint") : undefined,
         disabled: id === "mailbox" ? mailboxNeedsDomain : needsDomain && (id === "domainOverview" || id === "accounts" || id === "dns"),
-        children: id === "mailbox" && !mailboxNeedsDomain && (domainMail || roles?.has_mailbox) ? mailTree : undefined,
+        children: id === "mailbox" && (domainMail || !roles?.client_mail_only) && !mailboxNeedsDomain && (domainMail || roles?.has_mailbox) ? mailTree : undefined,
       })),
   );
   /** 사이드바 '메일함' 아래 줄. 서버 관리자는 전체 계정 아웃룩 메일함 폴더, 일반 사용자는 본인 메일함 기본 폴더를 보여 준다. */
@@ -590,13 +613,22 @@
       go("senderRules");
     }
   }
+  let contactsPage = $state<Contacts>();
+  let contactLists = $state<Record<string, { email: string; name: string; description: string }[]>>({});
+  const contactScope = $derived(String(selected?.id ?? "personal"));
+
+  function openContacts() {
+    if (!selected && scopeDomains.length === 1) selected = scopeDomains[0];
+    go("contacts");
+  }
   function openSection(id: string) {
     if (id === "overview") go("overview");
     else if (id === "spam") void act(openSpam);
     else if (id === "queue") void act(loadQueue);
     else if (id === "audit") void act(loadAudit);
-    else if (id === "backups") go("backups");
-    else if (id === "system") go("system");
+    else if (id === "contacts") openContacts();
+    else if (id === "backups") go(id);
+    else if ((id === "applications" || id === "system") && roles?.server_admin) go(id);
     else void act(() => loadDomains());
   }
   /** 관리자 개인 메일함을 고른 도메인에 만든다. 메일함 화면의 단추로만 부른다(말없이 만들지 않는다). */
@@ -707,7 +739,7 @@
   // 로그인한 뒤의 모든 기능 화면은 같은 너비를 써서 화면을 옮겨도 제목 자리가 움직이지 않는다.
   const wide = $derived(!!roles && !setupSteps);
   // 넓은 배치로 짠 화면만 내용이 그 너비를 다 쓴다. 나머지 화면은 같은 자리에서 좁은 폭으로 놓인다.
-  const full = $derived(domainHeader || ["mailbox", "overview", "domains", "queue", "audit", "security", "serverRules", "senderRules", "system"].includes(screen));
+  const full = $derived(domainHeader || ["mailbox", "contacts", "overview", "domains", "queue", "audit", "security", "serverRules", "senderRules", "system"].includes(screen));
 </script>
 
 {#snippet passwordRule()}<PasswordRule value={password} text={t("passwordHint")}/>{/snippet}
@@ -742,40 +774,44 @@
   />
 {/snippet}
 {#snippet domainScope()}
-  <DomainDropdown
-    options={scopeDomains.map((d) => ({ value: String(d.id), name: d.name }))}
-    displayValue={!scopeValue ? t("domainNotSelected") : undefined}
-    selected={scopeValue}
-    label={t("domainScope")}
-    disabled={busy || composing}
-    action={addsDomains ? { label: t("addDomain"), icon: "plus", run: () => (wizard = { domain: null }) } : undefined}
-    change={(value) => {
-      const found = scopeDomains.find((d) => String(d.id) === value);
-      if (screen === "queue") {
-        selected = found ?? null;
-        return;
-      }
-      if (screen === "senderRules" && found) {
-        void act(() => loadRules(found));
-        return;
-      }
-      if (screen === "limits" && roles?.server_admin && found) {
-        void act(async () => {
-          await loadLimits("domains", found.id, found.name);
-          selected = found;
-        });
-        return;
-      }
-      if (screen === "mailbox" && domainMail) {
-        if (found && adminMailbox?.filter(value)) {
-          mailDomain = value;
-          selected = found;
+  {#if addsDomains && scopeDomainsLoaded && !scopeDomains.length && !selected}
+    <Button variant="secondary" fieldStyle width="fill" icon="plus" disabled={busy || composing} onclick={() => (wizard = true)}>{t("addDomain")}</Button>
+  {:else}
+    <DomainDropdown
+      options={scopeDomains.map((d) => ({ value: String(d.id), name: d.name }))}
+      displayValue={!scopeValue ? t("domainNotSelected") : selected && String(selected.id) === scopeValue ? selected.name : undefined}
+      selected={scopeValue}
+      label={t("domainScope")}
+      disabled={busy || composing}
+      action={addsDomains ? { label: t("addDomain"), icon: "plus", run: () => (wizard = true) } : undefined}
+      change={(value) => {
+        const found = scopeDomains.find((d) => String(d.id) === value);
+        if (screen === "queue" || screen === "contacts") {
+          selected = found ?? null;
+          return;
         }
-        return;
-      }
-      void act(() => found ? openDomainDetail(found) : loadDomains());
-    }}
-  />
+        if (screen === "senderRules" && found) {
+          void act(() => loadRules(found));
+          return;
+        }
+        if (screen === "limits" && roles?.server_admin && found) {
+          void act(async () => {
+            await loadLimits("domains", found.id, found.name);
+            selected = found;
+          });
+          return;
+        }
+        if (screen === "mailbox" && domainMail) {
+          if (found && adminMailbox?.filter(value)) {
+            mailDomain = value;
+            selected = found;
+          }
+          return;
+        }
+        void act(() => found ? openDomainDetail(found) : loadDomains());
+      }}
+    />
+  {/if}
 {/snippet}
 <div class="shell" class:bare={!roles}>
   {#if roles}
@@ -815,7 +851,11 @@
   {/if}
   <main class="single" class:domains-page={screen === "domains"} class:auth-page={screen === "login" || screen === "signup" || screen === "invite"}>
     <article aria-busy={busy} class:wide class:full>
-      {#if selected && ((domainHeader && screen !== "limits") || screen === "queue")}<DomainHeader {act} domain={selected} hostname={(selectedSummary ?? scopeDomains.find(domain => domain.id === selected?.id))?.mail_hostname ?? null}
+      {#snippet addContactButton()}
+        <Button variant="secondary" size="small" icon="plus" onclick={() => contactsPage?.openAdd()}>{t("actionAdd")}</Button>
+      {/snippet}
+      {#if selected && ((domainHeader && screen !== "limits") || screen === "queue" || screen === "mailbox" || screen === "contacts")}<DomainHeader {act} domain={selected} description={(selectedSummary ?? scopeDomains.find(domain => domain.id === selected?.id))?.description}
+          action={screen === "contacts" ? addContactButton : undefined}
           createAccount={screen === "accounts" || screen === "account" ? () => go("account") : undefined}
           {t} disabled={busy}/>{/if}
       {#snippet credentialForm()}
@@ -943,8 +983,7 @@
         {@render credentialForm()}
       {:else if screen === "domains"}<div class="stack" class:domains-empty={!domains.length}>
           <PageTitle title={t("domains")}/>
-          {#if !domains.length}<p class="empty-domain-message">{t(addsDomains ? "emptyOwnDomains" : "emptyDomains")}</p>
-            {#if addsDomains}<div class="empty-domain-action"><Button icon="plus" disabled={busy} onclick={() => (wizard = { domain: null })}>{t("addDomain")}</Button></div>{/if}{/if}
+          {#if !domains.length && addsDomains}<div class="empty-domain-action"><Button icon="plus" disabled={busy} onclick={() => (wizard = true)}>{t("addDomain")}</Button></div>{/if}
           {#if domains.length}<DomainList {domains} {lang} {t} disabled={busy}
             open={d=>{ selected = d; error = ""; screen = "domainDetail"; }}/>{/if}
           {#if next}<div class="actions">
@@ -958,8 +997,11 @@
           </div>{/if}
         </div>
       {:else if screen==="domainDetail" && selectedSummary}
-        <DomainOverview bind:domain={domains[selectedIndex]} {lang} {t} {busy} {act}
-          refresh={() => loadDomains()}>
+        <DomainOverview saved={() => openDomainDetail(selectedSummary!)} bind:domain={domains[selectedIndex]} {lang} {t} {busy} {act}
+          refresh={async () => {
+            await loadDomains();
+            if (domains.length === 0) go("overview");
+          }}>
           {#key selectedSummary.id}
             {@const domain = selectedSummary}
             {@const base = "domains/"+domain.id}
@@ -1011,7 +1053,7 @@
           {:else if !scopeDomains.length}<p>{t("emptyOwnDomains")}</p>{/if}
         </div>
       {:else if screen === "senderRules" && !rulePage}
-        <Card icon="rules" title={t("spamMenu")}><p>{t("selectDomainHint")}</p></Card>
+        <Card borderless icon="rules" title={t("spamMenu")}><p>{t("selectDomainHint")}</p></Card>
       {:else if (screen==="senderRules" || screen==="serverRules") && rulePage}
         {#key selected?.id ?? screen}<SenderRules server={screen==="serverRules"} domain={selected} initial={rulePage} threshold={ruleThreshold} {t} {act} {busy} back={screen==="serverRules" ? undefined : ()=>selected ? backToDomain() : go("mailbox")}/>{/key}
       {:else if screen==="administrators" && selected && adminPage && roles?.server_admin}
@@ -1020,12 +1062,17 @@
         <Aliases domain={selected} initial={aliasDirectory} {t} {act} {busy} back={backToDomain}/>
       {:else if screen==="security" && roles}
         <AccountSecurity mailbox={roles.has_mailbox} {lang} {t} {busy} {act} signedOut={afterPasswordChange} signOut={()=>act(logout)}/>
+      {:else if screen==="applications" && roles?.server_admin}
+        <h2><HeadingLabel icon="applications" text={t("applications")}/></h2>
       {:else if screen==="system" && roles?.server_admin}
         <SystemStatus {t} {lang} expired={()=>{roles=null;go("login")}}/>
       {:else if screen==="audit" && roles && auditPage}
         <AuditLog initial={auditPage} domains={scopeDomains} {lang} {t} {act} {busy}/>
       {:else if screen==="mailbox" && domainMail}
         <AdminMailbox readOnly={!roles?.server_admin} bind:this={adminMailbox} {t} {lang} initial={mailInitial} initialDomain={mailDomain} bind:view={mailView}/>
+      {:else if screen==="mailbox" && roles?.client_mail_only}
+        <PageTitle icon="mailbox" title={t("mailbox")}/>
+        <p>{t("clientMailOnly")}</p>
       {:else if screen==="mailbox" && roles?.has_mailbox}
         <Mailbox bind:this={userMailbox} {lang} {t} bind:folderId initial={mailInitial} bind:view={mailView} edit={v=>composing=v} expired={()=>{roles=null;go("login")}} />
       {:else if screen==="mailbox" && roles && !roles.has_mailbox}
@@ -1038,10 +1085,11 @@
         </div>
       {:else if screen==="overview" && roles}
         <Overview {t} {lang} expired={()=>{roles=null;go("login")}}/>
-      {#if managesDomains && !roles.server_admin && !scopeDomains.length}
-        <DomainDashboard {t} {busy}
-          add={addsDomains ? () => (wizard = { domain: null }) : undefined}/>
-        {/if}
+      {:else if screen==="contacts" && roles}
+        <PageTitle icon="contacts" title={t("contacts")}/>
+        {#if !selected}<div class="contact-actions">{@render addContactButton()}</div>{/if}
+        {#if !selected && scopeDomains.length}<p>{t("selectDomainHint")}</p>{/if}
+        {#key selected?.id}<Contacts bind:this={contactsPage} {t} contacts={contactLists[contactScope] ?? []} add={contact => { (contactLists[contactScope] ??= []).push(contact); }}/>{/key}
       {:else if screen==="backups" && roles}
         <PageTitle icon="backups" title={t("backups")}/>
         <Card icon="mailbox" title={t("mailbox")}>
@@ -1053,14 +1101,14 @@
         <DnsConfiguration serverAdmin={!!roles?.server_admin} {lang} initial={dnsPlan} domainId={selected.id} {t} {act} {busy}/>
       {:else if screen === "allAccounts"}<div class="stack">
           <PageTitle icon="accounts" title={t("accounts")}/>
-          <AllAccounts domains={scopeDomains} {t} {busy} {act}
+          <AllAccounts {lang} domains={scopeDomains} {t} {busy} {act}
             create={(d) => act(async () => { await loadAccounts(d); go("account"); })}
             onDisabled={async () => { if (!roles?.server_admin) roles = await api("session"); }}/>
         </div>
       {:else if (screen === "accounts" || screen === "account") && selected}<div class="stack">
           <PageTitle icon="accounts" title={t("accounts")}/>
           {#if !selected.active}<p>{t("domainAccountsDisabled")}</p>{/if}
-          <AccountTable bind:accounts {t} {busy} {act} refresh={()=>loadAccounts(selected!)}
+          <AccountTable {lang} bind:accounts {t} {busy} {act} refresh={()=>loadAccounts(selected!)}
             onDisabled={async () => { if (!roles?.server_admin) roles = await api("session"); }}/>
           {#if next}<div class="actions">
             <Button
@@ -1101,9 +1149,24 @@
   <h2 class="dialog-title">{t("settingsMenu")}</h2>
   <div class="settings-grid">{@render settingsMenu("field")}</div>
 </DesignDialog>
-{#if wizard && addsDomains}<DomainWizard initial={wizard.domain} {t} close={changed=>{wizard=null;recordsRevision++;if(changed)void act(async()=>{roles=await api("session");const keep=screen;await loadDomains();if(keep==="overview")screen=keep;})}}/>{/if}
+{#if wizard && addsDomains}
+  <DomainWizard {t} close={domain => {
+      wizard = false;
+      if (!domain) return;
+      selected = domain;
+      recordsRevision++;
+      if (screen === "mailbox" && domainMail) mailDomain = String(domain.id);
+      void act(async () => {
+        const keepOverview = screen === "overview";
+        roles = await api("session");
+        await openDomainDetail(domain);
+        if (keepOverview) screen = "overview";
+      });
+    }}/>
+{/if}
 
 <style>
+  .contact-actions { display: flex; justify-content: flex-end; }
   .account-dialog > .dialog-body { min-height: 0; }
   .account-actions { justify-content: flex-end; }
   .account-dialog h2 { margin: 0; font-size: var(--text-title-size); }

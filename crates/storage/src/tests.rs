@@ -41,6 +41,49 @@ fn setup(account_quota: i64, domain_quota: i64) -> Fixture {
 }
 
 #[test]
+fn wizard_registration_commits_domain_dns_and_account_together() {
+    let f = setup(0, 0);
+    let db = Connection::open(f.dir.path().join("database/mailserver.db")).unwrap();
+    let register = || f.core.register_domain(&f.admin, "wizard.example", 0, "Demo",
+        Some(rmail_core::DnsSettings { hostname: "mail.wizard.example".into(),
+            ipv4: None, ipv6: None, ipv6_confirmed: false }),
+        Some(("team", PASSWORD)));
+    db.execute_batch("CREATE TRIGGER reject_wizard_dns BEFORE INSERT ON domain_dns
+        BEGIN SELECT RAISE(ABORT,'test rollback'); END;").unwrap();
+    assert!(register().is_err());
+    assert_eq!(f.core.managed_domains(&f.admin, 0, 10).unwrap().items.len(), 1);
+    assert!(f.core.login("team@wizard.example", PASSWORD).is_err());
+    db.execute_batch("DROP TRIGGER reject_wizard_dns").unwrap();
+    let id = register().unwrap();
+    let page = f.core.managed_domains(&f.admin, 0, 10).unwrap();
+    let domain = page.items.iter().find(|d| d.id == id).unwrap();
+    assert_eq!(domain.mail_hostname.as_deref(), Some("mail.wizard.example"));
+    assert_eq!(domain.description, "Demo");
+    assert!(f.core.login("team@wizard.example", PASSWORD).is_ok());
+}
+
+#[test]
+fn rename_domain_preserves_mailboxes_and_resets_dns_identity() {
+    let f = setup(0, 0);
+    f.core.append(&f.user, f.mailbox, MESSAGE).unwrap();
+    let old_proof = f.core.ownership_challenge(&f.admin, f.domain).unwrap();
+    let edit = |session, name| f.core.edit_domain(session, f.domain, "example.com", name, "Support");
+    assert!(matches!(edit(&f.user, "new.example"), Err(Error::Denied)));
+    f.core.create_domain(&f.admin, "taken.example", 0).unwrap();
+    assert!(edit(&f.admin, "taken.example").is_err());
+    edit(&f.admin, "example.com").unwrap();
+    assert_eq!(old_proof.record.value, f.core.ownership_challenge(&f.admin, f.domain).unwrap().record.value);
+    edit(&f.admin, "NEW.example").unwrap();
+    assert!(f.core.login("admin@example.com", PASSWORD).is_err());
+    let login = f.core.login("admin@new.example", PASSWORD).unwrap();
+    assert_eq!(f.core.mailbox_status(&login, f.mailbox).unwrap().messages, 1);
+    assert_ne!(old_proof.record.value, f.core.ownership_challenge(&f.admin, f.domain).unwrap().record.value);
+    let page = f.core.managed_domains(&f.admin, 0, 10).unwrap();
+    assert_eq!(page.items[0].description, "Support");
+    assert_eq!(page.items[0].name, "new.example");
+}
+
+#[test]
 fn domain_favicon_cache_is_scoped_and_persistent() {
     let f = setup(0, 0);
     let (name, image) = f.core.domain_favicon(&f.admin, f.domain).unwrap();
@@ -5709,7 +5752,7 @@ fn dashboard_metrics_isolate_registered_domains_and_personal_mailboxes() {
         assert_eq!(counts.pending, expected as i64);
         let mut archive = tar::Archive::new(f.core.account_mail_backup(session).unwrap());
         let files: Vec<_> = archive.entries().unwrap().map(|e| e.unwrap().path().unwrap().into_owned()).collect();
-        assert_eq!(files.iter().any(|p| p.extension().is_some_and(|ext| ext=="eml")), expected > 0);
+        assert_eq!(files.iter().any(|p| p.extension().is_some_and(|ext| ext=="eml")), login == "visitor");
         let audit = f.core.account_audit_events(session,0,100,rmail_core::AuditFilter::default()).unwrap();
         assert!(audit.items.iter().all(|e| e.actor == login));
     }
@@ -6923,12 +6966,13 @@ fn signed_up_tenants_manage_only_the_domains_they_add() {
     assert!(f.core.managed_domains(&visitor, 0, 10).unwrap().items.is_empty());
     assert!(f.core.domain_accounts(&visitor, f.domain, 0, 10).is_err());
     // It adds its own domain, manages it, and may make its own mailbox there.
-    let own = f.core.create_domain(&visitor, "visitor.example", 0).unwrap();
+    let own = f.core.create_domain_with_description(&visitor, "visitor.example", 0, " Support ").unwrap();
     f.core.set_domain_active(&visitor, own, false).unwrap();
     f.core.set_domain_active(&visitor, own, true).unwrap();
     assert!(matches!(f.core.set_domain_active(&visitor, f.domain, false), Err(Error::Denied)));
     let listed = f.core.managed_domains(&visitor, 0, 10).unwrap();
     assert_eq!(listed.items.iter().map(|d| d.id).collect::<Vec<_>>(), [own]);
+    assert_eq!(listed.items[0].description, "Support");
     let admin_domains = f.core.managed_domains(&f.admin, 0, 10).unwrap();
     assert_eq!(admin_domains.items.iter().map(|d| d.id).collect::<Vec<_>>(), [f.domain]);
     f.core.grant_domain_admin(&f.admin, f.domain, f.account).unwrap();
@@ -7055,7 +7099,26 @@ fn mailbox_invites_are_scoped_and_consumed_only_on_success() {
     assert_eq!(f.core.redeem_mailbox_invite(&invite, "invited", PASSWORD).unwrap(), "invited@example.com");
     assert!(f.core.redeem_mailbox_invite(&invite, "another", PASSWORD).is_err());
     assert!(f.core.mailbox_invite_domain(&invite).is_err());
+    let accounts = f.core.domain_accounts(&f.admin, f.domain, 0, 10).unwrap();
+    assert_eq!(accounts.items.iter().filter(|a| a.invited).map(|a| a.address.as_str()).collect::<Vec<_>>(), ["invited@example.com"]);
+    assert!(accounts.items.iter().any(|a| !a.invited && a.id == f.account));
     let session = f.core.login("invited@example.com", PASSWORD).unwrap();
     let roles = f.core.admin_roles(&session).unwrap();
-    assert!(roles.has_mailbox && !roles.server_admin && !roles.domain_admin && !roles.tenant);
+    assert!(roles.has_mailbox && roles.client_mail_only && !roles.server_admin && !roles.domain_admin && !roles.tenant);
+    let invited = accounts.items.iter().find(|a| a.invited).unwrap();
+    assert!(!invited.can_use_web_mail);
+    let inbox = f.core.mailboxes(&session, invited.id).unwrap().into_iter().find(|m| m.name == "Inbox").unwrap();
+    let uid = f.core.append(&session, inbox.id, MESSAGE).unwrap();
+    assert_eq!(f.core.mailbox_status(&session, inbox.id).unwrap().messages, 1);
+    let imap = f.core.login_with_code("invited@example.com", PASSWORD, rmail_core::SessionSource::Imap, None).unwrap();
+    assert_eq!(f.core.mailbox_status(&imap, inbox.id).unwrap().messages, 1);
+    let smtp = f.core.login_with_code("invited@example.com", PASSWORD, rmail_core::SessionSource::Smtp, None).unwrap();
+    f.core.check_sender(&smtp, "invited@example.com").unwrap();
+    assert!(matches!(f.core.admin_remove_message(&f.admin, inbox.id, uid, false), Err(Error::Denied)));
+    let mut archive = tar::Archive::new(f.core.account_mail_backup(&f.admin).unwrap());
+    assert!(!archive.entries().unwrap().any(|e| e.unwrap().path().unwrap().extension().is_some_and(|ext| ext == "eml")));
+    assert!(f.core.admin_mail_entries(&f.admin, Some(f.domain), "Inbox".into(), 0).unwrap().is_empty());
+    assert!(matches!(f.core.admin_message_preview(&f.admin, inbox.id, uid), Err(Error::Denied)));
+    assert!(matches!(f.core.admin_send_markdown(&f.admin, invited.id, "admin@example.com".into(),
+        "Test".into(), "Test".into(), None), Err(Error::Denied)));
 }

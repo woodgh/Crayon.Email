@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Snippet } from "svelte";
   import Button from "../design/DesignButton.svelte";
   import ButtonGroup from "../design/DesignButtonGroup.svelte";
   import DesignDialog from "../design/DesignDialog.svelte";
@@ -6,12 +7,13 @@
   import { copyText } from "../services/clipboard";
   import DomainFavicon from "./DomainFavicon.svelte";
   import type { Domain } from "../services/domain-directory";
-  let { domain, hostname, t, disabled = false, act, createAccount }: {
+  let { domain, description, t, disabled = false, act, createAccount, action }: {
     domain: Domain;
-    hostname: string | null;
+    description?: string;
     t: (key: string) => string;
     disabled?: boolean;
     act: (fn: () => Promise<void>) => Promise<void>;
+    action?: Snippet;
     createAccount?: () => void;
   } = $props();
   let inviteDialog: DesignDialog;
@@ -33,8 +35,9 @@
     <span class="mark"><DomainFavicon name={domain.name} domainId={domain.id} large /></span>
     <div class="title">
       <strong>{domain.name}</strong>
-      <span class:missing={!hostname}>{hostname ?? t("clientHostMissing")}</span>
+      {#if description}<span>{description}</span>{/if}
     </div>
+    {@render action?.()}
     {#if createAccount}
       <div class="account-actions">
         <ButtonGroup label={t("accounts")}>
@@ -105,13 +108,9 @@
     min-width: 0;
   }
   .title span {
+    overflow-wrap: anywhere;
     color: var(--color-text-secondary);
     font-size: var(--text-caption-size);
     line-height: var(--text-caption-line);
-  }
-  .missing::before {
-    content: "! ";
-    color: var(--color-warning);
-    font-weight: var(--text-body-bold-weight);
   }
 </style>

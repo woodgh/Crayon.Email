@@ -255,7 +255,8 @@ impl Records for Db<'_> {
                 "SELECT a.local || '@' || d.name, e.internal_date, o.bytes, m.id, e.uid
             FROM mailboxes m JOIN accounts a ON a.id=m.account JOIN domains d ON d.id=a.domain
             JOIN entries e ON e.mailbox=m.id JOIN originals o ON o.id=e.original
-            WHERE m.name=?1 AND (?2 IS NULL OR d.id=?2) AND d.id IN (SELECT domain FROM registered_domains WHERE principal=?5)
+            JOIN web_mail_creators c ON c.account=a.id AND c.creator=?5
+            WHERE a.invited=0 AND m.name=?1 AND (?2 IS NULL OR d.id=?2) AND d.id IN (SELECT domain FROM registered_domains WHERE principal=?5)
             ORDER BY e.internal_date DESC,m.id DESC,e.uid DESC LIMIT ?4 OFFSET ?3",
             )
             .db()?
@@ -405,7 +406,7 @@ impl Records for Db<'_> {
         let sql = "SELECT d.id, d.name, d.active, d.quota, d.used,
                           (SELECT count(*) FROM accounts a WHERE a.domain=d.id),d.daily_limit,
                           CASE WHEN d.send_day=unixepoch()/86400 THEN d.sent ELSE 0 END, dns.hostname, proof.verified_at,
-                          (SELECT coalesce(max(a.id),0) FROM accounts a WHERE a.domain=d.id)
+                          (SELECT coalesce(max(a.id),0) FROM accounts a WHERE a.domain=d.id), d.description
                    FROM domains d LEFT JOIN domain_dns dns ON dns.domain=d.id
                    LEFT JOIN domain_ownership proof ON proof.domain=d.id
                    JOIN registered_domains owner ON owner.domain=d.id
@@ -427,6 +428,7 @@ impl Records for Db<'_> {
                     sent_today: r.get(7)?,
                     mail_hostname: r.get(8)?,
                     ownership_verified_at: r.get(9)?,
+                    description: r.get(11)?,
                 })
             })
             .db()?
@@ -436,6 +438,7 @@ impl Records for Db<'_> {
     fn account_directory(
         &self,
         domain: Id,
+        actor: Id,
         server_admin: bool,
         after: Id,
         limit: u16,
@@ -444,15 +447,18 @@ impl Records for Db<'_> {
         // signs in as "admin" but receives mail at admin@domain.
         let sql = "SELECT a.id,a.local || '@' || d.name,a.active,a.quota,a.used,a.daily_limit,
                    CASE WHEN a.send_day=unixepoch()/86400 THEN a.sent ELSE 0 END,
-                   (? OR (p.server_admin=0 AND NOT EXISTS (SELECT 1 FROM domain_admins g WHERE g.principal=p.id)))
+                   (? OR (p.server_admin=0 AND NOT EXISTS (SELECT 1 FROM domain_admins g WHERE g.principal=p.id))), a.invited,
+                   a.invited=0 AND EXISTS(SELECT 1 FROM web_mail_creators c WHERE c.account=a.id AND c.creator=?5)
                    FROM accounts a
                    JOIN principals p ON p.id=a.owner JOIN domains d ON d.id=a.domain
-                   WHERE a.domain=? AND a.id>? ORDER BY a.id LIMIT ?";
+                   WHERE a.domain=?2 AND a.id>?3 ORDER BY a.id LIMIT ?4";
         self.0
             .prepare(sql)
             .db()?
-            .query_map(params![server_admin, domain, after, limit], |r| {
+            .query_map(params![server_admin, domain, after, limit, actor], |r| {
                 Ok(AccountSummary {
+                    invited: r.get(8)?,
+                    can_use_web_mail: r.get(9)?,
                     can_reset_password: r.get(7)?,
                     id: r.get(0)?,
                     address: r.get(1)?,
@@ -881,14 +887,42 @@ impl Records for Db<'_> {
         }
         Ok(())
     }
-    fn domain(&self, name: &str, quota: i64) -> Result<Id> {
+    fn edit_domain(&self, actor: Id, domain: Id, old: &str, name: &str, description: &str) -> Result<()> {
+        if old != name {
+            super::dkim::reclaim_domain_key(self.0, self.1, name)?;
+            self.0.execute("UPDATE domains SET name=? WHERE id=?", (name, domain)).db()?;
+            // Personal mailboxes can belong to an existing admin or tenant login.
+            // Only account logins derived from the old mail address move with it.
+            self.0.execute("UPDATE principals AS p SET login=a.local||'@'||?1 FROM accounts AS a
+                WHERE p.id=a.owner AND a.domain=?2 AND p.login=a.local||'@'||?3", (name, domain, old)).db()?;
+            self.0.execute("UPDATE draft_senders SET address=substr(address,1,length(address)-length(?1))||?2
+                WHERE draft IN (SELECT w.id FROM web_drafts w JOIN accounts a ON a.id=w.account WHERE a.domain=?3)
+                AND substr(address,-length(?1)-1)='@'||?1", (old,name,domain)).db()?;
+            for sql in [
+                "DELETE FROM domain_ownership WHERE domain=?",
+                "DELETE FROM dns_verification WHERE domain=?",
+                "DELETE FROM domain_dns WHERE domain=?",
+                "DELETE FROM domain_favicons WHERE domain=?",
+                "DELETE FROM mailbox_invites WHERE domain=?",
+            ] {
+                self.0.execute(sql, [domain]).db()?;
+            }
+            self.0.execute("INSERT OR IGNORE INTO settings(key,value) VALUES(?, '')",
+                [format!("deleted_dkim:{old}")]).db()?;
+            super::forwarding::revoke_destinations_in_domain(self.0, name).db()?;
+        }
+        self.0.execute("UPDATE domains SET description=? WHERE id=?", (description, domain)).db()?;
+        self.record_event(actor, "domain_updated", AuditTarget::Domain(domain))
+    }
+
+    fn domain(&self, name: &str, quota: i64, description: &str) -> Result<Id> {
         super::dkim::reclaim_domain_key(self.0, self.1, name)?;
         self.0
             .execute(
-                "INSERT INTO domains(id,name,quota) SELECT
+                "INSERT INTO domains(id,name,quota,description) SELECT
                  max(coalesce((SELECT max(id) FROM domains),0),
-                     coalesce((SELECT CAST(value AS INTEGER) FROM settings WHERE key='deleted_domain_id'),0))+1,?,?",
-                params![name, quota],
+                     coalesce((SELECT CAST(value AS INTEGER) FROM settings WHERE key='deleted_domain_id'),0))+1,?,?,?",
+                params![name, quota, description],
             )
             .db()?;
         let id = self.0.last_insert_rowid();
@@ -1125,7 +1159,8 @@ impl Records for Db<'_> {
             |r| Ok((r.get(0)?,r.get(1)?))).optional().db()?.ok_or(Error::Missing)
     }
 
-    fn consume_mailbox_invite(&self, digest: &[u8]) -> Result<()> {
+    fn consume_mailbox_invite(&self, digest: &[u8], account: Id) -> Result<()> {
+        changed(self.0.execute("UPDATE accounts SET invited=1 WHERE id=?", [account]).db()?)?;
         changed(self.0.execute("DELETE FROM mailbox_invites WHERE digest=?", [digest]).db()?)
     }
 
@@ -1208,6 +1243,14 @@ impl Records for Db<'_> {
                 aliases: r.get(5)?, catch_all: r.get(6)?,
             }),
         ).db()
+    }
+    fn record_web_mail_creator(&self, account: Id, actor: Id) -> Result<()> {
+        self.0.execute("INSERT INTO web_mail_creators(account,creator) VALUES(?,?)", (account, actor)).db()?;
+        Ok(())
+    }
+    fn created_web_mail(&self, account: Id, actor: Id) -> Result<bool> {
+        self.0.query_row("SELECT EXISTS(SELECT 1 FROM web_mail_creators c JOIN accounts a ON a.id=c.account
+            WHERE c.account=? AND c.creator=? AND a.invited=0)", (account, actor), |r| r.get(0)).db()
     }
     fn account_domain(&self, id: Id) -> Result<Id> {
         self.0

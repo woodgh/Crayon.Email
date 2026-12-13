@@ -213,6 +213,7 @@ pub trait Records: MailboxRecords + DraftRecords + SpamRecords + DestinationReco
     fn account_directory(
         &self,
         domain: Id,
+        actor: Id,
         server_admin: bool,
         after: Id,
         limit: u16,
@@ -292,8 +293,9 @@ pub trait Records: MailboxRecords + DraftRecords + SpamRecords + DestinationReco
     ) -> Result<()>;
     fn mail_image(&self, token: &str) -> Result<Option<(String, Vec<u8>)>>;
     fn save_favicon(&self, domain: Id, image: &[u8]) -> Result<()>;
+    fn edit_domain(&self, actor: Id, domain: Id, old: &str, name: &str, description: &str) -> Result<()>;
     fn domain_name(&self, domain: Id) -> Result<String>;
-    fn domain(&self, name: &str, quota: i64) -> Result<Id>;
+    fn domain(&self, name: &str, quota: i64, description: &str) -> Result<Id>;
     fn charge_submission(&self, principal: Id, recipients: i64) -> Result<()>;
     fn quota_usage(&self, target: QuotaTarget) -> Result<QuotaUsage>;
     fn set_quota(
@@ -307,10 +309,12 @@ pub trait Records: MailboxRecords + DraftRecords + SpamRecords + DestinationReco
     fn domain_active(&self, actor: Id, domain: Id, enabled: bool) -> Result<()>;
     fn save_mailbox_invite(&self, digest: &[u8], issuer: Id, domain: Id) -> Result<()>;
     fn mailbox_invite(&self, digest: &[u8]) -> Result<(Id, Id)>;
-    fn consume_mailbox_invite(&self, digest: &[u8]) -> Result<()>;
+    fn consume_mailbox_invite(&self, digest: &[u8], account: Id) -> Result<()>;
     fn account(&self, domain: Id, local: &str, verifier: &str, quota: i64) -> Result<Id>;
     fn attach_personal_account(&self, principal: Id, domain: Id, local: &str) -> Result<Id>;
     fn principal_login(&self, principal: Id) -> Result<String>;
+    fn record_web_mail_creator(&self, account: Id, actor: Id) -> Result<()>;
+    fn created_web_mail(&self, account: Id, actor: Id) -> Result<bool>;
     fn account_domain(&self, account: Id) -> Result<Id>;
     fn owned_local_parts(
         &self,
@@ -582,17 +586,57 @@ impl<S: Store> MailCore<S> {
     }
 
     pub fn create_domain(&self, session: &SessionToken, name: &str, quota: i64) -> Result<Id> {
+        self.create_domain_with_description(session, name, quota, "")
+    }
+
+    pub fn create_domain_with_description(
+        &self,
+        session: &SessionToken,
+        name: &str,
+        quota: i64,
+        description: &str,
+    ) -> Result<Id> {
+        self.register_domain(session, name, quota, description, None, None)
+    }
+
+    pub fn register_domain(
+        &self,
+        session: &SessionToken,
+        name: &str,
+        quota: i64,
+        description: &str,
+        mut dns: Option<DnsSettings>,
+        account: Option<(&str, &str)>,
+    ) -> Result<Id> {
+        if let Some(config) = &mut dns {
+            config.normalize()?;
+        }
+        let account = if let Some((local, password)) = account {
+            self.authorized(session, |db, p| require(db.server_admin(p)? || db.tenant(p)?))?;
+            Some((normalize_local(local)?, password_hash(password)?))
+        } else {
+            None
+        };
+        let description = description.trim().to_owned();
         let name = name.trim_end_matches('.').to_ascii_lowercase();
-        if quota < 0 || !valid_hostname(&name) {
+        if quota < 0 || !valid_hostname(&name) || description.chars().count() > 1024 {
             return Err(Error::Invalid);
         }
         self.authorized(session, move |db, p| {
             // Server administrators add any domain; a tenant adds its own and manages only those.
             let admin = db.server_admin(p)?;
             require(admin || db.tenant(p)?)?;
-            let domain = db.domain(&name, quota)?;
+            let domain = db.domain(&name, quota, &description)?;
             db.register_domain_owner(p, domain, !admin)?;
             db.record_change(p, AdminChange::DomainCreated(domain))?;
+            if let Some((local, verifier)) = account {
+                let account = provision_account(db, p, domain, &local, &verifier, 0)?;
+                db.record_web_mail_creator(account, p)?;
+            }
+            if let Some(config) = dns {
+                db.set_dns_settings(domain, &config)?;
+                db.dkim_record(domain, true)?;
+            }
             Ok(domain)
         })
     }
@@ -634,6 +678,22 @@ impl<S: Store> MailCore<S> {
             db.record_change(p, AdminChange::QuotaChanged(target))
         })
     }
+    pub fn edit_domain(&self, session: &SessionToken, domain: Id, previous: &str, name: &str, description: &str) -> Result<()> {
+        let name = name.trim().trim_end_matches('.').to_ascii_lowercase();
+        let description = description.trim().to_owned();
+        let previous = previous.to_owned();
+        if !valid_hostname(&name) || description.chars().count() > 1024 {
+            return Err(Error::Invalid);
+        }
+        self.authorized(session, move |db, actor| {
+            require(db.registered_domain_owner(domain)? == Some(actor))?;
+            if db.domain_name(domain)? != previous {
+                return Err(Error::Conflict);
+            }
+            db.edit_domain(actor, domain, &previous, &name, &description)
+        })
+    }
+
     pub fn set_domain_active(
         &self,
         session: &SessionToken,
@@ -662,7 +722,9 @@ impl<S: Store> MailCore<S> {
         let verifier = password_hash(password)?;
         self.authorized(session, move |db, p| {
             manage(db, p, domain)?;
-            provision_account(db, p, domain, &local, &verifier, quota)
+            let account = provision_account(db, p, domain, &local, &verifier, quota)?;
+            db.record_web_mail_creator(account, p)?;
+            Ok(account)
         })
     }
 
@@ -694,8 +756,8 @@ impl<S: Store> MailCore<S> {
         self.0.transaction(move |db| {
             let (issuer, domain) = db.mailbox_invite(&digest)?;
             manage(db, issuer, domain)?;
-            db.consume_mailbox_invite(&digest)?;
             let account = provision_account(db, issuer, domain, &local, &verifier, 0)?;
+            db.consume_mailbox_invite(&digest, account)?;
             db.primary_address(account)
         })
     }
@@ -951,6 +1013,10 @@ impl<S: Store> MailCore<S> {
 }
 fn require_registered_mailbox(db: &dyn Records, actor: Id, mailbox: Id) -> Result<()> {
     let account = db.owned_account(db.mailbox_owner(mailbox)?)?;
+    require_web_mail_creator(db, actor, account)
+}
+fn require_web_mail_creator(db: &dyn Records, actor: Id, account: Id) -> Result<()> {
+    require(db.created_web_mail(account, actor)?)?;
     require(db.registered_domain_owner(db.account_domain(account)?)? == Some(actor))
 }
 fn manage_account(db: &dyn Records, p: Id, account: Id) -> Result<()> {

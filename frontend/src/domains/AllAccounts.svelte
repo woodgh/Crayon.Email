@@ -6,8 +6,9 @@
   import { readAccounts, type Account, type DomainSummary } from "../services/domain-directory";
 
   /** 모든 도메인의 메일 계정을 도메인별로 묶어 보여 준다. 사이드바에서 '모든 도메인'을 고른 채 '메일 계정'을 열 때 쓴다. */
-  let { domains, t, busy, act, create, onDisabled }: {
+  let { domains, lang, t, busy, act, create, onDisabled }: {
     domains: DomainSummary[];
+    lang: string;
     t: (key: string) => string;
     busy: boolean;
     act: (fn: () => Promise<void>) => Promise<void>;
@@ -49,7 +50,7 @@
         <span class="spacer"></span>
         <Button variant="plain" size="small" icon="plus" disabled={busy} onclick={() => create(group.domain)}>{t("accountStep")}</Button>
       </header>
-      <AccountTable bind:accounts={group.accounts} {t} {busy} {act} {onDisabled} refresh={() => reload(group)}/>
+      <AccountTable {lang} bind:accounts={group.accounts} {t} {busy} {act} {onDisabled} refresh={() => reload(group)}/>
       {#if group.next !== null}
         <div><Button variant="secondary" size="small" disabled={busy} onclick={() => act(() => more(group))}>{t("loadMore")}</Button></div>
       {/if}

@@ -2,26 +2,22 @@
   import Icon from "../design/DesignIcon.svelte";
 
   let { name, domainId, large = false }: { name: string; domainId?: number; large?: boolean } = $props();
-  let source = $state("");
-  let loaded = $state(false);
-
-  $effect(() => {
-    const host = name.trim().toLowerCase().replace(/\.$/, "");
-    loaded = false;
-    source = "";
-    if (domainId) {
-      source = "/api/domains/" + domainId + "/favicon";
-    } else if (host.length <= 253 && /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]*$/.test(host)) {
-      const timer = setTimeout(() => source = "/api/domain-favicon/" + encodeURIComponent(host), 600);
-      return () => clearTimeout(timer);
-    }
+  const host = $derived(name.trim().toLowerCase().replace(/\.$/, ""));
+  const source = $derived.by(() => {
+    if (domainId) return "/api/domains/" + domainId + "/favicon?name=" + encodeURIComponent(host);
+    if (host.length > 253 || !/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]*$/.test(host)) return "";
+    return "/api/domain-favicon/" + encodeURIComponent(host);
   });
+  let loadedSource = $state("");
 </script>
 
-{#if !loaded}<Icon name="domains" {large}/>{/if}
+{#if !source || loadedSource !== source}<Icon name="domains" {large}/>{/if}
 {#if source}
   {#key source}
-    <img src={source} alt="" hidden={!loaded} onload={() => loaded = true} onerror={() => loaded = false}/>
+    {@const requested = source}
+    <img src={requested} alt="" hidden={loadedSource !== requested}
+      onload={() => { if (source === requested) loadedSource = requested; }}
+      onerror={() => { if (source === requested) loadedSource = ""; }}/>
   {/key}
 {/if}
 

@@ -1,4 +1,6 @@
   .input-control {
+    --nested-control-height: calc(var(--control-height) - 2 * var(--input-border-width));
+    min-height: var(--control-height);
     display: flex;
     align-items: center;
     min-width: 0;

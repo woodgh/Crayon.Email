@@ -1,0 +1,1 @@
+ALTER TABLE domains ADD COLUMN description TEXT NOT NULL DEFAULT '';

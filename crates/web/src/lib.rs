@@ -110,6 +110,18 @@ fn token(headers: &HeaderMap) -> Api<SessionToken> {
     }
     Err(Error::Authentication.into())
 }
+async fn personal_web_mail<S: Store>(
+    State(core): State<MailCore<S>>, req: Request, next: Next,
+) -> Api<Response> {
+    let session = token(req.headers())?;
+    work(move || {
+        let roles = core.admin_roles(&session)?;
+        rmail_core::require(!roles.client_mail_only)?;
+        Ok(())
+    }).await?;
+    Ok(next.run(req).await)
+}
+
 async fn guard(req: Request, next: Next) -> Response {
     // Browser scripts from other origins cannot set this header without a successful CORS preflight.
     let mut response = if req.method() != Method::GET
@@ -473,8 +485,9 @@ pub async fn serve_configured<S: Store>(
             get(client_settings::settings::<S>),
         )
         .layer(axum::Extension(cert.clone()))
-        .merge(mailbox::routes::<S>())
-        .merge(drafts::routes::<S>())
+        .merge(mailbox::routes::<S>().merge(drafts::routes::<S>()).route_layer(
+            middleware::from_fn_with_state(core.clone(), personal_web_mail::<S>),
+        ))
         .merge(assets::routes())
         .merge(aliases::routes::<S>())
         .merge(catch_all::routes::<S>())

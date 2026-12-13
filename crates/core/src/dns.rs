@@ -24,7 +24,7 @@ impl DnsSettings {
             )
     }
 
-    fn normalize(&mut self) -> Result<()> {
+    pub(super) fn normalize(&mut self) -> Result<()> {
         let host = self.hostname.trim();
         self.hostname = host.strip_suffix('.').unwrap_or(host).to_ascii_lowercase();
         if !valid_hostname(&self.hostname)

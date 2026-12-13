@@ -44,5 +44,5 @@
     </footer>
   </dialog>
 {:else}
-  <Button variant="secondary" disabled={busy} onclick={() => act(() => toggle(!active))}>{t(active ? "actionDisable" : "actionEnable")}</Button>
+  <Button variant={active ? "danger" : "secondary"} disabled={busy} onclick={() => act(() => toggle(!active))}>{t(active ? "actionDisable" : "actionEnable")}</Button>
 {/if}

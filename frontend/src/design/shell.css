@@ -1,3 +1,8 @@
+:root { --control-height: var(--button-medium-height); }
+@media (any-pointer: coarse) {
+  :root { --control-height: var(--size-hit-touch); }
+}
+
 @font-face {
   font-family: "D2Coding";
   src: url("/assets/D2Coding-Regular.woff2") format("woff2");
@@ -233,7 +238,6 @@ main.auth-page article { padding-block: var(--space-lg); }
 .domains-page article { display: flex; flex-direction: column; }
 .domains-page article > .stack { flex: 1; display: flex; flex-direction: column; }
 .domains-page .domains-empty { justify-content: center; }
-.empty-domain-message { margin: 0; text-align: center; }
 .empty-domain-action { display: flex; justify-content: center; }
 .domain-list {
   display: grid;

@@ -18,6 +18,7 @@
     placeholder,
     leadingIcon,
     hideLabel = false,
+    compact = false,
     hint,
   }: {
     label: string;
@@ -38,13 +39,14 @@
     leadingIcon?: IconName;
     /** 이름표를 화면에서 숨기고 스크린 리더 이름으로만 남긴다. 아이콘·안내 글로 뜻이 드러날 때만 쓴다. */
     hideLabel?: boolean;
+    compact?: boolean;
     /** 입력란 아래 작은 안내 글(조건, 예시). 스크린 리더는 입력란 설명으로 읽는다. */
     hint?: string | Snippet;
   } = $props();
   const id = $props.id();
 </script>
 
-<div class="field">
+<div class="field" class:compact>
   <label for={id} class:hidden={hideLabel}>{label}</label>
   <div class="control input-control">
     {#if prefix}{@render prefix()}{:else if leadingIcon}<span class="lead"><Icon name={leadingIcon} /></span>{/if}
@@ -89,8 +91,8 @@
     flex: 1;
     min-width: 0;
     width: 100%;
-    min-height: var(--size-hit-touch);
-    padding-block: var(--space-sm);
+    min-height: var(--nested-control-height);
+    padding-block: 0;
     font: inherit;
     color: var(--color-text);
     background: transparent;

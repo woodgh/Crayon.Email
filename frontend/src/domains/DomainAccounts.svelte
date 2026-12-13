@@ -30,7 +30,7 @@
   <header><h2>{t("accounts")}</h2><span class="count">{domain.account_count.toLocaleString(lang)}</span></header>
   {#if !domain.active}<p>{t("domainAccountsDisabled")}</p>
   {/if}
-  <AccountTable bind:accounts={page.items} {t} {busy} {act} {refresh} {onDisabled}/>
+  <AccountTable {lang} bind:accounts={page.items} {t} {busy} {act} {refresh} {onDisabled}/>
   {#if page.next !== null}<Button variant="secondary" disabled={busy} onclick={()=>act(more)}>{t("loadMore")}</Button>{/if}
   <form class="create" onsubmit={event=>{event.preventDefault(); void act(create);}}>
     <h3>{t("accountStep")}</h3>

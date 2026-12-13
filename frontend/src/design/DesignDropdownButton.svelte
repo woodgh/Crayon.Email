@@ -57,6 +57,7 @@
 <div class="DesignDropdownButton {variant}" class:compactIcon={!!compactIcon} bind:this={root}>
   <DesignButton
     {disabled}
+    fieldStyle={variant === "field"}
     variant={variant === "field" ? "secondary" : "plain"}
     {size}
     expanded={open}
@@ -104,12 +105,6 @@
     justify-content: space-between;
     width: 100%;
     font-weight: var(--text-body-weight);
-  }
-  .field > :global(.DesignButton) {
-    padding-inline: var(--input-medium-padding-x);
-    border-color: var(--input-border);
-    background: var(--input-background);
-    color: var(--color-text);
   }
   .DesignDropdownButton > :global(.DesignButton) > :global(.label) {
     display: flex;

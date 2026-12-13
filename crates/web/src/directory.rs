@@ -49,7 +49,7 @@ pub fn routes<S: Store>() -> Router<MailCore<S>> {
         .route("/api/domains/{domain}/traffic", get(domain_traffic::<S>))
         .route(
             "/api/domains/{domain}",
-            patch(domain_state::<S>).delete(delete_domain::<S>),
+            patch(domain_state::<S>).put(edit_domain::<S>).delete(delete_domain::<S>),
         )
         .route(
             "/api/domains/{domain}/accounts",
@@ -377,6 +377,29 @@ async fn reset_account_password<S: Store>(
 struct Activation {
     active: bool,
 }
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DomainEdit {
+    previous: String,
+    name: String,
+    description: String,
+}
+
+async fn edit_domain<S: Store>(
+    State(core): State<MailCore<S>>,
+    Path(raw): Path<String>,
+    headers: HeaderMap,
+    data: Payload<DomainEdit>,
+) -> Api<StatusCode> {
+    let auth = token(&headers)?;
+    let domain = id(&raw, "invalid_domain_id")?;
+    let edit = payload(data)?;
+    work(move || {
+        core.edit_domain(&auth, domain, &edit.previous, &edit.name, &edit.description)?;
+        Ok(StatusCode::NO_CONTENT)
+    }).await
+}
+
 async fn domain_state<S: Store>(
     State(core): State<MailCore<S>>,
     Path(raw): Path<String>,
@@ -531,9 +554,19 @@ async fn revoke<S: Store>(
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Domain {
+    dns: Option<super::dns::DnsSettingsInput>,
+    account: Option<InitialAccount>,
     name: String,
     #[serde(default)]
+    description: String,
+    #[serde(default)]
     quota: i64,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct InitialAccount {
+    local: String,
+    password: String,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -550,10 +583,11 @@ async fn domain<S: Store>(
 ) -> Api<(StatusCode, Json<Value>)> {
     let token = token(&headers)?;
     let d = payload(data)?;
+    let dns = d.dns.map(rmail_core::DnsSettings::try_from).transpose()?;
     work(move || {
         Ok((
             StatusCode::CREATED,
-            Json(json!({"id":core.create_domain(&token,&d.name,d.quota)?})),
+            Json(json!({"id":core.register_domain(&token, &d.name, d.quota, &d.description, dns, d.account.as_ref().map(|a| (a.local.as_str(), a.password.as_str())))?})),
         ))
     })
     .await

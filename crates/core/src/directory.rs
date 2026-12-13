@@ -7,6 +7,7 @@ pub struct AdminRoles {
     pub server_admin: bool,
     pub domain_admin: bool,
     pub has_mailbox: bool,
+    pub client_mail_only: bool,
     /// Signed up from the sign-in screen: may add domains of its own.
     pub tenant: bool,
 }
@@ -14,6 +15,7 @@ pub struct AdminRoles {
 pub struct DomainSummary {
     pub id: Id,
     pub name: String,
+    pub description: String,
     pub active: bool,
     pub quota: i64,
     pub daily_limit: i64,
@@ -28,6 +30,8 @@ pub struct DomainSummary {
 pub const SIGNUP_PASSWORD_MIN: usize = 12;
 #[derive(Serialize)]
 pub struct AccountSummary {
+    pub invited: bool,
+    pub can_use_web_mail: bool,
     pub can_reset_password: bool,
     pub id: Id,
     pub address: String,
@@ -152,6 +156,7 @@ impl<S: Store> MailCore<S> {
             let raw_local = login.split('@').next().unwrap_or("admin");
             let local = super::normalize_local(raw_local).unwrap_or_else(|_| "admin".to_owned());
             let account = db.attach_personal_account(actor, domain, &local)?;
+            db.record_web_mail_creator(account, actor)?;
             for folder in super::DEFAULT_FOLDERS {
                 db.set_subscription(account, folder, true)?;
             }
@@ -160,15 +165,16 @@ impl<S: Store> MailCore<S> {
     }
     pub fn admin_roles(&self, token: &SessionToken) -> Result<AdminRoles> {
         self.authorized(token, |db, actor| {
-            let has_mailbox = match db.owned_account(actor) {
-                Ok(_) => true,
-                Err(Error::Missing) => false,
+            let (has_mailbox, client_mail_only) = match db.owned_account(actor) {
+                Ok(account) => (true, !db.created_web_mail(account, actor)?),
+                Err(Error::Missing) => (false, false),
                 Err(other) => return Err(other),
             };
             Ok(AdminRoles {
                 server_admin: db.server_admin(actor)?,
                 domain_admin: db.has_domain_grant(actor)?,
                 has_mailbox,
+                client_mail_only,
                 tenant: db.tenant(actor)?,
             })
         })
@@ -198,7 +204,7 @@ impl<S: Store> MailCore<S> {
         self.authorized(token, move |db, actor| {
             manage(db, actor, domain)?;
             db.domain_exists(domain)?;
-            let rows = db.account_directory(domain, db.server_admin(actor)?, after, limit + 1)?;
+            let rows = db.account_directory(domain, actor, db.server_admin(actor)?, after, limit + 1)?;
             Ok(page(rows, limit, |r| r.id))
         })
     }

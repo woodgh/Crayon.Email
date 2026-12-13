@@ -670,6 +670,15 @@ impl LocalStore {
             if version < 70 {
                 tx.execute_batch(include_str!("../../../migrations/0070_account_scope.sql"))?;
             }
+            if version < 71 {
+                tx.execute_batch(include_str!("../../../migrations/0071_domain_description.sql"))?;
+            }
+            if version < 72 {
+                tx.execute_batch(include_str!("../../../migrations/0072_invited_accounts.sql"))?;
+            }
+            if version < 73 {
+                tx.execute_batch(include_str!("../../../migrations/0073_web_mail_creators.sql"))?;
+            }
             tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
             tx.commit()?;
         }

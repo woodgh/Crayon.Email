@@ -20,5 +20,5 @@
 </section>
 
 <style>
-  .provider-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; min-height: var(--size-hit-touch); }
+  .provider-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
 </style>

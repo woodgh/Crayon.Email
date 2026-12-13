@@ -17,7 +17,8 @@ impl LocalStore {
         let mut stmt = tx.prepare("SELECT a.local || '@' || d.name,m.id,m.name,e.uid,e.original,e.internal_date,e.flags,o.bytes,o.sha256
             FROM accounts a JOIN domains d ON d.id=a.domain JOIN mailboxes m ON m.account=a.id
             LEFT JOIN entries e ON e.mailbox=m.id LEFT JOIN originals o ON o.id=e.original
-            WHERE a.owner=?1 OR a.domain IN (SELECT domain FROM registered_domains WHERE principal=?1)
+            JOIN web_mail_creators c ON c.account=a.id AND c.creator=?1
+            WHERE a.invited=0 AND (a.owner=?1 OR a.domain IN (SELECT domain FROM registered_domains WHERE principal=?1))
             ORDER BY a.id,m.id,e.uid").db()?;
         let mut rows = stmt.query([actor]).db()?;
         let mut archive = tar::Builder::new(tempfile::tempfile().map_err(|_| Error::Storage)?);

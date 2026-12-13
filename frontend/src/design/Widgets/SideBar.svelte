@@ -115,19 +115,24 @@
     border-inline-end: var(--size-border) solid var(--color-divider);
   }
   .SideBar :global(.item > .DesignIcon) {
-    color: var(--color-berry-ink);
+    --sidebar-icon: var(--color-primary);
+    color: var(--sidebar-icon);
+    color: light-dark(
+      hsl(from var(--sidebar-icon) h max(s, 72) min(l, 36)),
+      hsl(from var(--sidebar-icon) h max(s, 85) clamp(62, l, 72))
+    );
   }
   .SideBar :global(.item > :is([data-icon="dns"], [data-icon="send"], [data-icon="backups"], [data-icon="compose"])) {
-    color: var(--color-leaf-ink);
+    --sidebar-icon: var(--color-leaf-ink);
   }
-  .SideBar :global(.item > :is([data-icon="accounts"], [data-icon="security"], [data-icon="settings"], [data-icon="monitor"])) {
-    color: var(--color-plum-ink);
+  .SideBar :global(.item > :is([data-icon="accounts"], [data-icon="security"], [data-icon="settings"], [data-icon="applications"], [data-icon="monitor"])) {
+    --sidebar-icon: var(--color-plum-ink);
   }
   .SideBar :global(.item > :is([data-icon="queue"], [data-icon="rules"], [data-icon="clock"])) {
-    color: var(--color-warning);
+    --sidebar-icon: var(--color-warning);
   }
   .SideBar :global(.item > :is([data-icon="audit"], [data-icon="signOut"], [data-icon="trash"])) {
-    color: var(--color-pink-ink);
+    --sidebar-icon: var(--color-pink-ink);
   }
   /* 접기 단추는 머리글 맨 앞이다. 접힌 뒤 본문 왼쪽 위의 펼치기 단추(.topbar)와 같은 자리에 오게 한다. */
   .head {
@@ -145,6 +150,9 @@
     font-size: var(--text-body-bold-size);
     line-height: var(--text-body-bold-line);
     font-weight: var(--text-body-bold-weight);
+  }
+  .scope > :global(.DesignButton) {
+    width: 100%;
   }
   .main {
     flex: 1;

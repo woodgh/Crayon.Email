@@ -68,6 +68,7 @@ async fn run<S: Store>(
                 SignInError::Busy => ApiError(StatusCode::TOO_MANY_REQUESTS, "login_throttled"),
             })?;
         let session = guard.token.as_ref().ok_or(Error::Denied)?;
+        rmail_core::require(!core.admin_roles(session)?.client_mail_only)?;
         if let Some(marker) = input.marker {
             if marker.len() != 32 || !marker.bytes().all(|b| b.is_ascii_hexdigit()) {
                 return Err(Error::Invalid.into());

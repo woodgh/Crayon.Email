@@ -7,6 +7,8 @@
   let dialog: HTMLDialogElement;
   let visible = $state(false);
 
+  export function close() { dialog.close(); }
+
   export function open() {
     dialog.showModal();
     visible = true;

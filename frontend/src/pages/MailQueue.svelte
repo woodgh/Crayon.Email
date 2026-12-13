@@ -54,7 +54,7 @@
   import DomainDropdown from "../domains/DomainDropdown.svelte";
   import type { IconName } from "../design/DesignIcon.svelte";
   import PageTitle from "../design/Widgets/PageTitle.svelte";
-  import SegmentTabs from "../design/Widgets/SegmentTabs.svelte";
+  import Dropdown from "../design/DesignDropdownButton.svelte";
   import BottomSheet from "../design/Widgets/BottomSheet.svelte";
   import { onMount, untrack } from "svelte";
   let {
@@ -82,8 +82,8 @@
   const STATES = ["pending", "sending", "delivered", "failed", "cancelled"] as const;
   const total = $derived(STATES.reduce((sum, state) => sum + page.counts[state], 0));
   const count = (n: number) => n.toLocaleString(lang);
-  const stateOptions = $derived([{ value: "", name: t("queueAll"), count: count(total) },
-    ...STATES.map((value) => ({ value, name: t("queueShort_" + value), count: count(page.counts[value]) }))]);
+  const stateOptions = $derived([{ value: "", name: t("queueAll") + " · " + count(total) },
+    ...STATES.map((value) => ({ value, name: t("queueShort_" + value) + " · " + count(page.counts[value]) }))]);
   const domainOptions = $derived([{ value: "", name: t("queueAllDomains") },
     ...domains.map((domain) => ({ value: String(domain.id), name: domain.name }))]);
   const tones = {pending:"warning", sending:"active", delivered:"success", failed:"danger", cancelled:"neutral"} as const;
@@ -101,25 +101,6 @@
     cursors = history;
     page = result;
     notice = "";
-  }
-  const retryable = $derived(page.items.filter(entry => entry.state === "pending" || entry.state === "failed"));
-  async function retryPage() {
-    const entries = retryable;
-    if (!entries.length || !window.confirm(t("queueConfirmPageRetry").replace("{count}", count(entries.length)))) return;
-    let scheduled = 0;
-    try {
-      for (const entry of entries) {
-        try {
-          await api("account/queue/" + entry.id + "/retry", "POST");
-          scheduled++;
-        } catch (error) {
-          if (!(error instanceof ApiError && error.status === 404)) throw error;
-        }
-      }
-    } finally {
-      await navigate(cursors);
-      notice = scheduled ? "queueRetried" : "queueChanged";
-    }
   }
   async function change(entry: Entry, action: "retry" | "cancel") {
     if (
@@ -189,21 +170,18 @@
 <div class="page">
   <PageTitle icon="queue" title={t("mailQueue")}/>
   {#if notice}<div role="status">{t(notice)}</div>{/if}
-  <Card flush plainOnCompact>
+  <Card flush borderless plainOnCompact>
     <div class="filters">
-      <div class="state-row">
-        <SegmentTabs label={t("queueStateFilter")} items={stateOptions} selected={stateFilter} disabled={busy}
+      <span class="domain">
+        <DomainDropdown compactIcon="domains" size="medium" label={t("queueDomainFilter")} options={domainOptions} selected={domainFilter} disabled={busy}
+          change={(domain) => act(() => navigate([0], stateFilter, recipientFilter, domain))} />
+      </span>
+        <Dropdown compactIcon="rules" label={t("queueStateFilter")} options={stateOptions} selected={stateFilter} disabled={busy}
         change={state => act(() => navigate([0], state))} />
-        <Button variant="secondary" icon="refresh" disabled={busy || !retryable.length} onclick={() => act(retryPage)}>{t("queuePageRetry")}</Button>
-      </div>
       <form class="search" role="search" onsubmit={(e) => { e.preventDefault(); void act(() => navigate([0], stateFilter, recipientInput.trim())); }}>
         <Field label={t("queueRecipientFilter")} hideLabel leadingIcon="search" type="search"
           placeholder={t("queueSearchPlaceholder")} required={false} bind:value={recipientInput} disabled={busy} />
       </form>
-      <span class="domain">
-        <DomainDropdown size="large" label={t("queueDomainFilter")} options={domainOptions} selected={domainFilter} disabled={busy}
-          change={(domain) => act(() => navigate([0], stateFilter, recipientFilter, domain))} />
-      </span>
     </div>
     {#if !page.items.length}
       <p class="empty">{t(stateFilter || recipientFilter || domainFilter ? "queueNoMatches" : "queueEmpty")}</p>
@@ -270,24 +248,17 @@
 {/if}
 
 <style>
-  /* 카드 맨 위 줄: 상태 탭, 수신자 검색, 보낸 도메인. */
+  /* 카드 맨 위 줄: 상태 선택, 수신자 검색, 보낸 도메인. */
   .filters {
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(var(--space-xxxl), 2fr);
     align-items: center;
-    gap: var(--space-md);
+    gap: var(--space-sm);
     min-width: 0;
     padding: var(--space-lg) var(--space-xl);
     border-bottom: var(--size-border) solid var(--color-divider);
   }
-  .state-row { display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:var(--space-sm);width:100%; }
-  .search {
-    flex: 1 1 calc(var(--space-xxxl) * 5);
-    min-width: 0;
-  }
-  .domain {
-    flex: none;
-  }
+  .search, .domain { min-width: 0; }
   .empty {
     margin: 0;
     padding: var(--space-xxl) var(--space-xl);
@@ -487,17 +458,11 @@
   }
   @media (max-width: 600px) {
     .filters {
-      flex-direction: column-reverse;
-      align-items: stretch;
+      grid-template-columns: repeat(2, var(--size-hit-touch)) minmax(0, 1fr);
       padding: 0 0 var(--space-md);
       border-bottom: 0;
     }
-    .search {
-      flex: none;
-    }
-    .domain {
-      display: none;
-    }
+    .filters :global(.DesignDropdownButton) { min-width: 0; }
     .table {
       padding: 0;
     }

@@ -275,7 +275,7 @@ enum SubmissionSource {
 impl SubmissionSource {
     fn principal(self, db: &dyn Records, actor: Id) -> Result<Id> {
         if let Self::AdminAccount(account) = self {
-            require(db.registered_domain_owner(db.account_domain(account)?)? == Some(actor))?;
+            super::require_web_mail_creator(db, actor, account)?;
             db.account_owner(account)
         } else {
             Ok(actor)

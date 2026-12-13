@@ -153,7 +153,7 @@ async fn read<S: Store>(
 }
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
-struct DnsSettingsInput {
+pub(super) struct DnsSettingsInput {
     hostname: String,
     ipv4: Option<String>,
     ipv6: Option<String>,

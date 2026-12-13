@@ -1,0 +1,1 @@
+ALTER TABLE accounts ADD COLUMN invited INTEGER NOT NULL DEFAULT 0 CHECK(invited IN (0,1));

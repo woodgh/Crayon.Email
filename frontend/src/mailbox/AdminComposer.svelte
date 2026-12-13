@@ -21,7 +21,7 @@
         let cursor:number|null=null;
         do{
           const page=await readAccounts(d.id,cursor);
-          list.push(...page.items.filter(a=>a.active));cursor=page.next;
+          list.push(...page.items.filter(a=>a.active && a.can_use_web_mail));cursor=page.next;
         }while(cursor!==null);
       }
       accounts=list;const sender=(preferred&&list.find(a=>a.address===preferred))||list[0];account=sender?String(sender.id):"";
