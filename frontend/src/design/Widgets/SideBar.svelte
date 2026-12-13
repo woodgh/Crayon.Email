@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, type Snippet } from "svelte";
+  import favicon from "../assets/crayon-favicon.svg";
   import Button from "../DesignButton.svelte";
   import NavList, { type NavItem as Item } from "../DesignNavList.svelte";
   let {
@@ -79,16 +80,16 @@
   {#if compact}<button class="scrim" type="button" tabindex="-1" aria-label={closeLabel} onclick={() => (open = false)}></button>{/if}
   <aside id="sidebar" class="SideBar" class:compact>
     <div class="head">
+      <img class="brand-icon" src={favicon} alt="" />
+      <span class="name">{brand}</span>
       <Button
         variant="plain"
         size="small"
         icon="sidebar"
         label={collapseLabel}
         expanded={true}
-        --button-plain-foreground="var(--color-text-secondary)"
         onclick={() => (open = false)}
       />
-      <span class="name">{brand}</span>
     </div>
     {#if leading.length}<NavList dense items={leading} {current} {label} {disabled} select={choose} />{/if}
     {#if scope}<div class="scope">{@render scope()}</div>{/if}
@@ -114,35 +115,24 @@
     background: var(--color-surface);
     border-inline-end: var(--size-border) solid var(--color-divider);
   }
-  .SideBar :global(.item > .DesignIcon) {
-    --sidebar-icon: var(--color-primary);
-    color: var(--sidebar-icon);
-    color: light-dark(
-      hsl(from var(--sidebar-icon) h max(s, 72) min(l, 36)),
-      hsl(from var(--sidebar-icon) h max(s, 85) clamp(62, l, 72))
-    );
-  }
-  .SideBar :global(.item > :is([data-icon="dns"], [data-icon="send"], [data-icon="backups"], [data-icon="compose"])) {
-    --sidebar-icon: var(--color-leaf-ink);
-  }
-  .SideBar :global(.item > :is([data-icon="accounts"], [data-icon="security"], [data-icon="settings"], [data-icon="applications"], [data-icon="monitor"])) {
-    --sidebar-icon: var(--color-plum-ink);
-  }
-  .SideBar :global(.item > :is([data-icon="queue"], [data-icon="rules"], [data-icon="clock"])) {
-    --sidebar-icon: var(--color-warning);
-  }
-  .SideBar :global(.item > :is([data-icon="audit"], [data-icon="signOut"], [data-icon="trash"])) {
-    --sidebar-icon: var(--color-pink-ink);
-  }
-  /* 접기 단추는 머리글 맨 앞이다. 접힌 뒤 본문 왼쪽 위의 펼치기 단추(.topbar)와 같은 자리에 오게 한다. */
   .head {
-    display: flex;
+    --button-plain-foreground: var(--color-text-secondary);
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: center;
+    align-content: center;
     gap: var(--space-sm);
     min-height: var(--size-hit-touch);
   }
+  .head > :global(.DesignButton) {
+    --size-icon: var(--text-headline-size);
+  }
+  .brand-icon {
+    width: var(--size-icon-large);
+    height: var(--size-icon-large);
+    flex: none;
+  }
   .name {
-    flex: 1;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;

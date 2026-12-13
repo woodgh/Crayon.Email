@@ -23,6 +23,7 @@ mod sessions;
 mod setup_access;
 mod signup;
 mod sso;
+mod storage_target;
 mod spam;
 use axum::{
     Json, Router,
@@ -512,6 +513,7 @@ pub async fn serve_configured<S: Store>(
         .merge(language::routes::<S>())
         .merge(signup::routes::<S>())
         .merge(sso::routes::<S>())
+        .merge(storage_target::routes::<S>())
         .merge(media::routes::<S>())
         .fallback(|| async { ApiError(StatusCode::NOT_FOUND, "not_found") })
         .method_not_allowed_fallback(|| async {

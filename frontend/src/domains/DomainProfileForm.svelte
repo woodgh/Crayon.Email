@@ -31,11 +31,12 @@
       <tbody>
         <tr>
           <th scope="row">{t("domainName")}</th>
-          <td class="editable"><Field compact hideLabel label={t("domainName")} bind:value={name} disabled={busy}/></td>
+          <td class="editable domain-name"><Field compact hideLabel label={t("domainName")} bind:value={name} disabled={busy}/></td>
         </tr>
         <tr>
-          <th scope="row">{t("domainDescription")}</th>
-          <td class="editable"><Field compact hideLabel label={t("domainDescription")} bind:value={description} required={false} disabled={busy}/></td>
+          <td colspan="2" class="editable description">
+            <Field compact label={t("domainDescription")} bind:value={description} required={false} disabled={busy}/>
+          </td>
         </tr>
         <tr><th scope="row">{t("dnsHost")}</th><td class:missing={!domain.mail_hostname}>{domain.mail_hostname || t("clientHostMissing")}</td></tr>
         <tr><th scope="row">{t("dnsOwnership")}</th><td class:missing={domain.ownership_verified_at === null}>
@@ -46,7 +47,7 @@
         <tr><th scope="row">{t("limitsToday")}</th><td>{domain.sent_today.toLocaleString(lang)}</td></tr>
       </tbody>
     </table>
-  <div><Button type="submit" variant="secondary" disabled={busy || !normalized || (!renaming && description.trim() === domain.description)}>{t("saveShort")}</Button></div>
+  <div><Button type="submit" variant="plain" disabled={busy || !normalized || (!renaming && description.trim() === domain.description)}>{t("saveDomainProfile")}</Button></div>
 </form>
 
 <style>
@@ -77,6 +78,24 @@
   .facts tr + tr { border-top: var(--size-border) solid var(--color-divider); }
   .facts tr:first-child > * { padding-top: 0; }
   .facts tr:last-child > * { padding-bottom: 0; }
-  .facts td.editable { padding-block: 0; }
+  .facts td.editable {
+    --control-height: var(--input-small-height);
+    --input-border-width: 0px;
+    padding-block: 0;
+  }
+  .facts td.description { padding-block: var(--space-sm); }
+  .description :global(label) {
+    text-align: start;
+    color: var(--color-text-secondary);
+    font-weight: inherit;
+  }
+  .domain-name :global(.field) {
+    max-inline-size: 24ch;
+    margin-inline-start: auto;
+  }
+  .domain-name :global(input) { text-align: center; }
+  .description :global(.input-control),
+  .description :global(input) { padding-inline-start: 0; }
+  .description :global(input) { text-align: start; }
   .missing { color: var(--color-warning); }
 </style>

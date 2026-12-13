@@ -71,8 +71,6 @@ body {
   overflow-y: auto;
   overscroll-behavior: contain;
 }
-/* 로그인한 화면은 왼쪽 사이드바(SideBar)와 오른쪽 패널이다. 패널 맨 위의 경로 막대(.topbar)는 고정이고
-   그 아래 .scroll만 스크롤한다. 좁은 화면에서는 사이드바가 본문 위로 밀려 나오는 판이 된다. 테마·언어는 설정 창에 있다. */
 :root {
   --tab-control-height: calc(var(--space-xxl) + var(--space-sm));
   --tab-bar-surface-height: calc(var(--tab-control-height) + 2 * (var(--space-xs) + var(--size-border)));
@@ -90,17 +88,10 @@ body {
 .shell:not(.bare) .scroll > main {
   padding-top: var(--space-lg);
 }
-.topbar {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: var(--space-sm);
-  min-width: 0;
-  min-height: calc(var(--size-hit-touch) + var(--space-sm) + env(safe-area-inset-top, 0px));
-  /* 사이드바 머리글의 접기 단추와 같은 자리(안쪽 여백 sm). */
-  padding: calc(var(--space-sm) + env(safe-area-inset-top, 0px)) var(--space-sm) 0;
-  color: var(--color-text-secondary);
-  white-space: nowrap;
+.sidebar-launcher {
+  display: inline-flex;
+  margin-block-start: calc(var(--space-xs) + env(safe-area-inset-top, 0px));
+  margin-inline-start: var(--space-sm);
 }
 /* 처음 관리자 계정 만들기: 위 오른쪽에 언어만, 본문은 가운데 좁은 단 하나. */
 .setup-bar {

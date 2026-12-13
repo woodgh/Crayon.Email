@@ -7163,3 +7163,54 @@ fn creator_configures_confirmed_forwarding_for_the_selected_account() {
     f.core.set_forward_route_for(&f.admin, target, None).unwrap();
     assert!(!f.core.destination(&f.user).unwrap().enabled);
 }
+
+#[test]
+fn prepared_storage_survives_restart_and_requires_admin() {
+    let f = setup(0, 0);
+    let descriptor = r#"{"provider":"d1","account":"example","database":"example"}"#;
+    assert!(f.core.prepared_storage(&f.admin).unwrap().is_none());
+    f.core.set_prepared_storage(&f.admin, descriptor.into()).unwrap();
+    assert!(f.core.prepared_storage(&f.user).is_err());
+    assert!(f.core.set_prepared_storage(&f.user, "{}".into()).is_err());
+    drop(f.core);
+    let reopened = MailCore::new(LocalStore::start(f.dir.path()).unwrap());
+    assert_eq!(reopened.prepared_storage(&f.admin).unwrap().as_deref(), Some(descriptor));
+}
+
+#[test]
+#[ignore = "requires a prepared remote target in RMAIL_STORAGE_TEST_DATA"]
+fn remote_original_roundtrip_after_restart() {
+    let source = std::path::PathBuf::from(std::env::var_os("RMAIL_STORAGE_TEST_DATA").unwrap());
+    let db = Connection::open_with_flags(source.join("database/mailserver.db"), OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
+    let descriptor = Db(&db,&source).prepared_storage().unwrap().unwrap();
+    let f = setup(0,0);
+    let existing_uid = f.core.append(&f.user, f.mailbox, MESSAGE).unwrap();
+    f.core.set_prepared_storage(&f.admin, descriptor).unwrap();
+    let message = [MESSAGE, &vec![0x81; 75000]].concat();
+    let uid = f.core.append(&f.user, f.mailbox, message.as_slice()).unwrap();
+    drop(f.core);
+    let paths: Vec<_> = std::fs::read_dir(f.dir.path().join("messages")).unwrap()
+        .map(|entry| entry.unwrap().path()).collect();
+    assert_eq!(paths.len(), 2);
+    for path in &paths { std::fs::remove_file(path).unwrap(); }
+    let store = LocalStore::start(f.dir.path()).unwrap();
+    let core = MailCore::new(store.clone());
+    for path in &paths {
+        assert!(path.exists(), "missing backup copy was not restored");
+        std::fs::remove_file(path).unwrap();
+    }
+    let mut existing = Vec::new();
+    core.open(&f.user, f.mailbox, existing_uid).unwrap().read_to_end(&mut existing).unwrap();
+    assert_eq!(existing, MESSAGE);
+    let mut actual = Vec::new();
+    core.open(&f.user, f.mailbox, uid).unwrap().read_to_end(&mut actual).unwrap();
+    assert_eq!(actual.len(), message.len());
+    assert!(actual == message);
+    let root = f.dir.path().to_owned();
+    store.dispatch(move |db| {
+        for path in paths {
+            super::remote_original::remove(db, &root, path.file_name().unwrap().to_str().unwrap())?;
+        }
+        Ok(())
+    }).unwrap();
+}

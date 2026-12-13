@@ -16,6 +16,8 @@ mod search;
 pub use search::rebuild_search;
 mod forwarding;
 mod spam;
+mod storage_secret;
+mod remote_original;
 use records::{Db, DbResult};
 use rmail_core::{Error, Records, Result, Store};
 use rmail_system::{DataDirectory, MESSAGE_LIMIT, SCHEMA_VERSION};
@@ -149,6 +151,10 @@ fn inspect(db: &Connection, root: &Path, recover: bool) -> Result<Health> {
         } else {
             intact
         };
+        if !intact && recover && original_name(&id)
+            && remote_original::restore_cache(db, root, &id, bytes as i64, row.get(2).db()?)? {
+            continue;
+        }
         if !intact {
             health.damaged_originals += 1;
             tracing::error!(original_id=%id,"Stored original missing or damaged");
@@ -670,13 +676,13 @@ impl LocalStore {
             if version < 70 {
                 tx.execute_batch(include_str!("../../../migrations/0070_account_scope.sql"))?;
             }
-            if version < 71 {
+            if version < 71 && !tx.query_row("SELECT EXISTS(SELECT 1 FROM pragma_table_info('domains') WHERE name='description')", [], |row| row.get::<_, bool>(0))? {
                 tx.execute_batch(include_str!("../../../migrations/0071_domain_description.sql"))?;
             }
-            if version < 72 {
+            if version < 72 && !tx.query_row("SELECT EXISTS(SELECT 1 FROM pragma_table_info('accounts') WHERE name='invited')", [], |row| row.get::<_, bool>(0))? {
                 tx.execute_batch(include_str!("../../../migrations/0072_invited_accounts.sql"))?;
             }
-            if version < 73 {
+            if version < 73 && !tx.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='web_mail_creators')", [], |row| row.get::<_, bool>(0))? {
                 tx.execute_batch(include_str!("../../../migrations/0073_web_mail_creators.sql"))?;
             }
             tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
@@ -934,10 +940,12 @@ impl Store for LocalStore {
         let addresses = rmail_core::extract_search_addresses(file.reopen().map_err(io_error)?)?;
         let document = search::extract(file.reopen().map_err(io_error)?)?;
         self.dispatch(move |db| {
-            let tx = db.transaction().db()?;
-            let records = Db(&tx, &root);
             let id = Uuid::new_v4().to_string();
             let bytes = file.as_file().metadata().map_err(io_error)?.len() as i64;
+            let remote = remote_original::reserve(db, &root, &id)?;
+            let tx = db.transaction().db()?;
+            let records = Db(&tx, &root);
+            tx.execute("DELETE FROM file_gc WHERE id=?", [&id]).db()?;
             tx.execute(
                 "INSERT INTO originals(id,bytes,sha256) VALUES(?,?,?)",
                 rusqlite::params![id, bytes, digest.as_ref()],
@@ -946,6 +954,9 @@ impl Store for LocalStore {
             let result = record(&records, &id, bytes)?;
             search::insert(&tx, &id, &document)?;
             search::insert_addresses(&tx, &id, &addresses)?;
+            if let Some(remote) = remote {
+                remote.upload(&id, &mut file.reopen().map_err(io_error)?, bytes, digest.as_ref())?;
+            }
             publish_file(file, &folder, &id).map_err(io_error)?;
             #[cfg(test)]
             crash("published");
@@ -976,7 +987,9 @@ impl Store for LocalStore {
         if !original_name(id) {
             return Err(Error::Integrity);
         }
-        File::open(self.0.directory.path.join("messages").join(id)).map_err(|_| Error::Integrity)
+        let root = self.0.directory.path.clone();
+        let id = id.to_owned();
+        self.dispatch(move |db| remote_original::open(db, &root, &id))
     }
 }
 #[cfg(unix)]

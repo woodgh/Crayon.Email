@@ -1,4 +1,5 @@
 <script lang="ts">
+  import MailHeading from "./MailHeading.svelte";
   import "./outlook.css";
   import MailSplit from "./MailSplit.svelte";
   import PageTitle from "../design/Widgets/PageTitle.svelte";
@@ -70,7 +71,7 @@
   const emptyFilters = () => ({ query: "", sender: "", recipient: "", start: "", end: "", read: "", starred: "", answered: "", draft: "", deleted: "" });
   let filters = $state(emptyFilters()), filtersOpen = $state(false), searchOpen = $state(false);
   const folderIcon = (name?: string) =>
-    name === "Sent" ? "send" : name === "Drafts" ? "audit" : name === "Trash" ? "trash" : name === "Spam" ? "security" : "mailbox";
+    name === "Sent" ? "send" : name === "Drafts" ? "audit" : name === "Archive" ? "backups" : name === "Trash" ? "trash" : name === "Spam" ? "security" : "mailbox";
   type Search = FlagSelection & {query: string; sender: string; recipient: string; since?: number; before?: number};
   let applied = $state<Search | null>(null);
   let visibleItems = $derived(items.filter((m) =>
@@ -373,13 +374,14 @@
       {#snippet messageList()}
       <section class="list-pane" aria-live="polite" aria-label={folder ? folderName(folder.name) : t("mailbox")}>
         <div class="list-head">
-          <h2>{folder ? folderName(folder.name) : t("mailbox")}</h2>
+          <MailHeading icon={folderIcon(folder?.name)} title={folder ? folderName(folder.name) : t("mailbox")}>
           <div class="head-tools">
             <Button variant="plain" size="small" icon="search" label={t("searchMail")} pressed={searchOpen} disabled={busy}
               onclick={() => (searchOpen = !searchOpen)}/>
             <Button variant="plain" size="small" icon="refresh" label={t("refreshMail")} disabled={busy}
               onclick={() => act(refresh)}/>
           </div>
+          </MailHeading>
         </div>
         {#if searchOpen && folder}
           <form class="search-form" onsubmit={(event) => { event.preventDefault(); void act(applySearch); }}>

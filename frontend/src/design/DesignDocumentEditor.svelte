@@ -22,11 +22,14 @@
   let level=$state("p"),pressed=$state<string[]>([]);
   let linkOpen=$state(false),linkUrl=$state(""),linkError=$state("");
   let uploading=$state(false),uploadError=$state("");
-  const commands=[
+  const formatCommands=[
     ["bold","formatBold","B"],["italic","formatItalic","I"],["underline","formatUnderline","U"],
-    ["strikeThrough","formatStrike","S"],["insertUnorderedList","formatList","list"],
+    ["strikeThrough","formatStrike","S"],["insertUnorderedList","formatList","list"]
+  ] as const;
+  const alignmentCommands=[
     ["justifyLeft","formatLeft","alignLeft"],["justifyCenter","formatCenter","alignCenter"],["justifyRight","formatRight","alignRight"]
   ] as const;
+  const commands=[...formatCommands,...alignmentCommands];
   const levels=$derived([{value:"p",name:t("paragraphStyle")},...[1,2,3,4,5].map(n=>({value:"h"+n,name:t("formatHeadingLevel").replace("{level}",String(n))}))]);
   function normalizeLink(raw:string):string|null{
     const trimmed=raw.trim();
@@ -234,14 +237,17 @@
   }
 </script>
 <svelte:document onselectionchange={remember} onkeydown={handleLinkKey}/>
-<div class="tools" role="group" aria-label={t("documentFormat")}>
-  <Dropdown variant="quiet" size="small" {disabled} label={t("paragraphStyleMenu")} selected={level} options={levels}
-    displayValue={level==="p"?t("paragraphStyle"):level.toUpperCase()} change={v=>apply("formatBlock",v)}/>
-  {#each commands as [cmd,label,mark]}
+{#snippet commandButtons(group: readonly (typeof commands[number])[])}
+  {#each group as [cmd,label,mark]}
     <Button variant="plain" size="small" {disabled} label={t(label)} pressed={pressed.includes(cmd)} onmousedown={e=>e.preventDefault()} onclick={()=>apply(cmd)}>
       {#if mark.length===1}<span class={cmd}>{mark}</span>{:else}<Icon name={mark as IconName}/>{/if}
     </Button>
   {/each}
+{/snippet}
+<div class="tools" role="group" aria-label={t("documentFormat")}>
+  <Dropdown variant="quiet" size="small" {disabled} label={t("paragraphStyleMenu")} selected={level} options={levels}
+    displayValue={level==="p"?t("paragraphStyle"):level.toUpperCase()} change={v=>apply("formatBlock",v)}/>
+  {@render commandButtons(formatCommands)}
   <Button variant="plain" size="small" {disabled} label={t("formatLink")} pressed={linkOpen} onmousedown={e=>e.preventDefault()} onclick={toggleLink}>
     <Icon name="link"/>
   </Button>
@@ -252,6 +258,7 @@
       <Icon name="image"/>
     </Button>
   {/if}
+  {@render commandButtons(alignmentCommands)}
 </div>
 {#if linkOpen}
   <div class="link-bar" role="group" aria-label={t("formatLink")}>
@@ -266,7 +273,8 @@
   onpaste={handlePaste}
   ondrop={handleDrop}></div>
 <style>
-  .tools{display:flex;align-items:center;flex-wrap:wrap;gap:var(--space-xs);border-bottom:var(--size-border) solid var(--color-divider);padding-bottom:var(--space-sm)}
+  .tools{display:flex;align-items:center;flex-wrap:wrap;gap:var(--space-xs);border-bottom:var(--size-border) solid var(--color-divider);padding-block:var(--space-sm)}
+  .tools :global(.DesignButton > .label){display:inline-flex;align-items:center;justify-content:center}
   .tools :global(button[aria-pressed="true"]){background:var(--color-selected);color:var(--color-on-selected)}
   .tools :global(.DesignMenu){inset-inline-start:0;inset-inline-end:auto}
   .link-bar{display:flex;align-items:center;gap:var(--space-sm);padding-block:var(--space-sm);border-bottom:var(--size-border) solid var(--color-divider)}

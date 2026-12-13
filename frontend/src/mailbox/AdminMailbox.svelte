@@ -7,6 +7,7 @@
 </script>
 
 <script lang="ts">
+  import MailHeading from "./MailHeading.svelte";
   import "./outlook.css";
   import MailSplit from "./MailSplit.svelte";
   import PageTitle from "../design/Widgets/PageTitle.svelte";
@@ -150,9 +151,10 @@
       {#snippet messageList()}
       <section class="list-pane" aria-live="polite" aria-label={t("folder"+folder)}>
         <div class="list-head">
-          <h2>{t("folder"+folder)}</h2>
+          <MailHeading icon={adminFolders.find(item => item.id === folder)?.icon ?? "mailbox"} title={t("folder"+folder)}>
           <Button variant="plain" size="small" icon="refresh" label={t("refreshMail")} disabled={busy}
             onclick={()=>folder==="Outbox" ? outbox?.reload() : void load()}/>
+          </MailHeading>
         </div>
         {#if folder==="Outbox"}
           {#key domain}<Outbox bind:this={outbox} {domain} {lang} {t}/>{/key}

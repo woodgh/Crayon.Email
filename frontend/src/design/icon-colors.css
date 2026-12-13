@@ -1,0 +1,20 @@
+:is(.SideBar .item, .heading-label) > .DesignIcon {
+  --icon-ink: var(--color-primary);
+  color: var(--icon-ink);
+  color: light-dark(
+    hsl(from var(--icon-ink) h max(s, 72) min(l, 36)),
+    hsl(from var(--icon-ink) h max(s, 85) clamp(62, l, 72))
+  );
+}
+:is(.SideBar .item, .heading-label) > :is([data-icon="dns"], [data-icon="send"], [data-icon="backups"], [data-icon="compose"]) {
+  --icon-ink: var(--color-leaf-ink);
+}
+:is(.SideBar .item, .heading-label) > :is([data-icon="accounts"], [data-icon="security"], [data-icon="settings"], [data-icon="applications"], [data-icon="monitor"]) {
+  --icon-ink: var(--color-plum-ink);
+}
+:is(.SideBar .item, .heading-label) > :is([data-icon="queue"], [data-icon="rules"], [data-icon="clock"]) {
+  --icon-ink: var(--color-warning);
+}
+:is(.SideBar .item, .heading-label) > :is([data-icon="audit"], [data-icon="signOut"], [data-icon="trash"]) {
+  --icon-ink: var(--color-pink-ink);
+}

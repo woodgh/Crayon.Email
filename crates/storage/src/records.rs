@@ -167,6 +167,19 @@ impl Db<'_> {
 }
 
 impl Records for Db<'_> {
+    fn prepared_storage(&self) -> Result<Option<String>> {
+        self.0.query_row("SELECT value FROM settings WHERE key='prepared_storage'", [], |row| row.get(0)).optional().db()?.map(|value| super::storage_secret::open(self.1, value)).transpose()
+    }
+
+    fn set_prepared_storage(&self, descriptor: &str) -> Result<()> {
+        if descriptor == "null" {
+            self.0.execute("DELETE FROM settings WHERE key='prepared_storage'", []).db()?;
+            return Ok(());
+        }
+        self.0.execute("INSERT INTO settings(key,value) VALUES('prepared_storage',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", [super::storage_secret::seal(self.1, descriptor)?]).db()?;
+        super::remote_original::migrate(self.0, self.1, descriptor)
+    }
+
     fn backup_schedule(&self) -> Result<Option<rmail_core::BackupSchedule>> {
         self.0
             .query_row(

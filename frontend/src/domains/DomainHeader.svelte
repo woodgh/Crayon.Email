@@ -35,7 +35,7 @@
     <span class="mark"><DomainFavicon name={domain.name} domainId={domain.id} large /></span>
     <div class="title">
       <strong>{domain.name}</strong>
-      {#if description}<span>{description}</span>{/if}
+      <span>{description ?? ""}</span>
     </div>
     {@render action?.()}
     {#if createAccount}
@@ -108,6 +108,7 @@
     min-width: 0;
   }
   .title span {
+    min-block-size: var(--text-caption-line);
     overflow-wrap: anywhere;
     color: var(--color-text-secondary);
     font-size: var(--text-caption-size);

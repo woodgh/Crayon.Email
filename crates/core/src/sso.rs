@@ -8,6 +8,8 @@ use serde::Serialize;
 pub struct SsoChoice {
     pub id: Id,
     pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub brand: Option<&'static str>,
 }
 /// A provider as administrators see it. The client secret is never returned.
 #[derive(Serialize)]
@@ -53,7 +55,15 @@ impl<S: Store> MailCore<S> {
             Ok(db
                 .sso_providers()?
                 .into_iter()
-                .map(|p| SsoChoice { id: p.id, name: p.name })
+                .map(|p| SsoChoice {
+                    id: p.id,
+                    name: p.name,
+                    brand: match p.issuer.as_str() {
+                        "https://accounts.google.com" => Some("google"),
+                        "https://github.com" => Some("github"),
+                        _ => None,
+                    },
+                })
                 .collect())
         })
     }

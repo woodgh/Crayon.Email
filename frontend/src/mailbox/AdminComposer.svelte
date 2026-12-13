@@ -1,4 +1,5 @@
 <script lang="ts">
+  import MailHeading from "./MailHeading.svelte";
   import {onMount} from "svelte";
   import {api,ApiError} from "../services/api";
   import {readAccounts,type Account,type Domain} from "../services/domain-directory";
@@ -45,7 +46,7 @@
   function cancel(){if(canLeave())close(false)}
 </script>
 <form class="document" onsubmit={e=>{e.preventDefault();void send()}}>
-  <h2>{t("newMail")}</h2>
+  <MailHeading icon="compose" title={t("newMail")}/>
   <div class="sender"><span>{t("fromMail")}</span>
     {#if accounts.length}<Dropdown variant="quiet" label={t("fromMail")} options={accounts.map(a=>({value:String(a.id),name:a.address}))} selected={account} change={v=>account=v} disabled={busy}/>
     {:else}<span>{t(busy?"loading":"sendersUnavailable")}</span>{/if}
@@ -61,7 +62,6 @@
 </form>
 <style>
   .document{display:grid;gap:var(--space-md);min-width:0;padding:var(--space-xl);border-radius:var(--radius-lg);background:var(--color-surface-raised)}
-  h2{margin:0 0 var(--space-sm)}
   .sender,.recipient{display:grid;grid-template-columns:calc(var(--space-lg)*5) minmax(0,1fr);align-items:center;gap:var(--space-sm);border-bottom:var(--size-border) solid var(--color-divider);min-height:var(--size-hit-touch)}
   .sender>span,.recipient>span{color:var(--color-text-secondary)}
   .sender :global(.DesignDropdownButton){justify-self:start;max-width:100%}

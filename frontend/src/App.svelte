@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DatabaseStorage from "./pages/DatabaseStorage.svelte";
   import MailBackup from "./pages/MailBackup.svelte";
   import Contacts from "./pages/Contacts.svelte";
   import HeadingLabel from "./design/Widgets/HeadingLabel.svelte";
@@ -90,6 +91,7 @@
     | "settings"
     | "limits"
     | "audit"
+    | "storage"
     | "applications"
     | "system"
     | "overview"
@@ -172,7 +174,7 @@
     scopeDomainsLoaded = true;
     next = page.next;
     name = "";
-    selected = null;
+    selected = domains.find(domain => domain.id === selected?.id) ?? domains[0] ?? null;
     screen = "domains";
   }
   let auditPage = $state<AuditPage|null>(null);
@@ -274,7 +276,7 @@
     const target = page.screen;
     if (target === "mailbox" && roles.has_mailbox && !domainMail) { folderId = page.folderId; go(target); return true; }
     if (target === "queue") {
-      selected = scopeDomains.find(domain => domain.id === page.domainId) ?? null;
+      selected = scopeDomains.find(domain => domain.id === page.domainId) ?? scopeDomains[0] ?? null;
       await loadQueue();
       return true;
     }
@@ -285,7 +287,7 @@
         if (!selected) {
           await loadDomains();
           while (next !== null && !domains.some(domain => domain.id === page.domainId)) await loadDomains(true);
-          selected = domains.find(domain => domain.id === page.domainId) ?? null;
+          selected = domains.find(domain => domain.id === page.domainId) ?? domains[0] ?? null;
         }
       }
       if (!selected) return false;
@@ -297,7 +299,7 @@
     if (roles.server_admin) {
       if (target === "limits" && !page.domainId) { limitsView = null; go("limits"); return true; }
       if (target === "serverRules") { go("overview"); return true; }
-      if (target === "applications" || target === "system") { go(target); return true; }
+      if (target === "storage" || target === "applications" || target === "system") { go(target); return true; }
     }
     if (target === "senderRules" && !page.domainId) { await openSpam(); return true; }
     if (!(roles.server_admin || roles.domain_admin || roles.tenant) || !(sectionScreens.domains.includes(target) || (target === "mailbox" && domainMail))) return false;
@@ -352,6 +354,7 @@
     if (roles?.server_admin || roles?.domain_admin || roles?.tenant) {
       try {
         scopeDomains = (await api<Page<DomainSummary>>("domains")).items;
+        selected = scopeDomains.find(domain => domain.id === page?.domainId) ?? scopeDomains[0] ?? null;
         scopeDomainsLoaded = true;
       } catch {
         scopeDomains = [];
@@ -520,7 +523,7 @@
     newPassword = "";
     screen = s;
   }
-  type Section = "contacts" | "spam" | "overview" | "domains" | "queue" | "audit" | "backups" | "applications" | "system";
+  type Section = "contacts" | "spam" | "overview" | "domains" | "queue" | "audit" | "backups" | "storage" | "applications" | "system";
   const sectionScreens: Record<Section, Screen[]> = {
     overview: ["overview"],
     contacts: ["contacts"],
@@ -528,6 +531,7 @@
     queue: ["queue"],
     audit: ["audit"],
     backups: ["backups"],
+    storage: ["storage"],
     applications: ["applications"],
     system: ["system"],
     domains: ["domains", "domainDetail", "domain", "account", "accounts", "allAccounts", "domainTraffic", "administrators", "aliases", "dns", "limits", "senderRules"],
@@ -538,16 +542,16 @@
   const needsDomain = $derived(managesDomains && !scopeValue);
   const mailboxNeedsDomain = $derived(needsDomain && (domainMail || !roles?.has_mailbox));
   const navItems = $derived(
-    ((roles?.server_admin ? ["overview", "domainOverview", "accounts", "dns", "mailbox", "contacts", "spam", "queue", "audit", "backups", "limits", "applications", "system"]
-      : roles?.tenant || roles?.domain_admin ? ["overview", "domainOverview", "accounts", "dns", "mailbox", "contacts", "spam", "queue", "audit", "backups"]
-      : roles ? ["overview", "mailbox", "contacts", "spam", "queue", "audit", "backups"] : []) as (Section | "domainOverview" | "accounts" | "dns" | "limits" | "mailbox")[])
+    ((roles?.server_admin ? ["overview", "domainOverview", "accounts", "dns", "mailbox", "contacts", "spam", "queue", "audit", "storage", "applications", "system"]
+      : roles?.tenant || roles?.domain_admin ? ["overview", "domainOverview", "accounts", "dns", "mailbox", "contacts", "spam", "queue", "audit"]
+      : roles ? ["overview", "mailbox", "contacts", "spam", "queue", "audit"] : []) as (Section | "domainOverview" | "accounts" | "dns" | "limits" | "mailbox")[])
       .map((id) => ({
         id,
-        dividerAfter: id === "backups" && !!roles?.server_admin,
-        icon: id === "domainOverview" ? "overview" as const : id === "spam" ? "rules" as const : id === "system" ? "monitor" as const : id as IconName,
+        dividerAfter: id === "audit" && !!roles?.server_admin,
+        icon: id === "storage" ? "limits" as const : id === "domainOverview" ? "overview" as const : id === "spam" ? "rules" as const : id === "system" ? "monitor" as const : id as IconName,
         text: t(
           id === "overview" ? "dashboardMenu"
-            : id === "limits" ? "actionLimits"
+            : id === "storage" ? "storageMenu"
             : id === "accounts" ? "accounts"
             : id === "mailbox" ? "mailbox"
             : id === "spam" ? "spamMenu"
@@ -619,7 +623,7 @@
     else if (id === "audit") void act(loadAudit);
     else if (id === "contacts") { if (selected) go("contacts"); }
     else if (id === "backups") go(id);
-    else if ((id === "applications" || id === "system") && roles?.server_admin) go(id);
+    else if ((id === "storage" || id === "applications" || id === "system") && roles?.server_admin) go(id);
     else void act(() => loadDomains());
   }
   /** 관리자 개인 메일함을 고른 도메인에 만든다. 메일함 화면의 단추로만 부른다(말없이 만들지 않는다). */
@@ -729,7 +733,7 @@
   // 로그인한 뒤의 모든 기능 화면은 같은 너비를 써서 화면을 옮겨도 제목 자리가 움직이지 않는다.
   const wide = $derived(!!roles && !setupSteps);
   // 넓은 배치로 짠 화면만 내용이 그 너비를 다 쓴다. 나머지 화면은 같은 자리에서 좁은 폭으로 놓인다.
-  const full = $derived(domainHeader || ["mailbox", "contacts", "overview", "domains", "queue", "audit", "settings", "serverRules", "senderRules", "applications", "system"].includes(screen));
+  const full = $derived(domainHeader || ["mailbox", "contacts", "overview", "domains", "queue", "audit", "settings", "serverRules", "senderRules", "storage", "applications", "system"].includes(screen));
 </script>
 
 {#snippet passwordRule()}<PasswordRule value={password} text={t("passwordHint")}/>{/snippet}
@@ -764,10 +768,10 @@
 {#snippet domainScope()}
   {#if addsDomains && scopeDomainsLoaded && !scopeDomains.length && !selected}
     <Button variant="secondary" fieldStyle width="fill" icon="plus" disabled={busy || composing} onclick={() => (wizard = true)}>{t("addDomain")}</Button>
-  {:else}
+  {:else if scopeDomains.length}
     <DomainDropdown
       options={scopeDomains.map((d) => ({ value: String(d.id), name: d.name }))}
-      displayValue={!scopeValue ? t("domainNotSelected") : selected && String(selected.id) === scopeValue ? selected.name : undefined}
+      displayValue={selected && String(selected.id) === scopeValue ? selected.name : undefined}
       selected={scopeValue}
       label={t("domainScope")}
       disabled={busy || composing}
@@ -805,7 +809,7 @@
 <div class="shell" class:bare={!roles}>
   {#if roles}
     <SideBar
-      brand={t("product")}
+      brand="Crayon Email"
       leading={navItems.filter((i) => i.id === "overview")}
       items={navItems.filter((i) => i.id !== "overview")}
       actions={railActions}
@@ -821,19 +825,11 @@
     />
   {/if}
   <div class="panel">
-    <!-- 접고 펼 때 본문이 위아래로 움직이지 않도록 위쪽 막대는 늘 같은 높이로 둔다. -->
-    {#if roles}<div class="topbar">
-      {#if !sidebarOpen}<Button
-          variant="plain"
-          size="small"
-          icon="sidebar"
-          label={t("expandSidebar")}
-          expanded={false}
-          --button-plain-foreground="var(--color-text-secondary)"
-          onclick={() => (sidebarOpen = true)}
-        />{/if}
-    </div>{/if}
     <div class="scroll" bind:this={scroller}>
+      {#if roles && !sidebarOpen}
+        <span class="sidebar-launcher"><Button variant="plain" size="small" icon="sidebar"
+          label={t("expandSidebar")} expanded={false} onclick={() => (sidebarOpen = true)} /></span>
+      {/if}
   {#if screen === "setup"}<div class="setup-bar">{@render languageMenu("field", "domains")}</div>{/if}
   {#if roles}
     {#if currentTitle || screen==="domainDetail"}<h1 class="sr-only">{screen==="domainDetail"?selected?.name:currentTitle}</h1>{/if}
@@ -897,8 +893,10 @@
         {/if}
         {#if screen === "login"}
           <Button type="submit" size="large" width="fill" disabled={busy}>{t(busy ? "loading" : "signIn")}</Button>
-          {#if signupOpen}<Button variant="secondary" size="large" width="fill" disabled={busy} onclick={() => { error = ""; screen = "signup"; }}>{t("signUp")}</Button>{/if}
           <SsoButtons {t} {busy}/>
+          {#if signupOpen}
+            <p class="signup-prompt">{t("signupPrompt")} <button type="button" disabled={busy} onclick={() => { error = ""; screen = "signup"; }}>{t("signupLink")}</button></p>
+          {/if}
         {:else if screen === "setup"}
           {#if error}<p class="error" role="alert">{t(error)}</p>{/if}
           <Button type="submit" size="large" width="fill" disabled={busy}>{t(busy ? "loading" : "createAdmin")}</Button>
@@ -939,7 +937,7 @@
           {t("retry")}
         </Button>
       {:else if screen === "login"}
-        <AuthPanel title={t("signIn")} description={t("loginHelp")}
+        <AuthPanel icon="signIn" title={t("signIn")}
           notice={passwordChanged ? t("securityChanged") : undefined} error={error ? t(error) : undefined}>
           {@render credentialForm()}
         </AuthPanel>
@@ -954,7 +952,7 @@
           </form>
         </AuthPanel>
       {:else if screen === "signup"}
-        <AuthPanel title={t("signUp")} description={t("signupHelp")}
+        <AuthPanel icon="accounts" title={t("signupLink")}
           error={error ? t(error) : undefined}>
           <SignUpForm {t} {busy} {act} back={() => { error = ""; screen = "login"; }}
             done={async (name, secret) => { login = name; password = secret; screen = "login"; await submit(); }}/>
@@ -1000,7 +998,7 @@
                   {#if data.rows.length}
                     <Card title={t("dnsRecordsHeading")} icon="dns" wide>
                       {#snippet actions()}
-                        <Button variant="secondary" size="small" disabled={busy} onclick={() => act(async () => {
+                        <Button variant="plain" size="small" disabled={busy} onclick={() => act(async () => {
                           await api(base + "/dns/verify", "POST");
                           refresh();
                         })}>{t("refreshDnsRecords")}</Button>
@@ -1055,10 +1053,15 @@
           <div class="settings-grid">{@render settingsMenu("field")}</div>
         </Card>
         <AccountSecurity mailbox={roles.has_mailbox} {lang} {t} {busy} {act} signedOut={afterPasswordChange} signOut={()=>act(logout)}/>
+      {:else if screen==="storage" && roles?.server_admin}
+        <DatabaseStorage {t}/>
       {:else if screen==="applications" && roles?.server_admin}
         <h2><HeadingLabel icon="applications" text={t("applications")}/></h2>
-        <SsoSettings service="Google" {t} {busy} {act}/>
-        <SsoSettings service="GitHub" {t} {busy} {act}/>
+        <div class="page">
+          <SsoSettings service="Google" {t} {busy} {act}/>
+          <SsoSettings service="GitHub" {t} {busy} {act}/>
+          <SsoSettings service="SSO" {t} {busy} {act}/>
+        </div>
       {:else if screen==="system" && roles?.server_admin}
         <SystemStatus {t} {lang} expired={()=>{roles=null;go("login")}}/>
       {:else if screen==="audit" && roles && auditPage}
@@ -1153,6 +1156,9 @@
 {/if}
 
 <style>
+  .signup-prompt { margin: 0; text-align: center; color: var(--color-text-secondary); }
+  .signup-prompt button { padding: 0; border: 0; background: transparent; color: var(--color-text); font: inherit; text-decoration: underline; cursor: pointer; }
+  .signup-prompt button:disabled { opacity: var(--state-disabled); cursor: default; }
   .account-dialog > .dialog-body { min-height: 0; }
   .account-actions { justify-content: flex-end; }
   .account-dialog h2 { margin: 0; font-size: var(--text-title-size); }

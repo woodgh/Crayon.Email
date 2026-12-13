@@ -37,10 +37,13 @@
   </Password>
   <Button type="submit" size="large" width="fill"
     disabled={busy || !local.trim() || [...password].length < MIN}>{t(busy ? "loading" : "signUp")}</Button>
-  <Button variant="plain" width="fill" disabled={busy} onclick={back}>{t("backToSignIn")}</Button>
+  <a class="back-link" href={busy ? undefined : "/"} aria-disabled={busy}
+    onclick={event => { event.preventDefault(); if (!busy) back(); }}>{t("backToSignIn")}</a>
 </form>
 
 <style>
+  .back-link { justify-self: center; color: var(--color-text); text-decoration: underline; }
+  .back-link[aria-disabled="true"] { opacity: var(--state-disabled); }
   form {
     display: grid;
     gap: var(--space-md);

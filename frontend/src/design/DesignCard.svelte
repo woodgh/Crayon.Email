@@ -64,6 +64,7 @@
   .DesignCard.transparent {
     background: transparent;
   }
+  :global(main.single) .DesignCard,
   .DesignCard.borderless {
     border: 0;
     box-shadow: none;

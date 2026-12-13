@@ -15,6 +15,7 @@
     mailbox: "M4 6h16v12H4zM4 7l8 6 8-6",
     security: "M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10",
     rules: "M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6",
+    signIn: "M14 3h5a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-5M3 12h12M10 7l5 5-5 5",
     signOut: "M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9",
     backups: "M3 4h18v5H3zM5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M10 13h4",
     chevronDown: "M6 9l6 6 6-6",

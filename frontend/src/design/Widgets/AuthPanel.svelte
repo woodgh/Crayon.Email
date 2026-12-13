@@ -1,11 +1,14 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import Card from "../DesignCard.svelte";
+  import HeadingLabel from "./HeadingLabel.svelte";
+  import type { IconName } from "../DesignIcon.svelte";
   import AppMark from "./AppMark.svelte";
   import type { Berry } from "./berryArt";
   let {
     brand,
     title,
+    icon,
     description,
     notice,
     error,
@@ -16,6 +19,7 @@
     /** 로고로 그릴 베리(고른 색 테마). */
     berry?: Berry;
     title: string;
+    icon?: IconName;
     /** 제목 아래 한 줄 안내. */
     description?: string;
     /** 알림(예: 비밀번호를 바꿔 다시 로그인해야 함). 스크린 리더에 상태로 알린다. */
@@ -32,7 +36,7 @@
   {#if brand}<div class="brand"><AppMark /><span>{brand}</span></div>{/if}
   <Card borderless transparent>
     <div class="heading">
-      <h1>{title}</h1>
+      <h1>{#if icon}<HeadingLabel {icon} text={title}/>{:else}{title}{/if}</h1>
       {#if description}<p>{description}</p>{/if}
     </div>
     {#if notice}<p class="notice" role="status">{notice}</p>{/if}

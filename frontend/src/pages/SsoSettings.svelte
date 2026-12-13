@@ -8,12 +8,20 @@
 
   /** 서버 관리자의 SSO(OpenID Connect) 제공자 관리: 목록, 추가, 삭제와 등록할 Redirect URI. */
   let { service, t, busy, act }: {
-    service: "Google" | "GitHub";
+    service: "Google" | "GitHub" | "SSO";
     t: (key: string) => string;
     busy: boolean;
     act: (fn: () => Promise<void>) => Promise<void>;
   } = $props();
-  const issuer = $derived(service === "Google" ? "https://accounts.google.com" : "https://github.com");
+  const standard = {
+    Google: { issuer: "https://accounts.google.com", icon: "google", title: "googleLoginTitle", help: "googleLoginHelp" },
+    GitHub: { issuer: "https://github.com", icon: "github", title: "githubLoginTitle", help: "githubLoginHelp" },
+    SSO: { issuer: "", icon: "security", title: "ssoLoginTitle", help: "ssoHelp" },
+  } as const;
+  const config = $derived(standard[service]);
+  let name = $state(""), customIssuer = $state("");
+  const issuer = $derived(config.issuer || customIssuer.trim().replace(/\/+$/, ""));
+  const isBrandIssuer = (url: string) => url === standard.Google.issuer || url === standard.GitHub.issuer;
   type Provider = { id: number; name: string; issuer: string; client_id: string };
   let providers = $state<Provider[] | null>(null),
     redirect = $state(""),
@@ -21,13 +29,13 @@
   let clientId = $state(""), secret = $state("");
   async function load() {
     const result = await api<{ providers: Provider[]; redirect_uri: string | null }>("system/sso");
-    providers = result.providers.filter(provider => provider.issuer === issuer);
+    providers = result.providers.filter(provider => service === "SSO" ? !isBrandIssuer(provider.issuer) : provider.issuer === config.issuer);
     redirect = result.redirect_uri ?? "";
   }
   onMount(() => { void load().catch(() => act(load)); });
   async function add() {
-    await api("system/sso", "POST", { name: service, issuer, client_id: clientId.trim(), client_secret: secret });
-    clientId = secret = "";
+    await api("system/sso", "POST", { name: service === "SSO" ? name.trim() : service, issuer, client_id: clientId.trim(), client_secret: secret });
+    name = customIssuer = clientId = secret = "";
     await load();
   }
   async function remove(provider: Provider) {
@@ -43,8 +51,8 @@
 </script>
 
 <div class="SsoSettings">
-  <Card icon={service === "Google" ? "google" : "github"} title={t("signInWithSso").replace("{name}", service)}>
-  <p class="lead">{t(service === "Google" ? "googleLoginHelp" : "githubLoginHelp")}</p>
+  <Card icon={config.icon} title={t(config.title)}>
+  <p class="lead">{t(config.help)}</p>
   {#if redirect}<section class="redirect">
     <h2>{t("ssoRedirectUri")}</h2>
     <p class="note">{t("ssoRedirectHelp")}</p>
@@ -61,10 +69,14 @@
       {/each}
     </ul>{/if}
   </section>
-  {#if providers && !providers.length}<form onsubmit={(e) => { e.preventDefault(); void act(add); }}>
+  {#if providers && (service === "SSO" || !providers.length)}<form onsubmit={(e) => { e.preventDefault(); void act(add); }}>
+    {#if service === "SSO"}
+      <Field label={t("ssoName")} bind:value={name} disabled={busy} hint={t("ssoNameHint")}/>
+      <Field type="url" label={t("ssoIssuer")} bind:value={customIssuer} disabled={busy} hint={t("ssoIssuerHint")}/>
+    {/if}
     <Field label="Client ID" bind:value={clientId} disabled={busy}/>
     <Password label="Client Secret" show={t("showPassword")} hide={t("hidePassword")} bind:value={secret} autocomplete="new-password" disabled={busy}/>
-    <div><Button type="submit" disabled={busy || !clientId.trim() || !secret}>{t("ssoAdd")}</Button></div>
+    <div><Button type="submit" disabled={busy || !clientId.trim() || !secret || (service === "SSO" && (!name.trim() || !issuer.startsWith("https://") || isBrandIssuer(issuer)))}>{t("ssoAdd")}</Button></div>
   </form>{/if}
   </Card>
 </div>

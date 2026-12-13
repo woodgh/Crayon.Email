@@ -183,6 +183,9 @@ pub enum AdminChange {
 
 /// Operations on one serialized transaction. This is the persistence adapter interface.
 pub trait Records: MailboxRecords + DraftRecords + SpamRecords + DestinationRecords {
+    fn prepared_storage(&self) -> Result<Option<String>>;
+    fn set_prepared_storage(&self, descriptor: &str) -> Result<()>;
+
     fn backup_schedule(&self) -> Result<Option<BackupSchedule>>;
     fn set_backup_schedule(&self, schedule: Option<BackupSchedule>) -> Result<()>;
     fn monthly_forwarding(&self, domain: Id) -> Result<Vec<MonthlyForwarding>>;
@@ -468,6 +471,20 @@ impl<S: Store> MailCore<S> {
             let name = db.domain_name(domain)?;
             db.record_change(actor, AdminChange::RelayTestRequested(domain))?;
             Ok(name)
+        })
+    }
+
+    pub fn prepared_storage(&self, session: &SessionToken) -> Result<Option<String>> {
+        self.authorized(session, |db, actor| {
+            require(db.server_admin(actor)?)?;
+            db.prepared_storage()
+        })
+    }
+
+    pub fn set_prepared_storage(&self, session: &SessionToken, descriptor: String) -> Result<()> {
+        self.authorized(session, move |db, actor| {
+            require(db.server_admin(actor)?)?;
+            db.set_prepared_storage(&descriptor)
         })
     }
 

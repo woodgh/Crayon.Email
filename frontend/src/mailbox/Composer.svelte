@@ -1,4 +1,5 @@
 <script lang="ts">
+  import MailHeading from "./MailHeading.svelte";
   import PageTitle from "../design/Widgets/PageTitle.svelte";
   import { onDestroy, untrack } from "svelte";
   import { api, ApiError } from "../services/api";
@@ -198,8 +199,7 @@
 
 <svelte:window onbeforeunload={unload} onkeydown={shortcut} />
 <section class="compose document">
-  <div class="doc-head">
-    <h2>{t("newMail")}</h2>
+  <MailHeading icon="compose" title={t("newMail")}>
     <Dropdown
       variant="quiet"
       size="small"
@@ -212,7 +212,7 @@
       change={(value) => (content.plain_text = value === "plain")}
       disabled={busy}
     />
-  </div>
+  </MailHeading>
   <div class="meta-rows">
     <div class="meta-row"><span aria-hidden="true">{t("fromMail")}</span><SenderPicker variant="quiet" bind:value={content.from} disabled={busy} {t}/></div>
     <div class="meta-row"><span aria-hidden="true">{t("toMail")}</span><Field label={t("toMail")} hideLabel bind:value={content.to} disabled={busy} required={false}/></div>
@@ -284,15 +284,6 @@
     padding: var(--space-xl);
     border-radius: var(--radius-lg);
     background: var(--color-surface-raised);
-  }
-  .doc-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-sm);
-  }
-  h2 {
-    margin: 0;
   }
   .meta-rows {
     display: grid;

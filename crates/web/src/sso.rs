@@ -104,7 +104,9 @@ fn clear_state_cookie() -> String {
     format!("{STATE_COOKIE}=; Max-Age=0; Path=/; Secure; HttpOnly; SameSite=Lax")
 }
 
-fn https_client() -> Option<Client<hyper_rustls::HttpsConnector<hyper_util::client::legacy::connect::HttpConnector>, Body>> {
+pub(super) type HttpsClient = Client<hyper_rustls::HttpsConnector<hyper_util::client::legacy::connect::HttpConnector>, Body>;
+
+pub(super) fn https_client() -> Option<HttpsClient> {
     let connector = HttpsConnectorBuilder::new()
         .try_with_platform_verifier()
         .ok()?
@@ -115,8 +117,11 @@ fn https_client() -> Option<Client<hyper_rustls::HttpsConnector<hyper_util::clie
 }
 
 /// Sends one request to the provider and parses a JSON reply of at most 64 KiB.
-async fn fetch_json<T: serde::de::DeserializeOwned>(request: Request<Body>) -> Option<T> {
-    let client = https_client()?;
+pub(super) async fn fetch_json<T: serde::de::DeserializeOwned>(request: Request<Body>) -> Option<T> {
+    fetch_json_with(&https_client()?, request).await
+}
+
+pub(super) async fn fetch_json_with<T: serde::de::DeserializeOwned>(client: &HttpsClient, request: Request<Body>) -> Option<T> {
     let reply = tokio::time::timeout(Duration::from_secs(10), client.request(request))
         .await
         .ok()?
@@ -388,6 +393,12 @@ async fn add<S: Store>(
     data: Payload<NewProvider>,
 ) -> Api<(StatusCode, Json<Value>)> {
     let session = token(&headers)?;
+    let auth_core = core.clone();
+    let auth_session = token(&headers)?;
+    work(move || {
+        rmail_core::require(auth_core.is_server_admin(&auth_session)?)?;
+        Ok(())
+    }).await?;
     let new = payload(data)?;
     let issuer = rmail_core::normalize_issuer(&new.issuer)?;
     // Refuse settings that cannot work: the issuer must publish its OpenID configuration.

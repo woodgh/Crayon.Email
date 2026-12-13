@@ -86,7 +86,17 @@
 </Dialog>
 
 <style>
-  .tables { display: grid; gap: var(--space-lg); min-width: 0; }
+  .tables {
+    display: grid;
+    gap: var(--space-lg);
+    min-width: 0;
+    padding: var(--space-lg);
+    background: var(--color-surface);
+    border-radius: var(--radius-lg);
+  }
+  @media (max-width: 600px) {
+    .tables { padding: var(--space-sm); }
+  }
   .frame {
     min-width: 0;
     overflow-x: auto;

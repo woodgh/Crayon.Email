@@ -261,17 +261,21 @@
 {/if}
 
 <style>
-  /* 카드 맨 위 줄: 상태 선택, 수신자 검색, 보낸 도메인. */
   .filters {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(var(--space-xxxl), 2fr);
+    display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--space-sm);
     min-width: 0;
     padding: var(--space-lg) var(--space-xl);
     border-bottom: var(--size-border) solid var(--color-divider);
   }
-  .search, .domain { min-width: 0; }
+  .filters > .domain, .filters > :global(.DesignDropdownButton) {
+    flex: 1 1 calc(var(--space-xxxl) * 4);
+    min-width: 0;
+  }
+  .domain :global(.DesignDropdownButton) { min-width: 0; }
+  .search { flex: 2 1 calc(var(--space-xxxl) * 5); min-width: 0; }
   .empty {
     margin: 0;
     padding: var(--space-xxl) var(--space-xl);
@@ -479,11 +483,10 @@
   }
   @media (max-width: 600px) {
     .filters {
-      grid-template-columns: repeat(2, var(--size-hit-touch)) minmax(0, 1fr);
       padding: 0 0 var(--space-md);
       border-bottom: 0;
     }
-    .filters :global(.DesignDropdownButton) { min-width: 0; }
+    .filters > .domain, .filters > :global(.DesignDropdownButton) { flex: 0 0 var(--size-hit-touch); }
     .table {
       padding: 0;
     }

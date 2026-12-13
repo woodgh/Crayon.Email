@@ -405,6 +405,7 @@ pub(super) fn reclaim_files(db: &Connection, root: &Path, after: &mut i64) -> St
         if referenced {
             return Err(Error::Integrity.into());
         }
+        super::remote_original::remove(db, root, &id)?;
         match fs::remove_file(root.join("messages").join(&id)) {
             Ok(()) => {}
             Err(e) if e.kind() == io::ErrorKind::NotFound => {}

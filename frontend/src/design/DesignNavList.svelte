@@ -202,7 +202,32 @@
   }
   /* 펼친 아래 줄은 부모 아이콘 너비만큼 들여 쓴다. */
   .children {
+    position: relative;
     padding-inline-start: calc(var(--size-icon) + var(--space-sm));
+  }
+  .dense .children {
+    --tree-indent: calc(var(--size-icon) + var(--space-sm));
+    --tree-offset: calc(var(--space-md) + var(--size-icon) / 2 - var(--tree-indent));
+    --tree-line: var(--size-border) dotted var(--color-text-secondary);
+    padding-inline-start: var(--tree-indent);
+  }
+  .dense .children > li { position: relative; }
+  .dense .children > li::before,
+  .dense .children > li > .item::before {
+    content: "";
+    position: absolute;
+    inset-inline-start: var(--tree-offset);
+    pointer-events: none;
+  }
+  .dense .children > li::before {
+    inset-block: 0;
+    border-inline-start: var(--tree-line);
+  }
+  .dense .children > li:last-child::before { inset-block-end: 50%; }
+  .dense .children > li > .item::before {
+    inset-block-start: 50%;
+    inline-size: calc(var(--space-md) - var(--space-xs) - var(--tree-offset));
+    border-block-start: var(--tree-line);
   }
   .chevron {
     display: grid;

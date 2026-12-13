@@ -7,7 +7,9 @@
   display: grid;
   grid-template-columns: var(--list-width, clamp(20%, calc(var(--space-xxxl) * 8), 70%)) 0 minmax(0, 1fr);
   min-height: calc(100dvh - var(--space-xxxl) * 2);
-  border-top: var(--size-border) solid var(--color-divider);
+  background: var(--color-surface);
+  border-radius: var(--radius-lg);
+  overflow: clip;
 }
 .mailbox-page .list-pane {
   display: flex;
@@ -23,19 +25,8 @@
   padding: var(--space-md) var(--space-xl);
 }
 .mailbox-page .list-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-sm);
-  min-height: var(--size-hit-touch);
-  padding: var(--space-sm);
+  padding: var(--space-xl);
   border-bottom: var(--size-border) solid var(--color-divider);
-}
-.mailbox-page .list-head h2 {
-  margin: 0;
-  font-size: var(--text-title-size);
-  line-height: var(--text-title-line);
-  font-weight: var(--text-title-weight);
 }
 .mailbox-page .messages {
   list-style: none;
@@ -121,5 +112,11 @@
   }
   .mailbox-page .mobile-back {
     display: inline-flex;
+  }
+}
+
+@media (max-width: 600px) {
+  .mailbox-page .list-head {
+    padding: var(--space-md);
   }
 }
