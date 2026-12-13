@@ -42,11 +42,7 @@
     query.set("limit", "25");
     query.set("after", String(after));
     if (state) query.set("state", state);
-    const [page, counts] = await Promise.all([
-      api<Omit<QueuePage, "counts">>("queue?" + query),
-      api<Counts>("queue/counts?" + filter),
-    ]);
-    return { ...page, counts };
+    return api<QueuePage>("account/queue?" + query);
   }
 </script>
 
@@ -94,39 +90,9 @@
   const icons: Record<Entry["state"], IconName> = {pending:"clock", sending:"send", delivered:"check", failed:"close", cancelled:"check"};
   const PAGE_SIZE = 25;
   onMount(() => {
-    void loadPolicy();
     // 도메인 필터의 선택지. 읽지 못해도 목록은 그대로 쓴다.
     api<{ items: { id: number; name: string }[] }>("domains?limit=200").then((result) => (domains = result.items), () => {});
   });
-  type Policy = {initial_minutes:number; maximum_minutes:number; lifetime_days:number};
-  let savedPolicy=$state<Policy|null>(null), policyError=$state("");
-  let initialDelay = $state(""), maxDelay = $state(""), lifetime = $state("");
-  let validPolicy = $derived([initialDelay, maxDelay, lifetime].every(v => /^\d+$/.test(v))
-    && +lifetime >= 1 && +lifetime <= 30 && +initialDelay >= 1
-    && +initialDelay <= +maxDelay && +maxDelay <= +lifetime * 1440);
-  async function loadPolicy() {
-    policyError="";
-    try {
-      savedPolicy=await api<Policy>("queue/policy");
-      resetPolicy(savedPolicy);
-    } catch (error) {
-      policyError=error instanceof ApiError ? error.code : "network";
-    }
-  }
-  function resetPolicy(policy:Policy) {
-    initialDelay = String(policy.initial_minutes);
-    maxDelay = String(policy.maximum_minutes);
-    lifetime = String(policy.lifetime_days);
-    notice = "";
-
-  }
-  async function savePolicy() {
-    if (!validPolicy) return;
-    const policy={initial_minutes:+initialDelay, maximum_minutes:+maxDelay, lifetime_days:+lifetime};
-    await api("queue/policy", "PUT", policy);
-    savedPolicy=policy;
-    notice = "queuePolicySaved";
-  }
   async function navigate(history: number[], state = stateFilter, recipient = recipientFilter, domain = domainFilter) {
     const result = await readQueue(history[history.length - 1], state, recipient, domain);
     recipientFilter = recipient;
@@ -144,7 +110,7 @@
     try {
       for (const entry of entries) {
         try {
-          await api("queue/" + entry.id + "/retry", "POST");
+          await api("account/queue/" + entry.id + "/retry", "POST");
           scheduled++;
         } catch (error) {
           if (!(error instanceof ApiError && error.status === 404)) throw error;
@@ -168,7 +134,7 @@
     notice = "";
     let outcome = action === "retry" ? "queueRetried" : "queueCancelled";
     try {
-      await api("queue/" + entry.id + "/" + action, "POST");
+      await api("account/queue/" + entry.id + "/" + action, "POST");
     } catch (e) {
       if (!(e instanceof ApiError && e.status === 404)) throw e;
       outcome = "queueChanged";
@@ -222,22 +188,6 @@
 
 <div class="page">
   <PageTitle icon="queue" title={t("mailQueue")}/>
-  <Card icon="rules" title={t("queuePolicy")}>
-    {#if policyError}
-      <p role="alert">{t(policyError)}</p><Button variant="secondary" onclick={loadPolicy}>{t("retry")}</Button>
-    {:else if savedPolicy}
-      <form class="policy" onsubmit={(e) => { e.preventDefault(); void act(savePolicy); }}>
-        <div class="fields">
-          <Field label={t("queueInitial")} inputmode="numeric" bind:value={initialDelay} disabled={busy} />
-          <Field label={t("queueMaximum")} inputmode="numeric" bind:value={maxDelay} disabled={busy} />
-          <Field label={t("queueLifetime")} inputmode="numeric" bind:value={lifetime} disabled={busy} />
-        </div>
-        {#if !validPolicy}<p class="note">{t("queuePolicyRange")}</p>{/if}
-        <div class="actions"><Button type="submit" disabled={busy || !validPolicy}>{t("queueSavePolicy")}</Button>
-          <Button variant="plain" disabled={busy} onclick={() => savedPolicy && resetPolicy(savedPolicy)}>{t("cancelEdit")}</Button></div>
-      </form>
-    {:else}<p role="status" class="loading-message">{t("loading")}</p>{/if}
-  </Card>
   {#if notice}<div role="status">{t(notice)}</div>{/if}
   <Card flush plainOnCompact>
     <div class="filters">
@@ -320,18 +270,6 @@
 {/if}
 
 <style>
-  .policy {
-    display: grid;
-    gap: var(--space-lg);
-  }
-  .fields {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--space-xxxl) * 4)), 1fr));
-    gap: var(--space-lg);
-  }
-  .note {
-    margin: 0;
-  }
   /* 카드 맨 위 줄: 상태 탭, 수신자 검색, 보낸 도메인. */
   .filters {
     display: flex;

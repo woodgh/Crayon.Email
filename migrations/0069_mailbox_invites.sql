@@ -1,0 +1,6 @@
+CREATE TABLE IF NOT EXISTS mailbox_invites (
+    digest BLOB PRIMARY KEY,
+    domain INTEGER NOT NULL REFERENCES domains(id) ON DELETE CASCADE,
+    issuer INTEGER NOT NULL REFERENCES principals(id) ON DELETE CASCADE,
+    expires INTEGER NOT NULL
+);

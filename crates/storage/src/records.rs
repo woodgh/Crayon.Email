@@ -112,6 +112,8 @@ impl Db<'_> {
         }
         .db()?;
         self.0.execute("INSERT INTO admin_events(actor,action,subject) VALUES ((SELECT login FROM principals WHERE id=?),?,?)", params![actor,action,subject]).db()?;
+        self.0.execute("INSERT INTO account_audit_events(event,principal) VALUES(?,?)",
+            params![self.0.last_insert_rowid(), actor]).db()?;
         Ok(())
     }
 }
@@ -243,6 +245,7 @@ impl Records for Db<'_> {
 
     fn admin_mail_entries(
         &self,
+        actor: Id,
         domain: Option<Id>,
         folder: &str,
         offset: u32,
@@ -252,11 +255,11 @@ impl Records for Db<'_> {
                 "SELECT a.local || '@' || d.name, e.internal_date, o.bytes, m.id, e.uid
             FROM mailboxes m JOIN accounts a ON a.id=m.account JOIN domains d ON d.id=a.domain
             JOIN entries e ON e.mailbox=m.id JOIN originals o ON o.id=e.original
-            WHERE m.name=?1 AND (?2 IS NULL OR d.id=?2)
+            WHERE m.name=?1 AND (?2 IS NULL OR d.id=?2) AND d.id IN (SELECT domain FROM registered_domains WHERE principal=?5)
             ORDER BY e.internal_date DESC,m.id DESC,e.uid DESC LIMIT ?4 OFFSET ?3",
             )
             .db()?
-            .query_map(rusqlite::params![folder, domain, offset, rmail_core::AdminMailEntry::PAGE_SIZE as i64 + 1], |r| {
+            .query_map(rusqlite::params![folder, domain, offset, rmail_core::AdminMailEntry::PAGE_SIZE as i64 + 1, actor], |r| {
                 Ok(rmail_core::AdminMailEntry {
                     mailbox: r.get(3)?,
                     uid: r.get(4)?,
@@ -270,11 +273,11 @@ impl Records for Db<'_> {
             .db()
     }
 
-    fn domain_traffic(&self, domain: Id) -> Result<Vec<rmail_core::DailyTraffic>> {
+    fn domain_traffic(&self, domain: Id, days: u16) -> Result<Vec<rmail_core::DailyTraffic>> {
         self.0
             .prepare(
                 "WITH RECURSIVE days(day) AS (
-            SELECT max(min(utc_day),unixepoch()/86400-6) FROM domain_mail_traffic WHERE domain=?1
+            SELECT max(min(utc_day),unixepoch()/86400-?2+1) FROM domain_mail_traffic WHERE domain=?1
             UNION ALL SELECT day+1 FROM days WHERE day<unixepoch()/86400)
             SELECT day,coalesce(received,0),coalesce(submitted,0),coalesce(spam_deliveries,0),
                 CASE WHEN day >= (SELECT min(utc_day) FROM domain_forwarded_traffic WHERE domain=?1)
@@ -284,10 +287,58 @@ impl Records for Db<'_> {
             WHERE day<=unixepoch()/86400 ORDER BY day",
             )
             .db()?
-            .query_map([domain], traffic_row)
+            .query_map(params![domain, days], traffic_row)
             .db()?
             .collect::<rusqlite::Result<_>>()
             .db()
+    }
+
+    fn count_account_traffic(&self, account: Id, received: bool, spam: bool) -> Result<()> {
+        self.0.execute(
+            "INSERT INTO account_mail_traffic(account,utc_day,received,submitted,spam_deliveries)
+             VALUES(?,unixepoch()/86400,?,?,?) ON CONFLICT(account,utc_day) DO UPDATE SET
+             received=received+excluded.received,submitted=submitted+excluded.submitted,
+             spam_deliveries=spam_deliveries+excluded.spam_deliveries",
+            params![account, received, !received, spam],
+        ).db()?;
+        Ok(())
+    }
+
+    fn dashboard_metrics(&self, principal: Id) -> Result<rmail_core::DashboardMetrics> {
+        // Use the same registered-domain scope as the directory. A personal mailbox
+        // outside that scope contributes its own data, never its neighbours' data.
+        let scope = "WITH RECURSIVE owned(id) AS (
+            SELECT domain FROM registered_domains WHERE principal=?1
+        ), accounts_in_scope AS (
+            SELECT id,owner,used FROM accounts WHERE domain IN owned OR owner=?1
+        )";
+        let traffic_sql = format!("{scope}, days(day) AS (
+            SELECT unixepoch()/86400-6 UNION ALL SELECT day+1 FROM days WHERE day<unixepoch()/86400
+        ), traffic AS (
+            SELECT utc_day,received,submitted,spam_deliveries FROM domain_mail_traffic WHERE domain IN owned AND utc_day>=unixepoch()/86400-6
+            UNION ALL SELECT t.utc_day,t.received,t.submitted,t.spam_deliveries FROM account_mail_traffic t
+            JOIN accounts a ON a.id=t.account WHERE a.owner=?1 AND a.domain NOT IN owned AND t.utc_day>=unixepoch()/86400-6
+        ) SELECT day,coalesce(sum(received),0),coalesce(sum(submitted),0),coalesce(sum(spam_deliveries),0),NULL
+          FROM days LEFT JOIN traffic ON utc_day=day GROUP BY day ORDER BY day");
+        let daily_traffic = self.0.prepare(&traffic_sql).db()?.query_map([principal], traffic_row)
+            .db()?.collect::<rusqlite::Result<Vec<_>>>().db()?;
+        let sql = format!("{scope}, connections AS (
+            SELECT source FROM sessions WHERE expires>unixepoch()
+            AND (principal=?1 OR principal IN (SELECT owner FROM accounts_in_scope))
+        ) SELECT (SELECT count(*) FROM owned),(SELECT count(*) FROM accounts_in_scope),
+            (SELECT coalesce(sum(used),0) FROM accounts_in_scope),
+            (SELECT count(*) FROM connections WHERE source='smtp'),
+            (SELECT count(*) FROM connections WHERE source='imap'),
+            count(*) FILTER (WHERE state='pending'),count(*) FILTER (WHERE state='sending'),
+            count(*) FILTER (WHERE state='delivered'),count(*) FILTER (WHERE state='failed'),
+            count(*) FILTER (WHERE state='cancelled') FROM delivery_queue
+            WHERE owner=?1 OR owner IN (SELECT owner FROM accounts_in_scope)");
+        self.0.query_row(&sql, [principal], |r| {
+            let queue = QueueCounts { pending:r.get(5)?, sending:r.get(6)?, delivered:r.get(7)?,
+                failed:r.get(8)?, cancelled:r.get(9)? };
+            Ok(rmail_core::DashboardMetrics { domains:r.get(0)?, accounts:r.get(1)?, mailbox_bytes:r.get(2)?,
+                smtp_connections:r.get(3)?, imap_connections:r.get(4)?, daily_traffic, queue:Some(queue) })
+        }).db()
     }
 
     fn server_statistics(&self) -> Result<rmail_core::ServerStatistics> {
@@ -348,7 +399,6 @@ impl Records for Db<'_> {
     fn domain_directory(
         &self,
         actor: Id,
-        all: bool,
         after: Id,
         limit: u16,
     ) -> Result<Vec<DomainSummary>> {
@@ -358,13 +408,13 @@ impl Records for Db<'_> {
                           (SELECT coalesce(max(a.id),0) FROM accounts a WHERE a.domain=d.id)
                    FROM domains d LEFT JOIN domain_dns dns ON dns.domain=d.id
                    LEFT JOIN domain_ownership proof ON proof.domain=d.id
-                   WHERE d.id>? AND (? OR EXISTS
-                     (SELECT 1 FROM domain_admins g WHERE g.principal=? AND g.domain=d.id))
+                   JOIN registered_domains owner ON owner.domain=d.id
+                   WHERE d.id>? AND owner.principal=?
                    ORDER BY d.id LIMIT ?";
         self.0
             .prepare(sql)
             .db()?
-            .query_map(params![after, all, actor, limit], |r| {
+            .query_map(params![after, actor, limit], |r| {
                 Ok(DomainSummary {
                     id: r.get(0)?,
                     name: r.get(1)?,
@@ -390,11 +440,14 @@ impl Records for Db<'_> {
         after: Id,
         limit: u16,
     ) -> Result<Vec<AccountSummary>> {
-        let sql = "SELECT a.id,p.login,a.active,a.quota,a.used,a.daily_limit,
+        // The mailbox address, not the sign-in name: a server administrator's own mailbox
+        // signs in as "admin" but receives mail at admin@domain.
+        let sql = "SELECT a.id,a.local || '@' || d.name,a.active,a.quota,a.used,a.daily_limit,
                    CASE WHEN a.send_day=unixepoch()/86400 THEN a.sent ELSE 0 END,
                    (? OR (p.server_admin=0 AND NOT EXISTS (SELECT 1 FROM domain_admins g WHERE g.principal=p.id)))
                    FROM accounts a
-                   JOIN principals p ON p.id=a.owner WHERE a.domain=? AND a.id>? ORDER BY a.id LIMIT ?";
+                   JOIN principals p ON p.id=a.owner JOIN domains d ON d.id=a.domain
+                   WHERE a.domain=? AND a.id>? ORDER BY a.id LIMIT ?";
         self.0
             .prepare(sql)
             .db()?
@@ -520,6 +573,11 @@ impl Records for Db<'_> {
                 params![login, verifier],
             )
             .db()?;
+        self.0.execute(
+            "INSERT INTO registered_domains(domain,principal)
+             SELECT id,? FROM domains WHERE EXISTS(SELECT 1 FROM settings WHERE key='scoped_restore_setup')",
+            [self.0.last_insert_rowid()],
+        ).db()?;
         self.0
             .execute("DELETE FROM settings WHERE key='scoped_restore_setup'", [])
             .db()?;
@@ -968,6 +1026,15 @@ impl Records for Db<'_> {
             }
             AdminChange::DomainCreated(id) => ("domain_created", AuditTarget::Domain(id)),
             AdminChange::AccountCreated(id) => ("account_created", AuditTarget::Account(id)),
+            AdminChange::SignupChanged(open) => (
+                if open { "signup_opened" } else { "signup_closed" },
+                AuditTarget::Label(String::new()),
+            ),
+            AdminChange::TenantCreated(login) => ("tenant_created", AuditTarget::Label(login)),
+            AdminChange::SsoProviderAdded(name) => ("sso_provider_added", AuditTarget::Label(name)),
+            AdminChange::SsoProviderRemoved(name) => {
+                ("sso_provider_removed", AuditTarget::Label(name))
+            }
             AdminChange::PasswordReset(id) => ("password_reset", AuditTarget::Account(id)),
             AdminChange::DomainAdminGranted { principal, domain } => (
                 "admin_granted",
@@ -986,17 +1053,19 @@ impl Records for Db<'_> {
         after: Id,
         limit: u16,
         filter: &rmail_core::AuditFilter,
+        principal: Option<Id>,
     ) -> Result<Vec<rmail_core::AdminEvent>> {
         let upper = if after == 0 { Id::MAX } else { after - 1 };
         let mut statement = self.0.prepare(
             "SELECT id, occurred, actor, action, subject FROM admin_events
              WHERE id <= ?1 AND (?2 = '' OR action = ?2)
                AND (?3 = '' OR instr(lower(actor), lower(?3)) > 0 OR instr(lower(subject), lower(?3)) > 0)
+               AND (?5 IS NULL OR id IN (SELECT event FROM account_audit_events WHERE principal=?5))
              ORDER BY id DESC LIMIT ?4"
         ).db()?;
         let rows = statement
             .query_map(
-                params![upper, filter.action, filter.query.trim(), limit],
+                params![upper, filter.action, filter.query.trim(), limit, principal],
                 |row| {
                     Ok(rmail_core::AdminEvent {
                         id: row.get(0)?,
@@ -1042,6 +1111,24 @@ impl Records for Db<'_> {
         }
         Ok(())
     }
+    fn save_mailbox_invite(&self, digest: &[u8], issuer: Id, domain: Id) -> Result<()> {
+        self.0.execute("DELETE FROM mailbox_invites WHERE expires<=unixepoch()", []).db()?;
+        self.0.execute("INSERT INTO mailbox_invites(digest,issuer,domain,expires) VALUES(?,?,?,unixepoch()+86400)",
+            params![digest,issuer,domain]).db()?;
+        Ok(())
+    }
+
+    fn mailbox_invite(&self, digest: &[u8]) -> Result<(Id, Id)> {
+        self.0.query_row("SELECT i.issuer,i.domain FROM mailbox_invites i
+            JOIN active_principals p ON p.id=i.issuer JOIN domains d ON d.id=i.domain
+            WHERE i.digest=? AND i.expires>unixepoch() AND d.active=1", [digest],
+            |r| Ok((r.get(0)?,r.get(1)?))).optional().db()?.ok_or(Error::Missing)
+    }
+
+    fn consume_mailbox_invite(&self, digest: &[u8]) -> Result<()> {
+        changed(self.0.execute("DELETE FROM mailbox_invites WHERE digest=?", [digest]).db()?)
+    }
+
     fn account(&self, domain: Id, local: &str, verifier: &str, quota: i64) -> Result<Id> {
         let name: String = self
             .0
@@ -1076,6 +1163,34 @@ impl Records for Db<'_> {
                 .db()?;
         }
         Ok(id)
+    }
+    fn attach_personal_account(&self, principal: Id, domain: Id, local: &str) -> Result<Id> {
+        self.0
+            .execute(
+                "INSERT INTO accounts(id,domain,owner,local,quota) SELECT
+                 max(coalesce((SELECT max(id) FROM accounts),0),
+                     coalesce((SELECT CAST(value AS INTEGER) FROM settings WHERE key='deleted_account_id'),0))+1,
+                 ?,?,?,0",
+                params![domain, principal, local],
+            )
+            .db()?;
+        let id = self.0.last_insert_rowid();
+        for folder in DEFAULT_FOLDERS {
+            self.0
+                .execute(
+                    "INSERT INTO mailboxes(account,name) VALUES(?,?)",
+                    params![id, folder],
+                )
+                .db()?;
+        }
+        Ok(id)
+    }
+    fn principal_login(&self, principal: Id) -> Result<String> {
+        self.0
+            .query_row("SELECT login FROM principals WHERE id=?", [principal], |r| {
+                r.get(0)
+            })
+            .db()
     }
     fn account_deletion_preview(&self, id: Id) -> Result<rmail_core::AccountDeletionPreview> {
         self.0.query_row(
@@ -1161,11 +1276,29 @@ impl Records for Db<'_> {
                 .optional()
                 .db()?;
             let Some((id, protected)) = next else { break };
-            if protected {
-                return Err(Error::Denied);
-            }
-            self.delete_account(actor, id)?;
+            self.delete_account_with_queue(actor, id, true, protected)?;
         }
+        // Purge any remaining delivery queue entries belonging to this domain.
+        self.0
+            .execute_batch(
+                "CREATE TEMP TRIGGER collect_deleted_domain_queue_original
+            AFTER DELETE ON main.delivery_queue BEGIN
+              DELETE FROM originals WHERE id=OLD.original
+                AND NOT EXISTS(SELECT 1 FROM entries WHERE original=OLD.original)
+                AND NOT EXISTS(SELECT 1 FROM delivery_queue WHERE original=OLD.original);
+            END;",
+            )
+            .db()?;
+        let suffix = format!("%@{}", name.to_ascii_lowercase());
+        self.0
+            .execute(
+                "DELETE FROM delivery_queue WHERE lower(sender) LIKE ?",
+                [suffix],
+            )
+            .db()?;
+        self.0
+            .execute_batch("DROP TRIGGER temp.collect_deleted_domain_queue_original")
+            .db()?;
         self.0
             .execute("DELETE FROM domain_admins WHERE domain=?", [domain])
             .db()?;
@@ -1183,72 +1316,7 @@ impl Records for Db<'_> {
         Ok(())
     }
     fn delete_account(&self, actor: Id, account: Id) -> Result<()> {
-        let owner = self.account_owner(account)?;
-        let unfinished: bool = self
-            .0
-            .query_row(
-                "SELECT EXISTS(SELECT 1 FROM delivery_queue WHERE owner=? AND
-             (state IN ('pending','sending') OR (state='failed' AND reported=0)))",
-                [owner],
-                |r| r.get(0),
-            )
-            .db()?;
-        if unfinished {
-            return Err(Error::OutstandingDeliveries);
-        }
-        self.record_event(actor, "account_deleted", AuditTarget::Account(account))?;
-        for (key, id) in [
-            ("deleted_account_id", account),
-            ("deleted_principal_id", owner),
-        ] {
-            self.0.execute("INSERT INTO settings(key,value) VALUES(?,?)
-                ON CONFLICT(key) DO UPDATE SET value=max(CAST(value AS INTEGER),CAST(excluded.value AS INTEGER))",
-                params![key, id]).db()?;
-        }
-        self.0
-            .execute_batch(
-                "CREATE TEMP TRIGGER collect_deleted_queue_original
-            AFTER DELETE ON main.delivery_queue BEGIN
-              DELETE FROM originals WHERE id=OLD.original
-                AND NOT EXISTS(SELECT 1 FROM entries WHERE original=OLD.original)
-                AND NOT EXISTS(SELECT 1 FROM delivery_queue WHERE original=OLD.original);
-            END;",
-            )
-            .db()?;
-        self.0
-            .execute("DELETE FROM delivery_queue WHERE owner=?", [owner])
-            .db()?;
-        self.0
-            .execute(
-                "DELETE FROM entries WHERE mailbox IN (SELECT id FROM mailboxes WHERE account=?)",
-                [account],
-            )
-            .db()?;
-        self.0
-            .execute("DELETE FROM mailboxes WHERE account=?", [account])
-            .db()?;
-        // The entry trigger released message bytes. The remaining usage belongs to web drafts.
-        self.0
-            .execute(
-                "UPDATE domains SET used=used-(SELECT used FROM accounts WHERE id=?1)
-            WHERE id=(SELECT domain FROM accounts WHERE id=?1)",
-                [account],
-            )
-            .db()?;
-        self.0
-            .execute("DELETE FROM accounts WHERE id=?", [account])
-            .db()?;
-        for sql in [
-            "DELETE FROM sessions WHERE principal=?",
-            "DELETE FROM domain_admins WHERE principal=?",
-            "DELETE FROM principals WHERE id=?",
-        ] {
-            self.0.execute(sql, [owner]).db()?;
-        }
-        self.0
-            .execute_batch("DROP TRIGGER temp.collect_deleted_queue_original")
-            .db()?;
-        Ok(())
+        self.delete_account_with_queue(actor, account, false, false)
     }
     fn account_active(&self, actor: Id, id: Id, enabled: bool) -> Result<()> {
         let updated = self
@@ -1563,6 +1631,117 @@ impl Records for Db<'_> {
     fn cached_favicon(&self, domain: Id) -> Result<Option<Vec<u8>>> {
         self.0.query_row("SELECT image FROM domain_favicons WHERE domain=? AND (length(image)>0 OR checked_at>unixepoch()-3600)", [domain], |row| row.get(0)).optional().db()
     }
+    fn signup_open(&self) -> Result<bool> {
+        self.0
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM settings WHERE key='signup_open' AND value='1')",
+                [],
+                |r| r.get(0),
+            )
+            .db()
+    }
+    fn set_signup_open(&self, open: bool) -> Result<()> {
+        let sql = if open {
+            "INSERT INTO settings(key,value) VALUES('signup_open','1') ON CONFLICT(key) DO UPDATE SET value='1'"
+        } else {
+            "DELETE FROM settings WHERE key='signup_open'"
+        };
+        self.0.execute(sql, []).db()?;
+        Ok(())
+    }
+    fn create_tenant(&self, login: &str, verifier: &str) -> Result<Id> {
+        self.0
+            .execute(
+                "INSERT INTO principals(id,login,verifier) SELECT
+                 max(coalesce((SELECT max(id) FROM principals),0),
+                     coalesce((SELECT CAST(value AS INTEGER) FROM settings WHERE key='deleted_principal_id'),0))+1,?,?",
+                params![login, verifier],
+            )
+            .db()?;
+        let id = self.0.last_insert_rowid();
+        self.0.execute("INSERT INTO tenants(principal) VALUES(?)", [id]).db()?;
+        Ok(id)
+    }
+    fn tenant(&self, principal: Id) -> Result<bool> {
+        self.0
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM tenants WHERE principal=?)",
+                [principal],
+                |r| r.get(0),
+            )
+            .db()
+    }
+    fn register_domain_owner(&self, principal: Id, domain: Id, tenant: bool) -> Result<()> {
+        self.0.execute("INSERT INTO registered_domains(domain,principal) VALUES(?,?)", [domain,principal]).db()?;
+        if tenant {
+            self.0.execute("INSERT INTO domain_admins VALUES(?,?) ON CONFLICT DO NOTHING", [principal,domain]).db()?;
+        }
+        Ok(())
+    }
+    fn registered_domain_owner(&self, domain: Id) -> Result<Option<Id>> {
+        self.0.query_row("SELECT principal FROM registered_domains WHERE domain=?", [domain], |r| r.get(0)).optional().db()
+    }
+    fn sso_providers(&self) -> Result<Vec<rmail_core::SsoProvider>> {
+        self.0
+            .prepare("SELECT id, name, issuer, client_id, client_secret FROM sso_providers ORDER BY id")
+            .db()?
+            .query_map([], |r| {
+                Ok(rmail_core::SsoProvider {
+                    id: r.get(0)?,
+                    name: r.get(1)?,
+                    issuer: r.get(2)?,
+                    client_id: r.get(3)?,
+                    client_secret: r.get(4)?,
+                })
+            })
+            .db()?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .db()
+    }
+    fn add_sso_provider(&self, provider: &rmail_core::SsoProvider) -> Result<Id> {
+        self.0
+            .execute(
+                "INSERT INTO sso_providers(name, issuer, client_id, client_secret) VALUES (?,?,?,?)",
+                params![
+                    provider.name,
+                    provider.issuer,
+                    provider.client_id,
+                    provider.client_secret
+                ],
+            )
+            .db()?;
+        Ok(self.0.last_insert_rowid())
+    }
+    fn remove_sso_provider(&self, id: Id) -> Result<String> {
+        self.0
+            .query_row("DELETE FROM sso_providers WHERE id=? RETURNING name", [id], |r| r.get(0))
+            .db()
+    }
+    fn store_mail_image(
+        &self,
+        owner: Id,
+        token: &str,
+        content_type: &str,
+        data: &[u8],
+    ) -> Result<()> {
+        self.0
+            .execute(
+                "INSERT INTO mail_images(token,owner,content_type,data) VALUES (?,?,?,?)",
+                params![token, owner, content_type, data],
+            )
+            .db()?;
+        Ok(())
+    }
+    fn mail_image(&self, token: &str) -> Result<Option<(String, Vec<u8>)>> {
+        self.0
+            .query_row(
+                "SELECT content_type, data FROM mail_images WHERE token=?",
+                [token],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()
+            .db()
+    }
     fn save_favicon(&self, domain: Id, image: &[u8]) -> Result<()> {
         self.0.execute("INSERT INTO domain_favicons(domain,image,checked_at) VALUES (?,?,unixepoch()) ON CONFLICT(domain) DO UPDATE SET image=excluded.image,checked_at=excluded.checked_at WHERE length(domain_favicons.image)=0", params![domain,image]).db()?;
         Ok(())
@@ -1794,6 +1973,9 @@ impl Records for Db<'_> {
         }
         Ok(counts)
     }
+    fn delivery_owner(&self, id: Id) -> Result<Id> {
+        self.0.query_row("SELECT owner FROM delivery_queue WHERE id=?", [id], |r| r.get(0)).db()
+    }
     fn retry_delivery(&self, id: Id) -> Result<()> {
         changed(self.0.execute("UPDATE delivery_queue SET state='pending',due=unixepoch(),expires=unixepoch()+86400*?2,
             failure_status=CASE WHEN state='pending' THEN failure_status END,reported=0,report_due=0
@@ -2017,6 +2199,84 @@ impl Records for Db<'_> {
 }
 
 impl Db<'_> {
+    fn delete_account_with_queue(
+        &self,
+        actor: Id,
+        account: Id,
+        purge_queue: bool,
+        keep_principal: bool,
+    ) -> Result<()> {
+        let owner = self.account_owner(account)?;
+        if !purge_queue {
+            let unfinished: bool = self
+                .0
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM delivery_queue WHERE owner=? AND
+                 (state IN ('pending','sending') OR (state='failed' AND reported=0)))",
+                    [owner],
+                    |r| r.get(0),
+                )
+                .db()?;
+            if unfinished {
+                return Err(Error::OutstandingDeliveries);
+            }
+        }
+        self.record_event(actor, "account_deleted", AuditTarget::Account(account))?;
+        self.0.execute("INSERT INTO settings(key,value) VALUES('deleted_account_id',?)
+            ON CONFLICT(key) DO UPDATE SET value=max(CAST(value AS INTEGER),CAST(excluded.value AS INTEGER))",
+            [account]).db()?;
+        if !keep_principal {
+            self.0.execute("INSERT INTO settings(key,value) VALUES('deleted_principal_id',?)
+                ON CONFLICT(key) DO UPDATE SET value=max(CAST(value AS INTEGER),CAST(excluded.value AS INTEGER))",
+                [owner]).db()?;
+        }
+        self.0
+            .execute_batch(
+                "CREATE TEMP TRIGGER collect_deleted_queue_original
+            AFTER DELETE ON main.delivery_queue BEGIN
+              DELETE FROM originals WHERE id=OLD.original
+                AND NOT EXISTS(SELECT 1 FROM entries WHERE original=OLD.original)
+                AND NOT EXISTS(SELECT 1 FROM delivery_queue WHERE original=OLD.original);
+            END;",
+            )
+            .db()?;
+        self.0
+            .execute("DELETE FROM delivery_queue WHERE owner=?", [owner])
+            .db()?;
+        self.0
+            .execute(
+                "DELETE FROM entries WHERE mailbox IN (SELECT id FROM mailboxes WHERE account=?)",
+                [account],
+            )
+            .db()?;
+        self.0
+            .execute("DELETE FROM mailboxes WHERE account=?", [account])
+            .db()?;
+        // The entry trigger released message bytes. The remaining usage belongs to web drafts.
+        self.0
+            .execute(
+                "UPDATE domains SET used=used-(SELECT used FROM accounts WHERE id=?1)
+            WHERE id=(SELECT domain FROM accounts WHERE id=?1)",
+                [account],
+            )
+            .db()?;
+        self.0
+            .execute("DELETE FROM accounts WHERE id=?", [account])
+            .db()?;
+        if !keep_principal {
+            for sql in [
+                "DELETE FROM sessions WHERE principal=?",
+                "DELETE FROM domain_admins WHERE principal=?",
+                "DELETE FROM principals WHERE id=?",
+            ] {
+                self.0.execute(sql, [owner]).db()?;
+            }
+        }
+        self.0
+            .execute_batch("DROP TRIGGER temp.collect_deleted_queue_original")
+            .db()?;
+        Ok(())
+    }
     fn entry_page(
         &self,
         mailbox: Id,
@@ -2061,6 +2321,11 @@ fn queue_conditions(
     let mut sql = String::new();
     if with_state && filter.state.as_deref() == Some("active") {
         sql.push_str(" AND state IN ('pending','sending')");
+    }
+    if let Some(principal) = filter.principal {
+        args.push(principal.into());
+        let n = args.len();
+        sql.push_str(&format!(" AND (owner=?{n} OR owner IN (SELECT a.owner FROM accounts a JOIN registered_domains d ON a.domain=d.domain WHERE d.principal=?{n}))"));
     }
     let mut add = |condition: &str, value: &str| {
         args.push(value.to_owned().into());

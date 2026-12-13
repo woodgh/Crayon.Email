@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import type {Snippet} from "svelte";
-  import Icon from "./DesignIcon.svelte";
+  import Icon, { type IconName } from "./DesignIcon.svelte";
   let {
     options,
     optionIcon,
@@ -10,6 +10,8 @@
     close,
     label,
     size = "medium",
+    align = "end",
+    action,
   }: {
     optionIcon?: Snippet<[{value:string;name:string}]>;
     options: { value: string; name: string }[];
@@ -18,16 +20,22 @@
     close: () => void;
     label: string;
     size?: "small" | "medium" | "large";
+    /** 버튼 기준 가로 정렬: end(오른쪽 끝), start(왼쪽 끝), center(가운데). */
+    align?: "end" | "start" | "center";
+    /** 목록 맨 끝에 구분선과 함께 두는 동작(예: 도메인 추가). 고르는 값이 아니다. */
+    action?: { label: string; icon: IconName; run: () => void };
   } = $props();
   let menu: HTMLDivElement;
   let above = $state(false),
-    start = $state(false);
+    overflow = $state<"start" | "end" | null>(null);
+  const resolvedAlign = $derived(overflow ?? align);
   onMount(() => {
-    // 자리 잡기(auto): 아래 공간이 모자라면 위로, 창 앞쪽 끝을 넘으면 버튼 앞쪽 끝에 맞춰 연다.
+    // 자리 잡기(auto): 아래 공간이 모자라면 위로, 창 끝을 넘으면 안쪽으로 맞춘다.
     const box = menu.getBoundingClientRect(),
       button = menu.parentElement?.getBoundingClientRect();
     if (button && box.bottom > innerHeight && button.top - box.height > innerHeight - box.bottom) above = true;
-    if (box.left < 0) start = true;
+    if (box.left < 0) overflow = "start";
+    else if (box.right > innerWidth) overflow = "end";
     (menu.querySelector<HTMLButtonElement>('[aria-checked="true"]') ?? menu.querySelector("button"))?.focus();
   });
   function keys(e: KeyboardEvent) {
@@ -59,7 +67,8 @@
 <div
   class="DesignMenu {size}"
   class:above
-  class:start
+  class:start={resolvedAlign === "start"}
+  class:center={resolvedAlign === "center"}
   role="menu"
   tabindex="-1"
   aria-label={label}
@@ -76,6 +85,10 @@
       <span class="text">{option.name}</span>
       <span class="check" aria-hidden="true">{#if option.value === selected}<Icon name="check" />{/if}</span>
     </button>{/each}
+  {#if action}<div class="separator" role="separator"></div><button type="button" role="menuitem" class="action" onclick={action.run}>
+      <Icon name={action.icon} />
+      <span class="text">{action.label}</span>
+    </button>{/if}
 </div>
 
 <style>
@@ -98,6 +111,14 @@
     box-shadow: var(--glass-shadow), var(--menu-shadow);
     animation: open var(--motion-fast) var(--easing-standard);
   }
+  .separator {
+    height: var(--size-border);
+    margin-inline: calc(var(--menu-padding) * -1);
+    background: var(--color-divider);
+  }
+  .action {
+    color: var(--color-text-secondary);
+  }
   .above {
     top: auto;
     bottom: calc(100% + var(--menu-offset));
@@ -105,6 +126,11 @@
   .start {
     inset-inline-end: auto;
     inset-inline-start: 0;
+  }
+  .center {
+    inset-inline-end: auto;
+    inset-inline-start: 50%;
+    translate: -50% 0;
   }
   .small {
     --item-height: var(--menu-small-height);

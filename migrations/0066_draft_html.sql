@@ -1,0 +1,4 @@
+CREATE TABLE IF NOT EXISTS draft_html (
+    draft INTEGER PRIMARY KEY REFERENCES web_drafts(id) ON DELETE CASCADE,
+    html TEXT NOT NULL
+);

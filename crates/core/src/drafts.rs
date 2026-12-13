@@ -2,6 +2,21 @@ use super::{DirectoryPage, Error, Id, MailCore, Result, SessionToken, Store, dir
 use serde::{Deserialize, Serialize};
 
 pub(super) const MAX_DRAFT_BYTES: usize = 1024 * 1024;
+pub const MAX_MAIL_IMAGE_BYTES: usize = 5 * 1024 * 1024;
+
+pub(super) fn detect_image_mime(bytes: &[u8]) -> Option<&'static str> {
+    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        Some("image/png")
+    } else if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        Some("image/jpeg")
+    } else if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
+        Some("image/gif")
+    } else if bytes.len() >= 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        Some("image/webp")
+    } else {
+        None
+    }
+}
 
 #[derive(Default, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -18,6 +33,8 @@ pub struct DraftContent {
     pub subject: String,
     #[serde(default)]
     pub markdown: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub html: String,
     #[serde(default)]
     pub plain_text: bool,
     #[serde(default)]
@@ -31,6 +48,7 @@ impl DraftContent {
             + self.bcc.len()
             + self.subject.len()
             + self.markdown.len()
+            + self.html.len()
             + self.references.iter().map(String::len).sum::<usize>()
     }
     fn validate_sender(&mut self, db: &dyn super::Records, principal: Id) -> Result<()> {
@@ -270,5 +288,33 @@ impl<S: Store> MailCore<S> {
             }
             db.discard_draft(db.owned_account(p)?, id, revision)
         })
+    }
+    pub fn upload_mail_image(&self, session: &SessionToken, data: Vec<u8>) -> Result<String> {
+        if data.is_empty() {
+            return Err(Error::Invalid);
+        }
+        if data.len() > MAX_MAIL_IMAGE_BYTES {
+            return Err(Error::Size);
+        }
+        let content_type = detect_image_mime(&data).ok_or(Error::Invalid)?;
+        let token = SessionToken::generate().bearer().to_owned();
+        self.authorized(session, move |db, p| {
+            if !db.server_admin(p)? {
+                db.owned_account(p)?;
+            }
+            db.store_mail_image(p, &token, content_type, &data)?;
+            Ok(token)
+        })
+    }
+    pub fn mail_image(&self, token: &str) -> Result<Option<(String, Vec<u8>)>> {
+        if !(16..=128).contains(&token.len())
+            || !token
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+        {
+            return Ok(None);
+        }
+        let token = token.to_owned();
+        self.0.transaction(move |db| db.mail_image(&token))
     }
 }

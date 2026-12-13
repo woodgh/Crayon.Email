@@ -146,6 +146,18 @@ pub struct AdminEvent {
 }
 
 #[derive(Serialize)]
+pub struct DashboardMetrics {
+    pub domains: i64,
+    pub accounts: i64,
+    pub mailbox_bytes: i64,
+    pub smtp_connections: i64,
+    pub imap_connections: i64,
+    pub daily_traffic: Vec<DailyTraffic>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub queue: Option<QueueCounts>,
+}
+
+#[derive(Serialize)]
 pub struct Overview {
     pub recent_events: Vec<AdminEvent>,
     pub available_disk_bytes: Option<u64>,
@@ -185,12 +197,15 @@ impl<S: Store> MailCore<S> {
         self.authorized(session, |db, p| require(db.server_admin(p)?))?;
         Ok(self.runtime_snapshot())
     }
+    pub fn dashboard_metrics(&self, session: &SessionToken) -> Result<DashboardMetrics> {
+        self.authorized(session, |db, principal| db.dashboard_metrics(principal))
+    }
     pub fn overview(&self, session: &SessionToken) -> Result<Overview> {
         let (server, recent_events) = self.authorized(session, |db, principal| {
             require(db.server_admin(principal)?)?;
             Ok((
                 db.server_statistics()?,
-                db.admin_events(0, 20, &AuditFilter::default())?,
+                db.admin_events(0, 20, &AuditFilter::default(), None)?,
             ))
         })?;
         Ok(Overview {
@@ -207,6 +222,12 @@ impl<S: Store> MailCore<S> {
         limit: u16,
         filter: AuditFilter,
     ) -> Result<DirectoryPage<AdminEvent>> {
+        self.audit_page(session, after, limit, filter, false)
+    }
+    pub fn account_audit_events(&self, session: &SessionToken, after: Id, limit: u16, filter: AuditFilter) -> Result<DirectoryPage<AdminEvent>> {
+        self.audit_page(session, after, limit, filter, true)
+    }
+    fn audit_page(&self, session: &SessionToken, after: Id, limit: u16, filter: AuditFilter, account_only: bool) -> Result<DirectoryPage<AdminEvent>> {
         directory::validate(after, limit)?;
         if filter.query.len() > 512
             || filter.action.len() > 64
@@ -219,9 +240,9 @@ impl<S: Store> MailCore<S> {
             return Err(Error::Invalid);
         }
         self.authorized(session, move |db, actor| {
-            require(db.server_admin(actor)?)?;
+            if !account_only { require(db.server_admin(actor)?)?; }
             Ok(directory::page(
-                db.admin_events(after, limit + 1, &filter)?,
+                db.admin_events(after, limit + 1, &filter, account_only.then_some(actor))?,
                 limit,
                 |row| row.id,
             ))
@@ -235,14 +256,18 @@ impl<S: Store> MailCore<S> {
         offset: u32,
     ) -> Result<Vec<AdminMailEntry>> {
         self.authorized(session, move |db, principal| {
-            require(db.server_admin(principal)?)?;
-            if !matches!(folder.as_str(), "Inbox" | "Sent" | "Spam" | "Trash") {
+            if let Some(domain) = domain {
+                require(db.registered_domain_owner(domain)? == Some(principal))?;
+            } else {
+                require(db.server_admin(principal)?)?;
+            }
+            if !super::DEFAULT_FOLDERS.contains(&folder.as_str()) {
                 return Err(Error::Invalid);
             }
             if let Some(id) = domain {
                 db.domain_exists(id)?;
             }
-            db.admin_mail_entries(domain, &folder, offset)
+            db.admin_mail_entries(principal, domain, &folder, offset)
         })
     }
 
@@ -251,10 +276,21 @@ impl<S: Store> MailCore<S> {
         session: &SessionToken,
         domain: super::Id,
     ) -> Result<Vec<DailyTraffic>> {
+        self.domain_traffic_days(session, domain, 7)
+    }
+    pub fn domain_traffic_days(
+        &self,
+        session: &SessionToken,
+        domain: super::Id,
+        days: u16,
+    ) -> Result<Vec<DailyTraffic>> {
+        if !(1..=366).contains(&days) {
+            return Err(Error::Invalid);
+        }
         self.authorized(session, move |db, principal| {
             super::manage(db, principal, domain)?;
             db.domain_exists(domain)?;
-            db.domain_traffic(domain)
+            db.domain_traffic(domain, days)
         })
     }
     pub fn monthly_forwarding(

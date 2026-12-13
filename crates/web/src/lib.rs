@@ -15,11 +15,14 @@ mod forwarding;
 mod language;
 mod mail_tls;
 mod mailbox;
+mod media;
 mod public_addresses;
 mod queue;
 mod request;
 mod sessions;
 mod setup_access;
+mod signup;
+mod sso;
 mod spam;
 use axum::{
     Json, Router,
@@ -269,6 +272,14 @@ struct ManagedTls {
     renewal: rmail_tls::RenewalState,
 }
 
+async fn dashboard_metrics<S: Store>(
+    State(core): State<MailCore<S>>,
+    headers: HeaderMap,
+) -> Api<Json<rmail_core::DashboardMetrics>> {
+    let session = token(&headers)?;
+    work(move || Ok(Json(core.dashboard_metrics(&session)?))).await
+}
+
 async fn overview<S: Store>(
     State(core): State<MailCore<S>>,
     headers: HeaderMap,
@@ -454,6 +465,7 @@ pub async fn serve_configured<S: Store>(
             "/api/tls/enrollment",
             axum::routing::put(enroll_certificate::<S>),
         )
+        .route("/api/statistics/dashboard", get(dashboard_metrics::<S>))
         .route("/api/statistics/overview", get(overview::<S>))
         .merge(sessions::routes::<S>())
         .route(
@@ -479,11 +491,15 @@ pub async fn serve_configured<S: Store>(
         .merge(directory::routes::<S>())
         .merge(queue::routes::<S>())
         .merge(audit::routes::<S>())
+        .route("/api/account/mail-backup", get(backups::account_mail::<S>))
         .route("/api/backups", get(backups::list::<S>))
         .route(backups::RESTORE, axum::routing::post(backups::restore::<S>))
         .route(backups::VERIFY, axum::routing::post(backups::verify::<S>))
         .route(backups::PATH, axum::routing::put(backups::create::<S>))
         .merge(language::routes::<S>())
+        .merge(signup::routes::<S>())
+        .merge(sso::routes::<S>())
+        .merge(media::routes::<S>())
         .fallback(|| async { ApiError(StatusCode::NOT_FOUND, "not_found") })
         .method_not_allowed_fallback(|| async {
             ApiError(StatusCode::METHOD_NOT_ALLOWED, "method_not_allowed")

@@ -140,6 +140,9 @@ impl<'a> LocalDelivery<'a> {
         let sender = self.sender.to_ascii_lowercase();
         let folder = db.filter_inbox(inbox, &sender, self.quarantine, self.content_score)?;
         db.append(folder, original, bytes)?;
+        let owner = db.mailbox_owner(inbox)?;
+        let account = db.owned_account(owner)?;
+        db.count_account_traffic(account, true, folder != inbox)?;
         if folder != inbox {
             db.count_spam_delivery(inbox)?;
             return Ok(());
@@ -147,8 +150,6 @@ impl<'a> LocalDelivery<'a> {
         if !self.forwardable {
             return Ok(());
         }
-        let owner = db.mailbox_owner(inbox)?;
-        let account = db.owned_account(owner)?;
         let route = db.destination(account)?;
         if let Some(target) = route.verified.filter(|_| route.enabled)
             && self.policy.permits(db, account)?

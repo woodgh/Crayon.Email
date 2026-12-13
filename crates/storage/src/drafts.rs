@@ -119,8 +119,8 @@ impl DraftRecords for Db<'_> {
             .db()
     }
     fn draft(&self, account: Id, id: Id) -> Result<Draft> {
-        let sql = "SELECT revision,updated,recipient,cc,bcc,subject,markdown,plain_text,thread_ids,coalesce(s.address,'')
-                   FROM web_drafts d LEFT JOIN draft_senders s ON s.draft=d.id WHERE d.account=? AND d.id=?";
+        let sql = "SELECT revision,updated,recipient,cc,bcc,subject,markdown,plain_text,thread_ids,coalesce(s.address,''),coalesce(h.html,'')
+                   FROM web_drafts d LEFT JOIN draft_senders s ON s.draft=d.id LEFT JOIN draft_html h ON h.draft=d.id WHERE d.account=? AND d.id=?";
         let mut draft = self
             .0
             .query_row(sql, [account, id], |row| {
@@ -136,6 +136,7 @@ impl DraftRecords for Db<'_> {
                         bcc: row.get(4)?,
                         subject: row.get(5)?,
                         markdown: row.get(6)?,
+                        html: row.get(10)?,
                         plain_text: row.get(7)?,
                         references: row
                             .get::<_, String>(8)?
@@ -183,6 +184,15 @@ impl DraftRecords for Db<'_> {
                 params![account,data.to,data.cc,data.bcc,data.subject,data.markdown,data.plain_text,data.references.join(" "),bytes]).db()?;
             self.0.last_insert_rowid()
         };
+        if data.html.is_empty() {
+            if previous.is_some() {
+                self.0
+                    .execute("DELETE FROM draft_html WHERE draft=?", [id])
+                    .db()?;
+            }
+        } else {
+            self.0.execute("INSERT INTO draft_html(draft,html) VALUES(?,?) ON CONFLICT(draft) DO UPDATE SET html=excluded.html", params![id, data.html]).db()?;
+        }
         if data.from.is_empty() {
             if previous.is_some() {
                 self.0

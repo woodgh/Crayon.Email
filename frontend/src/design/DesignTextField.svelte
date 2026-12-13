@@ -1,4 +1,5 @@
 <script lang="ts">
+  import "./input-control.css";
   import type { Snippet } from "svelte";
   import Icon, { type IconName } from "./DesignIcon.svelte";
   let {
@@ -13,6 +14,7 @@
     input = $bindable(),
     disabled = false,
     required=true,
+    readOnly = false,
     placeholder,
     leadingIcon,
     hideLabel = false,
@@ -29,6 +31,7 @@
     input?: HTMLInputElement;
     disabled?: boolean;
     required?: boolean;
+    readOnly?: boolean;
     /** 비어 있을 때 보이는 안내 글. 이름표를 대신하지 않는다. */
     placeholder?: string;
     /** 왼쪽 끝 장식 아이콘(검색 등). */
@@ -43,7 +46,7 @@
 
 <div class="field">
   <label for={id} class:hidden={hideLabel}>{label}</label>
-  <div class="control">
+  <div class="control input-control">
     {#if prefix}{@render prefix()}{:else if leadingIcon}<span class="lead"><Icon name={leadingIcon} /></span>{/if}
     <input
       {id}
@@ -54,6 +57,7 @@
       bind:this={input}
       bind:value
       {required}
+      readonly={readOnly}
       {placeholder}
       aria-describedby={[suffixText && id + "-suffix", hint && id + "-hint"].filter(Boolean).join(" ") || undefined}
       autocapitalize="none"
@@ -80,23 +84,6 @@
     font-size: var(--text-caption-size);
     line-height: var(--text-caption-line);
     word-break: keep-all;
-  }
-  .control {
-    display: flex;
-    align-items: center;
-    min-width: 0;
-    border: var(--input-border-width) solid var(--input-border);
-    border-radius: var(--input-radius);
-    background: var(--input-background);
-    padding-inline: var(--input-medium-padding-x);
-    gap: var(--space-xs);
-  }
-  .control:hover {
-    border-color: var(--color-text-secondary);
-  }
-  .control:focus-within {
-    outline: var(--size-focus-ring) solid var(--color-focus);
-    outline-offset: var(--size-border);
   }
   input {
     flex: 1;

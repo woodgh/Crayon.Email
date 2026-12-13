@@ -14,6 +14,11 @@ use rmail_core::{DirectoryPage, Id, MailCore, QueueCounts, QueueEntry, QueuePoli
 pub fn routes<S: Store>() -> Router<MailCore<S>> {
     Router::new()
         .route("/api/queue/policy", get(policy::<S>).put(set_policy::<S>))
+        .route(
+            "/api/account/queue/{entry}/{action}",
+            post(account_change::<S>),
+        )
+        .route("/api/account/queue", get(account_entries::<S>))
         .route("/api/queue", get(entries::<S>))
         .route("/api/queue/counts", get(counts::<S>))
         .route("/api/queue/{entry}/retry", post(retry::<S>))
@@ -76,6 +81,41 @@ async fn entries<S: Store>(
             page.recipient,
             page.domain,
         )?))
+    })
+    .await
+}
+
+async fn account_change<S: Store>(
+    State(core): State<MailCore<S>>,
+    Path((entry, action)): Path<(String, String)>,
+    headers: HeaderMap,
+) -> Api<StatusCode> {
+    let session = token(&headers)?;
+    let entry = id(&entry, "invalid_queue_id")?;
+    let retry = match action.as_str() {
+        "retry" => true,
+        "cancel" => false,
+        _ => return Err(rmail_core::Error::Invalid.into()),
+    };
+    work(move || {
+        core.change_account_delivery(&session, entry, retry)?;
+        Ok(StatusCode::NO_CONTENT)
+    })
+    .await
+}
+async fn account_entries<S: Store>(
+    State(core): State<MailCore<S>>,
+    headers: HeaderMap,
+    query: Result<Query<QueueQuery>, QueryRejection>,
+) -> Api<Json<serde_json::Value>> {
+    let session = token(&headers)?;
+    let q = page(query)?;
+    work(move || {
+        let (page, counts) =
+            core.account_queue(&session, q.after, q.limit, q.state, q.recipient, q.domain)?;
+        Ok(Json(
+            serde_json::json!({"items":page.items,"next":page.next,"counts":counts}),
+        ))
     })
     .await
 }

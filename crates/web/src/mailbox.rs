@@ -29,6 +29,7 @@ enum Filing {
 
 pub fn routes<S: Store>() -> Router<MailCore<S>> {
     Router::new()
+        .route("/api/mail/mailbox", post(ensure_mailbox::<S>))
         .route(
             "/api/mail/folders",
             get(folders::<S>).post(create_folder::<S>),
@@ -94,6 +95,26 @@ pub fn routes<S: Store>() -> Router<MailCore<S>> {
             "/api/mail/folders/{folder}/messages/{uid}/flags",
             put(set_flag::<S>),
         )
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct EnsureMailbox {
+    domain: rmail_core::Id,
+}
+
+async fn ensure_mailbox<S: Store>(
+    State(core): State<MailCore<S>>,
+    headers: HeaderMap,
+    data: Payload<EnsureMailbox>,
+) -> Api<StatusCode> {
+    let session = token(&headers)?;
+    let req = payload(data)?;
+    work(move || {
+        core.ensure_personal_mailbox(&session, req.domain)?;
+        Ok(StatusCode::NO_CONTENT)
+    })
+    .await
 }
 
 async fn folders<S: Store>(

@@ -10,22 +10,48 @@ use tokio::sync::Semaphore;
 // Bound expensive Argon2 work across all submission listeners in this process.
 static VERIFIERS: Semaphore = Semaphore::const_new(2);
 static ATTEMPTS: LazyLock<Mutex<HashMap<IpAddr, (Instant, u8)>>> = LazyLock::new(Mutex::default);
+// Self-service sign-ups per address. Unlike sign-in attempts, a success still counts.
+static SIGNUPS: LazyLock<Mutex<HashMap<IpAddr, (Instant, u8)>>> = LazyLock::new(Mutex::default);
 
 fn reserve_attempt(peer: IpAddr) -> bool {
-    let Ok(mut attempts) = ATTEMPTS.lock() else {
+    reserve(&ATTEMPTS, peer, Duration::from_secs(300), 10)
+}
+
+/// Counts one use by `peer` within `window`; false once `limit` is reached.
+fn reserve(
+    table: &Mutex<HashMap<IpAddr, (Instant, u8)>>,
+    peer: IpAddr,
+    window: Duration,
+    limit: u8,
+) -> bool {
+    let Ok(mut attempts) = table.lock() else {
         return false;
     };
     let now = Instant::now();
-    attempts.retain(|_, (start, _)| now.duration_since(*start) < Duration::from_secs(300));
+    attempts.retain(|_, (start, _)| now.duration_since(*start) < window);
     if attempts.len() >= 4096 && !attempts.contains_key(&peer) {
         return false;
     }
     let (_, count) = attempts.entry(peer).or_insert((now, 0));
-    if *count >= 10 {
+    if *count >= limit {
         return false;
     }
     *count += 1;
     true
+}
+
+/// Runs one self-service sign-up: at most 5 per address an hour, sharing the password-work limit.
+pub fn signup_attempt<T>(
+    peer: IpAddr,
+    attempt: impl FnOnce() -> Result<T, Error>,
+) -> Result<T, PasswordAttemptError> {
+    let _permit = VERIFIERS
+        .try_acquire()
+        .map_err(|_| PasswordAttemptError::Throttled)?;
+    if !reserve(&SIGNUPS, peer, Duration::from_secs(3600), 5) {
+        return Err(PasswordAttemptError::Throttled);
+    }
+    attempt().map_err(PasswordAttemptError::Core)
 }
 
 pub struct Login<'a, S: Store> {

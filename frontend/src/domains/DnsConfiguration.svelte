@@ -10,17 +10,19 @@
 </script>
 
 <script lang="ts">
+  import Dialog from "../design/DesignDialog.svelte";
   import DnsResultTable from "../design/Widgets/DnsResultTable.svelte";
+  import HeadingLabel from "../design/Widgets/HeadingLabel.svelte";
   import PageTitle from "../design/Widgets/PageTitle.svelte";
   import {spfConfirmations,isConfirmed,confirmSenders} from "./spfConfirmation";
-  import { recordResult, copyRecords, inboundGuidance, publishedMxResult, policyKinds, policyRecord, providerRecord, setupGuide, type Provider } from "./setupGuide";
-  import { verificationDelayMs } from "./verification-delay";
+  import { guides, recordResult, inboundGuidance, publishedMxResult, policyKinds, policyRecord, providerRecord, setupGuide, type Provider } from "./setupGuide";
   import { verificationHelp } from "./verification";
   import { copyText } from "../services/clipboard";
   import { untrack } from "svelte";
-  import { api, ApiError } from "../services/api";
+  import { api } from "../services/api";
   import Button from "../design/DesignButton.svelte";
   import DnsProviderGuide from "./DnsProviderGuide.svelte";
+  import Dropdown from "../design/DesignDropdownButton.svelte";
   import Field from "../design/DesignTextField.svelte";
   let {
     initial,
@@ -31,7 +33,6 @@
     t,
     act,
     busy,
-    back,
   }: {
     initial: Plan;
     updated?: (plan: Plan)=>void;
@@ -41,7 +42,6 @@
     t: (key: string) => string;
     act: (fn: () => Promise<void>) => Promise<void>;
     busy: boolean;
-    back?: () => void;
   } = $props();
   let plan = $state(untrack(() => initial));
   let hostname = $state(untrack(() => plan.settings?.hostname ?? ""));
@@ -52,11 +52,25 @@
   );
   const clientServices = ["imap", "submission"] as const;
   const families = ["ipv4", "ipv6"] as const;
+  type Family = typeof families[number];
+  let selectedFamily = $state<Family>(untrack(() => ipv6 && !ipv4 ? "ipv6" : "ipv4"));
+  const familyOptions = families.map(value => ({value, name: value === "ipv4" ? "IPv4" : "IPv6"}));
   type ObservedAddresses = { ipv4: string | null; ipv6: string | null };
-  let observed = $state<ObservedAddresses | null>(null);
+  let unavailableFamily = $state<Family | null>(null);
   async function detectAddresses() {
-    observed = null;
-    observed = await api<ObservedAddresses>("system/public-addresses", "POST");
+    const family = selectedFamily;
+    unavailableFamily = null;
+    const observed = await api<ObservedAddresses>(`domains/${domainId}/dns/public-addresses`, "POST");
+    const address = observed[family];
+    if (!address) {
+      unavailableFamily = family;
+      return;
+    }
+    if (family === "ipv4") ipv4 = address;
+    else {
+      if (ipv6 !== address) confirmedFor = null;
+      ipv6 = address;
+    }
   }
   let provider = $state<Provider>("Generic");
   function previousChecks(current: Plan): CheckedRecord[] {
@@ -104,17 +118,9 @@
       .filter((record) => record.kind === "A" || record.kind === "AAAA")
       .map((record) => record.value),
   );
+  let statusDialog = $state<Dialog>();
+  let selectedIssue = $state<{record: string; status: string; help: string} | null>(null);
   let verifying = $state(false);
-  let automatic = $state(false);
-  let attempts = $state(0);
-  let visible = $state(!document.hidden);
-  $effect(() => {
-    if (!automatic || !visible || busy || verifying) return;
-    const timer = window.setTimeout(() => {
-      if (!document.hidden) void act(verify);
-    }, verificationDelayMs(attempts));
-    return () => window.clearTimeout(timer);
-  });
   const endpoint = $derived("domains/" + domainId + "/dns");
   function resultFor(record: RecordRow) {
     return recordResult(checked, record);
@@ -132,11 +138,9 @@
     ipv6 = plan.settings!.ipv6 ?? "";
     confirmedFor = plan.settings!.ipv6_confirmed ? ipv6 : null;
     checked = previousChecks(plan);
-    attempts = 0;
     reverseChecks = [];
     if (spf?.state !== "published" && spf?.state !== "duplicate" && spf?.state !== "review") spf = null;
     if(!isConfirmed($spfConfirmations,domainId,plan))confirmSenders(domainId,plan,false);
-    notice = "dnsSaved";
     updated?.(plan);
   }
   async function verify() {
@@ -144,14 +148,7 @@
     notice = "";
     try {
       checked = await api<CheckedRecord[]>(endpoint + "/verify", "POST");
-      if (plan.records.length && plan.records.every(record => resultFor(record)?.status === "verified")) {
-        automatic = false;
-      }
-    } catch (error) {
-      if (error instanceof ApiError && [401, 403, 404].includes(error.status)) automatic = false;
-      throw error;
     } finally {
-      if (automatic) attempts++;
       verifying = false;
     }
   }
@@ -194,14 +191,170 @@
   }
 </script>
 
-<svelte:document onvisibilitychange={() => (visible = !document.hidden)} />
-
-<div class="stack">
+<div class="dns-layout">
   <PageTitle icon="dns" title={t("dnsTitle")}/>
-  <strong>{plan.domain}</strong>
+  <section class="server-panel">
+  <header class="settings-heading"><h2><HeadingLabel icon="dns" text={t("overviewMailServer")}/></h2><span>{plan.domain}</span></header>
   {#if !plan.active}<p>{t("domainAccountsDisabled")}</p>{/if}
+  <form
+    onsubmit={(e) => {
+      e.preventDefault();
+      void act(save);
+    }}
+  >
+    <Field label={t("dnsHost")} bind:value={hostname} disabled={busy} />
+    <Field label={t(selectedFamily === "ipv4" ? "dnsV4" : "dnsV6")}
+      bind:value={() => selectedFamily === "ipv4" ? ipv4 : ipv6, value => {
+        if (selectedFamily === "ipv4") ipv4 = value;
+        else ipv6 = value;
+      }} required={false} disabled={busy}>
+      {#snippet prefix()}
+        <Dropdown options={familyOptions} selected={selectedFamily} label={t("dnsIpFamily")}
+          disabled={busy} variant="quiet" size="small" menuAlign="start"
+          change={value => selectedFamily = value === "ipv6" ? "ipv6" : "ipv4"}/>
+      {/snippet}
+      {#snippet suffix()}
+        <Button variant="plain" size="small" disabled={busy} onclick={() => act(detectAddresses)}>{t("dnsLookup")}</Button>
+      {/snippet}
+    </Field>
+    {#if unavailableFamily === selectedFamily}
+      <p role="status">{t("dnsFamilyUnavailable").replace("{family}", selectedFamily === "ipv4" ? "IPv4" : "IPv6")}</p>
+    {/if}
+    {#if selectedFamily === "ipv6" && ipv6.trim()}<label
+        ><input
+          type="checkbox"
+          checked={confirmedFor === ipv6.trim()}
+          onchange={(e) =>
+            (confirmedFor = e.currentTarget.checked ? ipv6.trim() : null)}
+          disabled={busy}
+        />
+        {t("dnsConfirmV6")}</label
+      >{/if}
+    <div class="actions form-actions">
+      <Button type="submit" disabled={busy}>{t("dnsGenerateRecords")}</Button>
+    </div>
+  </form>
+  </section>
+  {#if plan.settings}
+    <section class="records-panel">
+    <header class="settings-heading"><h2><HeadingLabel icon="list" text={t("dnsRecordsHeading")}/></h2>
+    {#if checked.length}
+      <p>{t("dnsLastChecked")} · {new Date(checked[0].checked_at * 1000).toLocaleString(lang)}</p>
+    {/if}
+    </header>
+    <DnsProviderGuide {t} {busy} bind:selected={provider} lookup={() => act(verify)} />
+    <DnsResultTable label={t("dnsRecordsHeading")}
+      headers={[t("wizardType"), t("dnsFullName"), t("dnsRelative"), t("dnsValue"), t("dnsTtlSeconds"), t("dnsPriority"), t("wizardStatus")]}>
+      {#snippet body()}
+        {#each plan.records as raw}
+          {@const record = providerRecord(raw, provider)}
+          {@const result = resultFor(raw)}
+          {@const state = verifying ? "verifying" : result?.status ?? "pending"}
+          {@const help = verificationHelp(record.kind, state, result?.conflict)}
+          <tr>
+            <td>{record.kind}</td>
+            {#each [record.fqdn, record.relative_name, record.value] as value}
+              <td>{#if value}<Button size="small" variant="plain" icon="copy" onclick={() => copy(value)}>{value}</Button>
+                {:else}{t(value === null ? "dnsExternal" : "dnsLeaveEmpty")}{/if}</td>
+            {/each}
+            <td>{plan.ttl_seconds}</td><td>{record.priority ?? "—"}</td>
+            <td>{#if help}
+              <button class="missing-status" type="button" aria-haspopup="dialog"
+                aria-label={t("dns_" + state) + " · " + record.kind + " " + record.fqdn}
+                onclick={() => {
+                  selectedIssue = {record: record.kind + " · " + record.fqdn, status: state, help};
+                  statusDialog?.open();
+                }}>!</button>
+              {:else}{t("dns_" + state)}{/if}</td>
+          </tr>
+        {/each}
+      {/snippet}
+    </DnsResultTable>
+    <Dialog bind:this={statusDialog} compact label={selectedIssue ? t("dns_" + selectedIssue.status) : t("wizardStatus")} doneLabel={t("closeMenu")}>
+      {#if selectedIssue}
+        <strong>{selectedIssue.record}</strong>
+        <p>{t(selectedIssue.help)}</p>
+      {/if}
+    </Dialog>
+    <div class="actions export-actions">
+      {#if guides[provider]}
+        <a href={guides[provider]} target="_blank" rel="noopener noreferrer">{t("dnsProviderDocs")}</a>
+      {/if}
+      <a href={"data:text/plain;charset=utf-8," + encodeURIComponent(setupGuide(plan, provider, { spf, dmarc: policy }, t, mx, { results: checked, locale: lang }))}
+        download={plan.domain + "-dns.txt"}>{t("dnsDownloadGuide")}</a>
+      {#if exportPolicies.spf || exportPolicies.dmarc}
+        <Button variant="secondary" disabled={busy} onclick={() => act(exportCheckedZone)}>{t("dnsExport")}</Button>
+      {:else}
+        <a href={"/api/" + endpoint + "/zone"} download="mail.zone">{t("dnsExport")}</a>
+      {/if}
+    </div>
+    </section>
+    {#if addresses.length}
+      <section class="record" aria-label={t("dnsReverse")}>
+        <h2><HeadingLabel icon="search" text={t("dnsReverse")}/></h2>
+        <div>{t("dnsReverseHelp")}</div>
+        <div>{t("dnsHost")} <code>{plan.settings.hostname}</code></div>
+        {#each addresses as address}
+          {@const result = reverseChecks.find(
+            (check) =>
+              check.address === address &&
+              check.hostname === plan.settings?.hostname,
+          )}
+          {@const ptrHelp = verificationHelp("PTR", result?.ptr)}
+          {@const forwardHelp = verificationHelp("forward", result?.forward_confirmation)}
+          <div class="record">
+            <strong>{address}</strong>
+            <DnsResultTable label={address} headers={[t("dnsPtrMatch"), t("dnsForwardMatch")]}
+              rows={[[t("dns_" + (checkingReverse ? "verifying" : result?.ptr ?? "pending")),
+                t("dns_" + (checkingReverse ? "verifying" : result?.forward_confirmation ?? (result ? "skipped" : "pending")))]]}/>
+            {#if ptrHelp}<p>{t(ptrHelp)}</p>{/if}
+            {#if forwardHelp}<p>{t(forwardHelp)}</p>{/if}
+          </div>
+        {/each}
+        <Button
+          disabled={busy}
+          variant="secondary"
+          onclick={() => act(verifyReverse)}>{t("dnsCheckReverse")}</Button
+        >
+      </section>
+    {/if}
+  {/if}
+  <section class="stack" aria-label={t("dnsOwnership")}>
+    <h2><HeadingLabel icon="admins" text={t("dnsOwnership")}/></h2>
+    {#if plan.forwarding_ownership}
+      {@const gate = plan.forwarding_ownership}
+      <p>{t(gate.permitted ? "ownershipForwardAllowed" : "ownershipForwardBlocked")} ·
+        <time datetime={new Date(gate.checked_at * 1000).toISOString()}>{new Date(gate.checked_at * 1000).toLocaleString(lang)}</time>
+      </p>
+      {#if gate.recheck.state === "scheduled"}
+        <p>{t("ownershipRecheckAt")} <time datetime={new Date(gate.recheck.at * 1000).toISOString()}>{new Date(gate.recheck.at * 1000).toLocaleString(lang)}</time></p>
+      {:else}
+        <p>{t("ownershipRecheck_" + gate.recheck.state)}</p>
+      {/if}
+      <Button variant="secondary" disabled={busy} onclick={()=>act(refreshOwnership)}>{t("refreshMail")}</Button>
+    {/if}
+    {#if ownership}
+      <p>{t("dnsOwnershipHelp")}</p>
+      <DnsResultTable label={t("dnsOwnership")} headers={[t("wizardType"), t("dnsFullName"), t("dnsRelative"), t("dnsValue")]}
+        rows={[["TXT", ownership.record.fqdn, ownership.record.relative_name ?? "—", providerRecord(ownership.record, provider).value]]}/>
+      <div class="actions">
+        <Button variant="secondary" disabled={busy} onclick={()=>act(()=>copy(ownership!.record.fqdn))}>{t("dnsCopyFull")}</Button>
+        {#if ownership.record.relative_name}
+          <Button variant="secondary" disabled={busy} onclick={()=>act(()=>copy(ownership!.record.relative_name!))}>{t("dnsCopyRelative")}</Button>
+        {/if}
+        <Button variant="secondary" disabled={busy} onclick={()=>act(()=>copy(providerRecord(ownership!.record, provider).value))}>{t("dnsCopyValue")}</Button>
+      </div>
+      <Button disabled={busy} onclick={()=>act(checkOwnership)}>{t("dnsVerifyOwnership")}</Button>
+      {#if ownershipStatus}<p role="status">{t("dns_" + ownershipStatus)}</p>{/if}
+      {#if ownership.verified_at}<p>{t("dnsLastOwnership")} {new Date(ownership.verified_at * 1000).toLocaleString(lang)}</p>{/if}
+    {:else}
+      <Button variant="secondary" disabled={busy} onclick={()=>act(async()=>{plan.ownership = await api(endpoint + "/ownership", "POST");})}>{t("dnsShowProof")}</Button>
+    {/if}
+  </section>
+  <details class="diagnostics">
+    <summary><span class="diagnostics-heading"><HeadingLabel icon="monitor" text={t("dnsDiagnosticsHeading")}/></span></summary>
   <section class="record" aria-label={t("inboundListener")}>
-    <h2>{t("inboundListener")}</h2>
+    <h2><HeadingLabel icon="connections" text={t("inboundListener")}/></h2>
     {#each inboundGuidance(plan.inbound_smtp, t) as line}
       <p>{line}</p>
     {/each}
@@ -216,7 +369,7 @@
   </section>
   {#each clientServices as service}
     <section class="record" aria-label={t(service)}>
-      <h2>{t(service)}</h2>
+      <h2><HeadingLabel icon={service === "imap" ? "mailbox" : "send"} text={t(service)}/></h2>
       {#each plan.client_listeners[service] as listener}
         <p>{[
           t("inboundPort").replace("{port}", String(listener.port)),
@@ -232,67 +385,11 @@
     <div class="actions"><Button variant="secondary" disabled={busy} onclick={() => act(testRelay)}>{t("testRelay")}</Button></div>
     {#if relayPassed}<p role="status">{t("relayTestPassed")}</p>{/if}
   {/if}
-  <form
-    onsubmit={(e) => {
-      e.preventDefault();
-      void act(save);
-    }}
-  >
-    <Field label={t("dnsHost")} bind:value={hostname} disabled={busy} />
-    <Field
-      label={t("dnsV4")}
-      bind:value={ipv4}
-      required={false}
-      disabled={busy}
-    />
-    <Field
-      label={t("dnsV6")}
-      bind:value={ipv6}
-      required={false}
-      disabled={busy}
-    />
-    {#if serverAdmin}
-      <p>{t("dnsDetectHelp")}</p>
-      <Button variant="secondary" disabled={busy} onclick={() => act(detectAddresses)}>{t("dnsDetectAddresses")}</Button>
-      {#if observed}
-        <div class="stack" role="status">
-          {#each families as family}
-            {@const address = observed[family]}
-            {#if address}
-              <Button variant="plain" disabled={busy} onclick={() => {
-                if (family === "ipv4") ipv4 = address;
-                else { ipv6 = address; confirmedFor = null; }
-              }}>{t("dnsUseIp").replace("{address}", address)}</Button>
-            {:else}
-              <p>{t("dnsFamilyUnavailable").replace("{family}", family === "ipv4" ? "IPv4" : "IPv6")}</p>
-            {/if}
-          {/each}
-        </div>
-      {/if}
-    {/if}
-    {#if ipv6.trim()}<label
-        ><input
-          type="checkbox"
-          checked={confirmedFor === ipv6.trim()}
-          onchange={(e) =>
-            (confirmedFor = e.currentTarget.checked ? ipv6.trim() : null)}
-          disabled={busy}
-        />
-        {t("dnsConfirmV6")}</label
-      >{/if}
-    <div class="actions">
-      <Button type="submit" disabled={busy}>{t("dnsGenerate")}</Button>
-      {#if back}<Button variant="secondary" disabled={busy} onclick={back}
-        >{t("back")}</Button
-      >{/if}
-    </div>
-    {#if notice === "dnsSaved"}<p role="status">{t(notice)}</p>{/if}
-  </form>
   {#each policyKinds as kind}
     {@const inspection = kind === "spf" ? spf : policy}
     {@const proposed = policyRecord(plan, kind, inspection)}
     <section class="record" aria-label={t(kind + "Title")}>
-      <h2>{t(kind + "Title")}</h2>
+      <h2><HeadingLabel icon={kind === "spf" ? "rules" : "security"} text={t(kind + "Title")}/></h2>
       {#if kind === "spf" && plan.delivery_mode === "relay"}
         <p>{t("spfRelay")}</p>
       {:else if kind === "spf" && addresses.length}
@@ -343,7 +440,7 @@
   {/each}
   {#if plan.settings}
     <section class="record" aria-label={t("mailTlsTitle")}>
-      <h2>{t("mailTlsTitle")}</h2>
+      <h2><HeadingLabel icon="security" text={t("mailTlsTitle")}/></h2>
       {#if plan.mail_tls?.state === "active"}
         <p>{plan.settings.hostname} · {t(plan.mail_tls.hostname_matches ? "mailTlsMatch" : "mailTlsMismatch")}</p>
         <p>{t("tlsValidity_" + plan.mail_tls.validity.status)} · {new Date(plan.mail_tls.validity.expires_at * 1000).toLocaleString(lang)}</p>
@@ -351,142 +448,37 @@
         <p>{t(plan.mail_tls?.state === "inactive" ? "mailTlsInactive" : "overviewUnknown")}</p>
       {/if}
     </section>
-    <p>{t("dnsInstructions")}</p>
-    {#if checked.length}
-      <p>{t("dnsLastChecked")} · {new Date(checked[0].checked_at * 1000).toLocaleString(lang)}</p>
-    {/if}
-    <DnsProviderGuide {t} bind:selected={provider} />
-    {#if checked.length}
-      <p role="status">{t("dnsCheckedCount")
-        .replace("{verified}", String(plan.records.filter(record => resultFor(record)?.status === "verified").length))
-        .replace("{total}", String(plan.records.length))}</p>
-    {/if}
-    {#each plan.records as raw}
-      {@const record = providerRecord(raw, provider)}
-      {@const result = resultFor(raw)}
-      {@const state = verifying ? "verifying" : result?.status ?? "pending"}
-      {@const help = verificationHelp(record.kind, state, result?.conflict)}
-      <section class="record">
-        <h2>
-          {record.kind} · {t(
-            "dns_" + state,
-          )}
-        </h2>
-        <p>{t("dnsPurpose" + record.kind)}</p>
-        {#if help}<p>{t(help)}</p>{/if}
-        <DnsResultTable label={record.kind}
-          headers={[t("dnsFullName"), t("dnsRelative"), t("dnsValue"), t("dnsTtlSeconds"), t("dnsPriority"), t("wizardStatus")]}
-          rows={[[record.fqdn, record.relative_name === null ? t("dnsExternal") : record.relative_name || t("dnsLeaveEmpty"),
-            record.value, plan.ttl_seconds, record.priority ?? "—", t("dns_" + state)]]}/>
-        <div class="actions">
-          <Button variant="plain" onclick={() => copy(record.fqdn)}
-            >{t("dnsCopyFull")}</Button
-          >
-          {#if record.relative_name}<Button
-              variant="plain"
-              onclick={() => copy(record.relative_name!)}
-              >{t("dnsCopyRelative")}</Button
-            >{/if}
-          <Button variant="plain" onclick={() => copy(record.value)}
-            >{t("dnsCopyValue")}</Button
-          >
-        </div>
-      </section>
-    {/each}
-    <div class="actions">
-      <label>
-        <input type="checkbox" checked={automatic} disabled={busy}
-          onchange={(e) => {
-            automatic = e.currentTarget.checked;
-            attempts = 0;
-            if (automatic) void act(verify);
-          }} />
-        {t("dnsAutoVerify")}
-      </label>
-      <Button variant="secondary" disabled={busy} onclick={() => act(verify)}
-        >{t("dnsVerify")}</Button
-      >
-      <Button
-        variant="secondary"
-        onclick={() =>
-          copy(copyRecords(plan, provider, { spf, dmarc: policy }))}>{t("dnsCopyAll")}</Button
-      >
-    </div>
-    <div class="actions">
-      <a href={"data:text/plain;charset=utf-8," + encodeURIComponent(setupGuide(plan, provider, { spf, dmarc: policy }, t, mx, { results: checked, locale: lang }))}
-        download={plan.domain + "-dns.txt"}>{t("dnsDownloadGuide")}</a>
-      {#if exportPolicies.spf || exportPolicies.dmarc}
-        <Button variant="secondary" disabled={busy} onclick={() => act(exportCheckedZone)}>{t("dnsExport")}</Button>
-      {:else}
-        <a href={"/api/" + endpoint + "/zone"} download="mail.zone">{t("dnsExport")}</a>
-      {/if}
-    </div>
-    {#if addresses.length}
-      <section class="record" aria-label={t("dnsReverse")}>
-        <h2>{t("dnsReverse")}</h2>
-        <div>{t("dnsReverseHelp")}</div>
-        <div>{t("dnsHost")} <code>{plan.settings.hostname}</code></div>
-        {#each addresses as address}
-          {@const result = reverseChecks.find(
-            (check) =>
-              check.address === address &&
-              check.hostname === plan.settings?.hostname,
-          )}
-          {@const ptrHelp = verificationHelp("PTR", result?.ptr)}
-          {@const forwardHelp = verificationHelp("forward", result?.forward_confirmation)}
-          <div class="record">
-            <strong>{address}</strong>
-            <DnsResultTable label={address} headers={[t("dnsPtrMatch"), t("dnsForwardMatch")]}
-              rows={[[t("dns_" + (checkingReverse ? "verifying" : result?.ptr ?? "pending")),
-                t("dns_" + (checkingReverse ? "verifying" : result?.forward_confirmation ?? (result ? "skipped" : "pending")))]]}/>
-            {#if ptrHelp}<p>{t(ptrHelp)}</p>{/if}
-            {#if forwardHelp}<p>{t(forwardHelp)}</p>{/if}
-          </div>
-        {/each}
-        <Button
-          disabled={busy}
-          variant="secondary"
-          onclick={() => act(verifyReverse)}>{t("dnsCheckReverse")}</Button
-        >
-      </section>
-    {/if}
   {/if}
-  <section class="stack" aria-label={t("dnsOwnership")}>
-    <h2>{t("dnsOwnership")}</h2>
-    {#if plan.forwarding_ownership}
-      {@const gate = plan.forwarding_ownership}
-      <p>{t(gate.permitted ? "ownershipForwardAllowed" : "ownershipForwardBlocked")} ·
-        <time datetime={new Date(gate.checked_at * 1000).toISOString()}>{new Date(gate.checked_at * 1000).toLocaleString(lang)}</time>
-      </p>
-      {#if gate.recheck.state === "scheduled"}
-        <p>{t("ownershipRecheckAt")} <time datetime={new Date(gate.recheck.at * 1000).toISOString()}>{new Date(gate.recheck.at * 1000).toLocaleString(lang)}</time></p>
-      {:else}
-        <p>{t("ownershipRecheck_" + gate.recheck.state)}</p>
-      {/if}
-      <Button variant="secondary" disabled={busy} onclick={()=>act(refreshOwnership)}>{t("refreshMail")}</Button>
-    {/if}
-    {#if ownership}
-      <p>{t("dnsOwnershipHelp")}</p>
-      <DnsResultTable label={t("dnsOwnership")} headers={[t("wizardType"), t("dnsFullName"), t("dnsRelative"), t("dnsValue")]}
-        rows={[["TXT", ownership.record.fqdn, ownership.record.relative_name ?? "—", providerRecord(ownership.record, provider).value]]}/>
-      <div class="actions">
-        <Button variant="secondary" disabled={busy} onclick={()=>act(()=>copy(ownership!.record.fqdn))}>{t("dnsCopyFull")}</Button>
-        {#if ownership.record.relative_name}
-          <Button variant="secondary" disabled={busy} onclick={()=>act(()=>copy(ownership!.record.relative_name!))}>{t("dnsCopyRelative")}</Button>
-        {/if}
-        <Button variant="secondary" disabled={busy} onclick={()=>act(()=>copy(providerRecord(ownership!.record, provider).value))}>{t("dnsCopyValue")}</Button>
-      </div>
-      <Button disabled={busy} onclick={()=>act(checkOwnership)}>{t("dnsVerifyOwnership")}</Button>
-      {#if ownershipStatus}<p role="status">{t("dns_" + ownershipStatus)}</p>{/if}
-      {#if ownership.verified_at}<p>{t("dnsLastOwnership")} {new Date(ownership.verified_at * 1000).toLocaleString(lang)}</p>{/if}
-    {:else}
-      <Button variant="secondary" disabled={busy} onclick={()=>act(async()=>{plan.ownership = await api(endpoint + "/ownership", "POST");})}>{t("dnsShowProof")}</Button>
-    {/if}
-  </section>
-  {#if notice && notice !== "dnsSaved"}<p role="status">{t(notice)}</p>{/if}
+  </details>
+  {#if notice}<p role="status">{t(notice)}</p>{/if}
 </div>
 
 <style>
+  .dns-layout, .server-panel, .records-panel { display: grid; min-width: 0; }
+  .dns-layout { gap: var(--space-xl); }
+  .server-panel, .records-panel { gap: var(--space-md); }
+  .records-panel { border-top: var(--size-border) solid var(--color-divider); padding-top: var(--space-lg); }
+  .settings-heading { justify-content: space-between; }
+  .settings-heading p { margin: 0; color: var(--color-text-secondary); font-size: var(--text-caption-size); }
+  .form-actions, .export-actions { justify-content: flex-end; }
+  .settings-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-sm); }
+  .settings-heading span { color: var(--color-text-secondary); overflow-wrap: anywhere; }
+  form { display: grid; gap: var(--space-md); }
+  .diagnostics-heading { display: inline-flex; vertical-align: middle; max-width: 100%; }
+  .diagnostics { border-block-start: var(--size-border) solid var(--color-divider); }
+  .missing-status {
+    display: inline-grid;
+    place-items: center;
+    min-width: var(--space-xl);
+    min-height: var(--space-xl);
+    padding: 0;
+    border-radius: 50%;
+    background: var(--color-warning-soft);
+    color: var(--color-warning);
+  }
+  .missing-status { border: 0; cursor: pointer; font: inherit; font-weight: bold; }
+  summary { cursor: pointer; padding-block: var(--space-md); font-weight: 600; }
+
   .record {
     min-width: 0;
     padding-block: var(--space-md);

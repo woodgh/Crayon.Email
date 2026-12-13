@@ -71,6 +71,16 @@ pub(super) const VERIFY: &str = "/api/backups/{name}/verify";
 pub(super) const RESTORE: &str = "/api/backups/{name}/restore";
 static BACKUP: Semaphore = Semaphore::const_new(1);
 
+pub(super) async fn account_mail<S: Store>(State(core): State<MailCore<S>>, headers: HeaderMap) -> Api<impl axum::response::IntoResponse> {
+    let session = token(&headers)?;
+    if headers.get("sec-fetch-site").is_none_or(|v| v != "same-origin") && headers.get("x-rmail-request").is_none_or(|v| v != "1") {
+        return Err(ApiError(StatusCode::FORBIDDEN, "origin_denied"));
+    }
+    let permit = BACKUP.try_acquire().map_err(|_| ApiError(StatusCode::SERVICE_UNAVAILABLE, "busy"))?;
+    let file = work(move || super::mailbox::full_download(core.account_mail_backup(&session)?)).await?;
+    Ok(super::mailbox::download(file, "attachment; filename=mail-backup.tar".into(), Some(permit)))
+}
+
 pub(super) async fn create<S: Store>(
     State(core): State<MailCore<S>>,
     Path(id): Path<String>,

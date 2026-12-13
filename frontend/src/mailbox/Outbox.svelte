@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import Button from "../design/DesignButton.svelte";
+  import Pagination from "../design/Widgets/Pagination.svelte";
+  import MailRow from "../design/Widgets/MailRow.svelte";
   import { api, ApiError, type Page } from "../services/api";
 
   let { domain, lang, t }: { domain: string; lang: string; t: (key:string)=>string } = $props();
@@ -14,41 +15,28 @@
     try {
       const query = new URLSearchParams({state:"active", limit:"10", after:String(history[history.length-1])});
       if (domain) query.set("domain", domain);
-      page = await api<Page<Delivery>>("queue?" + query);
+      page = await api<Page<Delivery>>("account/queue?" + query);
       cursors = history;
     } catch (e) {
       error = e instanceof ApiError ? e.code : "network";
     } finally { busy = false; }
   }
+  /** 첫 쪽부터 다시 불러온다(바깥 머리의 새로 고침 단추). */
+  export function reload() { void load([0]); }
   onMount(() => { void load([0]); });
 </script>
 
-<div class="refresh"><Button variant="plain" icon="refresh" label={t("refreshMail")} disabled={busy} onclick={()=>load([0])}/></div>
 {#if error}<p role="alert">{t(error)}</p>
 {:else if busy}<!-- The shared loading indicator is shown while the request is pending. -->
 {:else if !page.items.length}<p class="folder-empty">{t("emptyFolder")}</p>
 {:else}
-  <ul>
+  <ul class="messages">
     {#each page.items as entry (entry.id)}
-      <li><span>{entry.sender} → <strong>{entry.recipient}</strong></span>
-        <span class="meta">{t("queueShort_"+entry.state)}<br/>{new Date(entry.created*1000).toLocaleString(lang)}</span></li>
+      <li><MailRow icon="clock" primary={entry.recipient} secondary={entry.sender + " · " + t("queueShort_" + entry.state)}
+        time={new Date(entry.created*1000).toLocaleString(lang)} datetime={new Date(entry.created*1000).toISOString()}/></li>
     {/each}
   </ul>
 {/if}
-{#if cursors.length > 1 || page.next !== null}
-  <div class="pages">
-    <Button size="small" variant="secondary" icon="chevronLeft" label={t("queuePrevious")} disabled={busy || cursors.length===1} onclick={()=>load(cursors.slice(0,-1))}/>
-    <span>{cursors.length.toLocaleString(lang)}</span>
-    <Button size="small" variant="secondary" icon="chevronRight" label={t("queueNext")} disabled={busy || page.next===null} onclick={()=>load([...cursors,page.next!])}/>
-  </div>
-{/if}
-
-<style>
-  .refresh { justify-self: end; }
-  ul { list-style: none; padding: 0; margin: 0; }
-  li, .pages { display: flex; align-items: center; gap: var(--space-sm); }
-  li { justify-content: space-between; padding: var(--space-sm); }
-  li + li { border-top: var(--size-border) solid var(--color-divider); }
-  .meta { text-align: end; color: var(--color-text-secondary); font-size: var(--text-caption-size); }
-  .pages { justify-content: center; }
-</style>
+{#if !error}<div class="pagination"><Pagination page={cursors.length} hasPrevious={cursors.length > 1} hasNext={page.next !== null} disabled={busy} {lang}
+  label={t("folderOutbox")} previousLabel={t("queuePrevious")} nextLabel={t("queueNext")}
+  previous={()=>load(cursors.slice(0,-1))} next={()=>load([...cursors,page.next!])}/></div>{/if}

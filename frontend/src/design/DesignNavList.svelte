@@ -1,6 +1,12 @@
+<script module lang="ts">
+  import type { IconName } from "./DesignIcon.svelte";
+  /** 목록 한 줄. children이 있으면 누를 때 아래 줄을 펼치고 접는 나무 모양이 된다. */
+  export type NavItem = { id: string; text: string; icon?: IconName; disabled?: boolean; disabledHint?: string; dividerAfter?: boolean; children?: NavItem[] };
+</script>
+
 <script lang="ts">
-  import Icon, { type IconName } from "./DesignIcon.svelte";
-  type Item = { id: string; text: string; icon?: IconName };
+  import Icon from "./DesignIcon.svelte";
+  type Item = NavItem;
   let {
     items,
     current,
@@ -8,6 +14,7 @@
     disabled = false,
     collapsed = false,
     compactRow = false,
+    dense = false,
     kind = "link",
     select,
   }: {
@@ -18,15 +25,69 @@
     collapsed?: boolean;
     /** 좁은 화면(compact)에서 세로 목록 대신 가로로 미는 알약 한 줄로 늘어놓는다. */
     compactRow?: boolean;
+    /** 사이드바처럼 촘촘한 세로 목록. 포인터 기기에서는 낮은 행, 터치 기기에서는 누르는 영역 높이를 쓴다. */
+    dense?: boolean;
     /** link: 화면 이동 링크(nav), button: 동작 단추 묶음(group). 모양은 같다. */
     kind?: "link" | "button";
     select: (id: string) => void;
   } = $props();
+  // 사람이 접거나 편 상태. 없으면 아래 줄 중 하나가 현재 화면일 때 펼친다.
+  let opened = $state<Record<string, boolean>>({});
+  const isOpen = (item: Item) => opened[item.id] ?? !!item.children?.some((c) => c.id === current);
+  function choose(item: Item) {
+    if (disabled || item.disabled) return;
+    if (!item.children?.length) return select(item.id);
+    const was = isOpen(item);
+    opened[item.id] = !was;
+    if (!was) select(item.id);
+  }
 </script>
 
 {#snippet content(item: Item)}
   {#if item.icon}<Icon name={item.icon} />{/if}
   <span class="text">{item.text}</span>
+  {#if item.children?.length}<span class="chevron" class:open={isOpen(item)}><Icon name="chevronDown" /></span>{/if}
+{/snippet}
+
+{#snippet list(rows: Item[], nested = false)}
+  <ul class:children={nested}>
+    {#each rows as item (item.id)}
+      {@const parent = !!item.children?.length}
+      {@const itemDisabled = disabled || !!item.disabled}
+      {@const hint = item.disabled ? item.disabledHint : undefined}
+      <li title={collapsed ? undefined : hint} class:divider-after={item.dividerAfter}>
+        {#if kind === "link"}
+          <a
+            class="item"
+            class:disabled={item.disabled}
+            href={"#" + item.id}
+            data-label={hint ?? item.text}
+            aria-label={item.text}
+            aria-current={item.id === current ? "page" : undefined}
+            aria-expanded={parent ? isOpen(item) : undefined}
+            aria-disabled={itemDisabled || undefined}
+            tabindex={item.disabled ? -1 : undefined}
+            onclick={(e) => {
+              e.preventDefault();
+              choose(item);
+            }}>{@render content(item)}</a>
+        {:else}
+          <button
+            class="item"
+            class:disabled={item.disabled}
+            type="button"
+            data-label={hint ?? item.text}
+            aria-label={item.text}
+            aria-current={item.id === current ? "page" : undefined}
+            aria-expanded={parent ? isOpen(item) : undefined}
+            aria-disabled={itemDisabled || undefined}
+            disabled={item.disabled}
+            onclick={() => choose(item)}>{@render content(item)}</button>
+        {/if}
+        {#if parent && !item.disabled && isOpen(item)}{@render list(item.children!, true)}{/if}
+      </li>
+    {/each}
+  </ul>
 {/snippet}
 
 <svelte:element
@@ -34,39 +95,11 @@
   class="DesignNavList"
   class:collapsed
   class:compactRow
+  class:dense
   role={kind === "link" ? undefined : "group"}
   aria-label={label}
 >
-  <ul>
-    {#each items as item (item.id)}
-      <li>
-        {#if kind === "link"}
-          <a
-            class="item"
-            href={"#" + item.id}
-            data-label={item.text}
-            aria-label={item.text}
-            aria-current={item.id === current ? "page" : undefined}
-            aria-disabled={disabled || undefined}
-            onclick={(e) => {
-              e.preventDefault();
-              if (!disabled) select(item.id);
-            }}>{@render content(item)}</a>
-        {:else}
-          <button
-            class="item"
-            type="button"
-            data-label={item.text}
-            aria-label={item.text}
-            aria-current={item.id === current ? "page" : undefined}
-            aria-disabled={disabled || undefined}
-            onclick={() => {
-              if (!disabled) select(item.id);
-            }}>{@render content(item)}</button>
-        {/if}
-      </li>
-    {/each}
-  </ul>
+  {@render list(items)}
 </svelte:element>
 
 <style>
@@ -79,6 +112,10 @@
   }
   li {
     padding: 0;
+  }
+  .divider-after {
+    border-block-end: var(--size-border) solid var(--color-divider);
+    padding-block-end: var(--space-xs);
   }
   .item {
     position: relative;
@@ -113,6 +150,10 @@
   }
   .item[aria-disabled] {
     cursor: wait;
+  }
+  .item.disabled {
+    opacity: var(--state-disabled);
+    cursor: not-allowed;
   }
   .text {
     min-width: 0;
@@ -155,6 +196,46 @@
     overflow: hidden;
     clip: rect(0 0 0 0);
     white-space: nowrap;
+  }
+  .dense ul {
+    gap: 0;
+  }
+  /* 펼친 아래 줄은 부모 아이콘 너비만큼 들여 쓴다. */
+  .children {
+    padding-inline-start: calc(var(--size-icon) + var(--space-sm));
+  }
+  .chevron {
+    display: grid;
+    place-items: center;
+    margin-inline-start: auto;
+    color: var(--color-text-secondary);
+    transform: rotate(-90deg);
+    transition: transform var(--motion-fast) var(--easing-standard);
+  }
+  .chevron.open {
+    transform: none;
+  }
+  .collapsed .chevron,
+  .collapsed .children {
+    display: none;
+  }
+  .dense .item {
+    gap: var(--space-sm);
+    min-height: calc(var(--size-control) + var(--space-xs));
+    padding: 0 var(--space-sm) 0 var(--space-md);
+    border-width: 0;
+    border-radius: var(--radius-sm);
+    color: var(--color-text);
+  }
+  .dense .item[aria-current="page"] {
+    background: var(--color-selected);
+    box-shadow: none;
+    color: var(--color-on-selected);
+  }
+  @media (pointer: coarse) {
+    .dense .item {
+      min-height: var(--size-hit-touch);
+    }
   }
   @media (max-width: 599px) {
     .compactRow ul {

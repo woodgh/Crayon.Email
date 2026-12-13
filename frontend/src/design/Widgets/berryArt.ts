@@ -17,9 +17,3 @@ export const berryArt: Record<Berry, { stamp: string; fruit: string; favicon: st
   raspberry: { stamp: raspberryStamp, fruit: raspberryFruit, favicon: raspberryFavicon },
   blueberry: { stamp: blueberryStamp, fruit: blueberryFruit, favicon: blueberryFavicon },
 };
-
-/** 브라우저 탭 아이콘을 고른 베리로 바꾼다. */
-export function showFavicon(berry: Berry): void {
-  const link = document.querySelector<HTMLLinkElement>("link[rel='icon']");
-  if (link) link.href = berryArt[berry].favicon;
-}

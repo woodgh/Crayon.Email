@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick } from "svelte";
+  import { tick, type Snippet } from "svelte";
   import DesignTextField from "./DesignTextField.svelte";
   import DesignButton from "./DesignButton.svelte";
   let {
@@ -17,8 +17,8 @@
     value?: string;
     autocomplete: "current-password" | "new-password";
     disabled?: boolean;
-    /** 입력란 아래 작은 안내 글. */
-    hint?: string;
+    /** 입력란 아래 작은 안내 글(조건, 예시). */
+    hint?: string | Snippet;
   } = $props();
   let revealed = $state(false),
     input = $state<HTMLInputElement>();

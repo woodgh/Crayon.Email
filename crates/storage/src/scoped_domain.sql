@@ -10,3 +10,4 @@ INSERT INTO main.domain_mail_traffic SELECT * FROM live.domain_mail_traffic WHER
 DELETE FROM main.domain_forwarded_traffic;
 INSERT INTO main.domain_forwarded_traffic SELECT * FROM live.domain_forwarded_traffic WHERE domain IN (SELECT id FROM main.domains);
 INSERT INTO main.domain_favicons SELECT * FROM live.domain_favicons WHERE domain IN (SELECT id FROM main.domains);
+INSERT INTO main.mail_images SELECT * FROM live.mail_images WHERE owner IN (SELECT id FROM main.principals);

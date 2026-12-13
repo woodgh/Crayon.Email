@@ -23,6 +23,8 @@ tempfile.workspace = true
 tracing.workspace = true
 rmail-dns = { path = "../dns" }
 percent-encoding = "2"
+base64 = "0.22"
+sha2 = "0.10"
 futures-util = { version = "0.3", default-features = false }
 hyper-util = { version = "0.1", features = ["client-legacy", "http1", "tokio"] }
 hyper-rustls = { version = "0.27", default-features = false, features = ["http1", "ring", "tls12", "rustls-platform-verifier"] }

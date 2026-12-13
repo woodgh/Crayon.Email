@@ -22,7 +22,7 @@ mod drafts;
 mod reply;
 pub use drafts::{
     Draft, DraftAttachment, DraftContent, DraftRecords, DraftSummary, MAX_ATTACHMENT_BYTES,
-    MAX_DRAFT_FILE_BYTES, MAX_DRAFT_FILES,
+    MAX_DRAFT_FILE_BYTES, MAX_DRAFT_FILES, MAX_MAIL_IMAGE_BYTES,
 };
 mod forwarding;
 mod spam;
@@ -38,14 +38,17 @@ pub use dns::{
 };
 mod directory;
 pub use directory::{
-    AccountDeletionPreview, AccountSummary, AdminRoles, Administrator, DirectoryPage, DomainSummary,
+    AccountDeletionPreview, AccountSummary, AdminRoles, Administrator, DirectoryPage,
+    DomainSummary, SIGNUP_PASSWORD_MIN,
 };
 mod statistics;
 pub use statistics::{
-    AdminEvent, AdminMailEntry, AuditFilter, DailyTraffic, MailProtocol, MailTraffic,
+    AdminEvent, AdminMailEntry, AuditFilter, DailyTraffic, DashboardMetrics, MailProtocol, MailTraffic,
     MonthlyForwarding, Overview, QueueCounts, RuntimeStatistics, ServerStatistics,
 };
 mod credentials;
+mod sso;
+pub use sso::{SsoChoice, SsoProvider, SsoProviderView, normalize_issuer};
 pub use credentials::{AppPassword, LoginEvent, SessionSource, SessionSummary};
 mod mailbox;
 mod preferences;
@@ -161,6 +164,12 @@ pub enum AdminChange {
     BackupRestoreRequested(String),
     DomainCreated(Id),
     AccountCreated(Id),
+    /// The server-wide sign-up switch was turned on (true) or off.
+    SignupChanged(bool),
+    /// A visitor signed up; the label is the new sign-in name.
+    TenantCreated(String),
+    SsoProviderAdded(String),
+    SsoProviderRemoved(String),
     PasswordReset(Id),
     DomainAdminGranted {
         principal: Id,
@@ -179,12 +188,15 @@ pub trait Records: MailboxRecords + DraftRecords + SpamRecords + DestinationReco
     fn monthly_forwarding(&self, domain: Id) -> Result<Vec<MonthlyForwarding>>;
     fn admin_mail_entries(
         &self,
+        actor: Id,
         domain: Option<Id>,
         folder: &str,
         offset: u32,
     ) -> Result<Vec<AdminMailEntry>>;
-    fn domain_traffic(&self, domain: Id) -> Result<Vec<DailyTraffic>>;
+    fn domain_traffic(&self, domain: Id, days: u16) -> Result<Vec<DailyTraffic>>;
     fn count_message(&self, traffic: MailTraffic, domains: &[&str]) -> Result<()>;
+    fn count_account_traffic(&self, account: Id, received: bool, spam: bool) -> Result<()>;
+    fn dashboard_metrics(&self, principal: Id) -> Result<DashboardMetrics>;
     fn server_statistics(&self) -> Result<ServerStatistics>;
     fn administrator_directory(
         &self,
@@ -195,7 +207,6 @@ pub trait Records: MailboxRecords + DraftRecords + SpamRecords + DestinationReco
     fn domain_directory(
         &self,
         actor: Id,
-        all: bool,
         after: Id,
         limit: u16,
     ) -> Result<Vec<DomainSummary>>;
@@ -258,6 +269,28 @@ pub trait Records: MailboxRecords + DraftRecords + SpamRecords + DestinationReco
     fn domain_admin(&self, principal: Id, domain: Id) -> Result<bool>;
     fn grant(&self, actor: Id, principal: Id, domain: Id) -> Result<()>;
     fn cached_favicon(&self, domain: Id) -> Result<Option<Vec<u8>>>;
+    /// The id of an active domain that accepts sign-up, by its lower-case name.
+    fn signup_open(&self) -> Result<bool>;
+    fn set_signup_open(&self, open: bool) -> Result<()>;
+    /// Creates a sign-in that owns no mailbox and marks it as a tenant.
+    fn create_tenant(&self, login: &str, verifier: &str) -> Result<Id>;
+    fn tenant(&self, principal: Id) -> Result<bool>;
+    /// Records who registered the domain and grants management rights to tenant owners.
+    fn register_domain_owner(&self, principal: Id, domain: Id, tenant: bool) -> Result<()>;
+    /// The principal that registered the domain.
+    fn registered_domain_owner(&self, domain: Id) -> Result<Option<Id>>;
+    fn sso_providers(&self) -> Result<Vec<sso::SsoProvider>>;
+    fn add_sso_provider(&self, provider: &sso::SsoProvider) -> Result<Id>;
+    /// Removes a provider and returns its name.
+    fn remove_sso_provider(&self, id: Id) -> Result<String>;
+    fn store_mail_image(
+        &self,
+        owner: Id,
+        token: &str,
+        content_type: &str,
+        data: &[u8],
+    ) -> Result<()>;
+    fn mail_image(&self, token: &str) -> Result<Option<(String, Vec<u8>)>>;
     fn save_favicon(&self, domain: Id, image: &[u8]) -> Result<()>;
     fn domain_name(&self, domain: Id) -> Result<String>;
     fn domain(&self, name: &str, quota: i64) -> Result<Id>;
@@ -269,10 +302,15 @@ pub trait Records: MailboxRecords + DraftRecords + SpamRecords + DestinationReco
         bytes: Option<i64>,
         daily_limit: Option<i64>,
     ) -> Result<()>;
-    fn admin_events(&self, after: Id, limit: u16, filter: &AuditFilter) -> Result<Vec<AdminEvent>>;
+    fn admin_events(&self, after: Id, limit: u16, filter: &AuditFilter, principal: Option<Id>) -> Result<Vec<AdminEvent>>;
     fn record_change(&self, actor: Id, change: AdminChange) -> Result<()>;
     fn domain_active(&self, actor: Id, domain: Id, enabled: bool) -> Result<()>;
+    fn save_mailbox_invite(&self, digest: &[u8], issuer: Id, domain: Id) -> Result<()>;
+    fn mailbox_invite(&self, digest: &[u8]) -> Result<(Id, Id)>;
+    fn consume_mailbox_invite(&self, digest: &[u8]) -> Result<()>;
     fn account(&self, domain: Id, local: &str, verifier: &str, quota: i64) -> Result<Id>;
+    fn attach_personal_account(&self, principal: Id, domain: Id, local: &str) -> Result<Id>;
+    fn principal_login(&self, principal: Id) -> Result<String>;
     fn account_domain(&self, account: Id) -> Result<Id>;
     fn owned_local_parts(
         &self,
@@ -337,6 +375,7 @@ pub trait Records: MailboxRecords + DraftRecords + SpamRecords + DestinationReco
     fn queue_counts(&self, filter: &QueueFilter) -> Result<QueueCounts>;
     fn queue_policy(&self) -> Result<QueuePolicy>;
     fn set_queue_policy(&self, policy: QueuePolicy) -> Result<()>;
+    fn delivery_owner(&self, id: Id) -> Result<Id>;
     fn retry_delivery(&self, id: Id) -> Result<()>;
     fn cancel_delivery(&self, id: Id) -> Result<()>;
     fn pending_notice(&self) -> Result<Option<FailureNotice>>;
@@ -359,6 +398,7 @@ pub trait Records: MailboxRecords + DraftRecords + SpamRecords + DestinationReco
 }
 
 pub trait Store: Clone + Send + Sync + 'static {
+    fn account_mail_archive(&self, actor: Id) -> Result<File>;
     fn backup_names(&self, after: &str, limit: u16) -> Result<Vec<String>>;
     fn restore_server_snapshot(&self, actor: Id, name: &str) -> Result<()>;
     fn verify_server_snapshot(&self, actor: Id, name: &str) -> Result<()>;
@@ -463,6 +503,13 @@ impl<S: Store> MailCore<S> {
         })
     }
 
+    pub fn account_mail_backup(&self, session: &SessionToken) -> Result<File> {
+        let actor = self.authorized(session, |_, actor| Ok(actor))?;
+        let archive = self.0.account_mail_archive(actor)?;
+        self.authorized(session, move |_, current| require(current == actor))?;
+        Ok(archive)
+    }
+
     pub fn server_backups(
         &self,
         session: &SessionToken,
@@ -540,8 +587,11 @@ impl<S: Store> MailCore<S> {
             return Err(Error::Invalid);
         }
         self.authorized(session, move |db, p| {
-            require(db.server_admin(p)?)?;
+            // Server administrators add any domain; a tenant adds its own and manages only those.
+            let admin = db.server_admin(p)?;
+            require(admin || db.tenant(p)?)?;
             let domain = db.domain(&name, quota)?;
+            db.register_domain_owner(p, domain, !admin)?;
             db.record_change(p, AdminChange::DomainCreated(domain))?;
             Ok(domain)
         })
@@ -591,7 +641,7 @@ impl<S: Store> MailCore<S> {
         enabled: bool,
     ) -> Result<()> {
         self.authorized(session, move |db, p| {
-            require(db.server_admin(p)?)?;
+            require(db.registered_domain_owner(domain)? == Some(p))?;
             db.domain_active(p, domain, enabled)
         })
     }
@@ -612,12 +662,41 @@ impl<S: Store> MailCore<S> {
         let verifier = password_hash(password)?;
         self.authorized(session, move |db, p| {
             manage(db, p, domain)?;
-            let account = db.account(domain, &local, &verifier, quota)?;
-            for folder in DEFAULT_FOLDERS {
-                db.set_subscription(account, folder, true)?;
-            }
-            db.record_change(p, AdminChange::AccountCreated(account))?;
-            Ok(account)
+            provision_account(db, p, domain, &local, &verifier, quota)
+        })
+    }
+
+    pub fn issue_mailbox_invite(&self, session: &SessionToken, domain: Id) -> Result<SessionToken> {
+        let invite = SessionToken::generate();
+        let digest = invite.digest();
+        self.authorized(session, move |db, actor| {
+            manage(db, actor, domain)?;
+            db.domain_exists(domain)?;
+            db.save_mailbox_invite(&digest, actor, domain)
+        })?;
+        Ok(invite)
+    }
+
+    pub fn mailbox_invite_domain(&self, invite: &SessionToken) -> Result<String> {
+        let digest = invite.digest();
+        self.0.transaction(move |db| {
+            let (issuer, domain) = db.mailbox_invite(&digest)?;
+            manage(db, issuer, domain)?;
+            db.domain_name(domain)
+        })
+    }
+
+    pub fn redeem_mailbox_invite(&self, invite: &SessionToken, local: &str, password: &str) -> Result<String> {
+        let local = normalize_local(local)?;
+        let digest = invite.digest();
+        self.0.transaction(move |db| db.mailbox_invite(&digest))?;
+        let verifier = password_hash(password)?;
+        self.0.transaction(move |db| {
+            let (issuer, domain) = db.mailbox_invite(&digest)?;
+            manage(db, issuer, domain)?;
+            db.consume_mailbox_invite(&digest)?;
+            let account = provision_account(db, issuer, domain, &local, &verifier, 0)?;
+            db.primary_address(account)
         })
     }
 
@@ -663,7 +742,7 @@ impl<S: Store> MailCore<S> {
     ) -> Result<()> {
         let name = confirmation.to_ascii_lowercase();
         self.authorized(session, move |db, actor| {
-            require(db.server_admin(actor)?)?;
+            require(db.registered_domain_owner(domain)? == Some(actor))?;
             if db.domain_name(domain)? != name {
                 return Err(Error::DeletionConfirmation);
             }
@@ -870,19 +949,34 @@ impl<S: Store> MailCore<S> {
             .map(|_| ())
     }
 }
-fn manage_account(db: &dyn Records, p: Id, account: Id) -> Result<()> {
-    if !db.server_admin(p)? {
-        require(db.has_domain_grant(p)?)?;
-        let domain = db.account_domain(account).map_err(|e| match e {
-            Error::Missing => Error::Denied,
-            other => other,
-        })?;
-        require(db.domain_admin(p, domain)?)?;
-    }
-    Ok(())
+fn require_registered_mailbox(db: &dyn Records, actor: Id, mailbox: Id) -> Result<()> {
+    let account = db.owned_account(db.mailbox_owner(mailbox)?)?;
+    require(db.registered_domain_owner(db.account_domain(account)?)? == Some(actor))
 }
+fn manage_account(db: &dyn Records, p: Id, account: Id) -> Result<()> {
+    if !db.server_admin(p)? { require(db.has_domain_grant(p)?)?; }
+    let domain = db.account_domain(account).map_err(|error| match error {
+        Error::Missing => Error::Denied,
+        other => other,
+    })?;
+    manage(db, p, domain)
+}
+fn provision_account(db: &dyn Records, p: Id, domain: Id, local: &str, verifier: &str, quota: i64) -> Result<Id> {
+    let account = db.account(domain, local, verifier, quota)?;
+    for folder in DEFAULT_FOLDERS {
+        db.set_subscription(account, folder, true)?;
+    }
+    db.record_change(p, AdminChange::AccountCreated(account))?;
+    Ok(account)
+}
+
 fn manage(db: &dyn Records, p: Id, domain: Id) -> Result<()> {
-    require(db.server_admin(p)? || db.domain_admin(p, domain)?)
+    if db.server_admin(p)? {
+        db.domain_exists(domain)?;
+        require(db.registered_domain_owner(domain)? == Some(p))
+    } else {
+        require(db.domain_admin(p, domain)?)
+    }
 }
 fn password_hash(password: &str) -> Result<String> {
     if password.is_empty() || password.len() > 1024 {

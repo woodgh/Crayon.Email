@@ -208,14 +208,20 @@ async fn monthly_forwarding<S: Store>(
     let domain = id(&raw, "invalid_domain_id")?;
     work(move || Ok(Json(core.monthly_forwarding(&auth, domain)?))).await
 }
+#[derive(Deserialize)]
+struct TrafficWindow {
+    days: Option<u16>,
+}
+
 async fn domain_traffic<S: Store>(
     State(core): State<MailCore<S>>,
     Path(raw): Path<String>,
+    axum::extract::Query(window): axum::extract::Query<TrafficWindow>,
     headers: HeaderMap,
 ) -> Api<Json<Vec<rmail_core::DailyTraffic>>> {
     let auth = token(&headers)?;
     let domain = id(&raw, "invalid_domain_id")?;
-    work(move || Ok(Json(core.domain_traffic(&auth, domain)?))).await
+    work(move || Ok(Json(core.domain_traffic_days(&auth, domain, window.days.unwrap_or(7))?))).await
 }
 async fn accounts<S: Store>(
     State(core): State<MailCore<S>>,

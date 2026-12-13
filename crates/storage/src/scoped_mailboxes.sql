@@ -1,6 +1,7 @@
 INSERT INTO main.principals(id,login,verifier,server_admin)
     SELECT id,login,verifier,0 FROM live.principals WHERE id IN (SELECT owner FROM selected_accounts);
 INSERT INTO main.accounts SELECT * FROM live.accounts WHERE id IN (SELECT id FROM selected_accounts);
+INSERT OR REPLACE INTO main.account_mail_traffic SELECT * FROM live.account_mail_traffic WHERE account IN (SELECT id FROM selected_accounts);
 UPDATE main.domains SET used=(SELECT coalesce(sum(used),0) FROM main.accounts);
 INSERT INTO main.local_addresses SELECT a.* FROM live.local_addresses a JOIN main.accounts m ON a.account=m.id WHERE a.local<>m.local;
 INSERT INTO main.mailboxes SELECT * FROM live.mailboxes WHERE account IN (SELECT id FROM main.accounts);

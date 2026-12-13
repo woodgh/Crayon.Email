@@ -15,35 +15,42 @@ use rmail_core::{AdminEvent, AuditFilter, DirectoryPage, MailCore, Store};
 
 pub fn routes<S: Store>() -> Router<MailCore<S>> {
     Router::new()
-        .route("/api/audit/search", post(search::<S>))
-        .route("/api/audit/export", get(export::<S>))
+        .route("/api/account/audit/search", post(search::<S, true>))
+        .route("/api/account/audit/export", get(export::<S, true>))
+        .route("/api/audit/search", post(search::<S, false>))
+        .route("/api/audit/export", get(export::<S, false>))
 }
 
-async fn search<S: Store>(
+async fn search<S: Store, const ACCOUNT: bool>(
     State(core): State<MailCore<S>>,
     headers: HeaderMap,
     pagination: Pagination,
     data: Payload<AuditFilter>,
 ) -> Api<Json<DirectoryPage<AdminEvent>>> {
+    let read = if ACCOUNT {
+        MailCore::<S>::account_audit_events
+    } else {
+        MailCore::<S>::audit_events
+    };
     let auth = token(&headers)?;
     let query = page(pagination)?;
     let filter = payload(data)?;
-    work(move || {
-        Ok(Json(core.audit_events(
-            &auth,
-            query.after,
-            query.limit,
-            filter,
-        )?))
-    })
-    .await
+    work(move || Ok(Json(read(&core, &auth, query.after, query.limit, filter)?))).await
 }
 
-async fn export<S: Store>(State(core): State<MailCore<S>>, headers: HeaderMap) -> Api<Response> {
+async fn export<S: Store, const ACCOUNT: bool>(
+    State(core): State<MailCore<S>>,
+    headers: HeaderMap,
+) -> Api<Response> {
     const BATCH: u16 = 100;
+    let read = if ACCOUNT {
+        MailCore::<S>::account_audit_events
+    } else {
+        MailCore::<S>::audit_events
+    };
     let auth = token(&headers)?;
     let (core, auth, first) = work(move || {
-        let first = core.audit_events(&auth, 0, BATCH, AuditFilter::default())?;
+        let first = read(&core, &auth, 0, BATCH, AuditFilter::default())?;
         Ok((core, auth, first))
     })
     .await?;
@@ -51,12 +58,12 @@ async fn export<S: Store>(State(core): State<MailCore<S>>, headers: HeaderMap) -
     // download, and each subsequent page checks the session again.
     let stream = futures_util::stream::try_unfold(
         (core, auth, Some(first), None),
-        |(core, auth, first, cursor)| async move {
+        move |(core, auth, first, cursor)| async move {
             let (core, auth, batch) = if let Some(batch) = first {
                 (core, auth, batch)
             } else if let Some(after) = cursor {
                 work(move || {
-                    let batch = core.audit_events(&auth, after, BATCH, AuditFilter::default())?;
+                    let batch = read(&core, &auth, after, BATCH, AuditFilter::default())?;
                     Ok((core, auth, batch))
                 })
                 .await

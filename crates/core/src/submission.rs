@@ -95,6 +95,7 @@ pub struct QueueEntry {
 /// Narrows the delivery queue. Values are already validated and normalized.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct QueueFilter {
+    pub principal: Option<Id>,
     pub state: Option<String>,
     pub recipient: Option<String>,
     /// Hosted domain name the sender address must end in.
@@ -274,7 +275,7 @@ enum SubmissionSource {
 impl SubmissionSource {
     fn principal(self, db: &dyn Records, actor: Id) -> Result<Id> {
         if let Self::AdminAccount(account) = self {
-            require(db.server_admin(actor)?)?;
+            require(db.registered_domain_owner(db.account_domain(account)?)? == Some(actor))?;
             db.account_owner(account)
         } else {
             Ok(actor)
@@ -319,9 +320,9 @@ impl<S: Store> MailCore<S> {
         html: Option<String>,
     ) -> Result<()> {
         let sender = self.authorized(session, move |db, actor| {
-            require(db.server_admin(actor)?)?;
+            let owner = SubmissionSource::AdminAccount(account).principal(db, actor)?;
             let address = db.primary_address(account)?;
-            owned_sender(db, db.account_owner(account)?, &address)?;
+            owned_sender(db, owner, &address)?;
             Ok(address)
         })?;
         let content = DraftContent {
@@ -461,11 +462,15 @@ impl<S: Store> MailCore<S> {
             references: &content.references,
         };
         let has_files = !draft.attachments.is_empty();
-        let mut writer = match private {
-            Some(headers) => {
-                rmail_markdown::MessageWriter::begin_draft(output, body, has_files, headers)
-            }
-            None => rmail_markdown::MessageWriter::begin(output, body, has_files),
+        let doc_html = (!content.plain_text && !content.html.is_empty()).then_some(content.html.as_str());
+        let mut writer = match (private, doc_html) {
+            (Some(headers), html) => rmail_markdown::MessageWriter::begin_draft_document(
+                output, body, html, has_files, headers,
+            ),
+            (None, Some(html)) => rmail_markdown::MessageWriter::begin_document_with_attachments(
+                output, body, html, has_files,
+            ),
+            (None, None) => rmail_markdown::MessageWriter::begin(output, body, has_files),
         }
         .map_err(|_| Error::Storage)?;
         for attachment in &draft.attachments {
@@ -528,6 +533,7 @@ impl<S: Store> MailCore<S> {
                 db.append_entry(mailbox, original, bytes, 1, None)?;
             }
             db.charge_submission(principal, recipients.len() as i64)?;
+            db.count_account_traffic(db.owned_account(principal)?, false, false)?;
             let mut local = forwarding::LocalDelivery::new(policy, &sender, forwardable, None, 0);
             let mut inboxes = Vec::new();
             for address in recipients {
@@ -606,6 +612,20 @@ impl<S: Store> MailCore<S> {
             db.queue_counts(&queue_filter(db, recipient.as_deref(), domain)?)
         })
     }
+    pub fn account_queue(&self, session: &SessionToken, after: Id, limit: u16, state: Option<String>, recipient: Option<String>, domain: Option<Id>) -> Result<(DirectoryPage<QueueEntry>, QueueCounts)> {
+        directory::validate(after, limit)?;
+        if state.as_deref().is_some_and(|s| !matches!(s, "pending" | "sending" | "delivered" | "failed" | "cancelled" | "active")) {
+            return Err(Error::Invalid);
+        }
+        self.authorized(session, move |db, actor| {
+            if let Some(id) = domain { require(db.registered_domain_owner(id)? == Some(actor))?; }
+            let mut filter = queue_filter(db, recipient.as_deref(), domain)?;
+            filter.principal = Some(actor);
+            filter.state = state;
+            let rows = db.queue_entries(after, limit + 1, &filter)?;
+            Ok((directory::page(rows, limit, |e| e.id), db.queue_counts(&filter)?))
+        })
+    }
     pub fn queue_policy(&self, session: &SessionToken) -> Result<QueuePolicy> {
         self.authorized(session, |db, p| {
             require(db.server_admin(p)?)?;
@@ -621,6 +641,23 @@ impl<S: Store> MailCore<S> {
                 db.record_change(p, AdminChange::QueuePolicyChanged(policy))?;
             }
             Ok(())
+        })
+    }
+    pub fn change_account_delivery(&self, session: &SessionToken, id: Id, retry: bool) -> Result<()> {
+        self.authorized(session, move |db, actor| {
+            let owner = db.delivery_owner(id)?;
+            if owner != actor {
+                let account = db.owned_account(owner)?;
+                require(db.registered_domain_owner(db.account_domain(account)?)? == Some(actor))?;
+            }
+            let change = if retry {
+                db.retry_delivery(id)?;
+                AdminChange::DeliveryRetryRequested(id)
+            } else {
+                db.cancel_delivery(id)?;
+                AdminChange::DeliveryCancelled(id)
+            };
+            db.record_change(actor, change)
         })
     }
     pub fn retry_delivery(&self, session: &SessionToken, id: Id) -> Result<()> {
@@ -832,6 +869,7 @@ fn queue_filter(
     domain: Option<Id>,
 ) -> Result<QueueFilter> {
     Ok(QueueFilter {
+        principal: None,
         state: None,
         recipient: recipient.map(normalize_recipient).transpose()?,
         sender_domain: domain

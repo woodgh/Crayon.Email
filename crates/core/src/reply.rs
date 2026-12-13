@@ -129,6 +129,7 @@ impl<S: Store> MailCore<S> {
     ) -> Result<(Vec<String>, String)> {
         let id = self.authorized(session, move |db, actor| {
             super::require(db.server_admin(actor)?)?;
+            super::require_registered_mailbox(db, actor, folder)?;
             db.original(folder, uid)
         })?;
         let raw = read_header_block(self.0.open_original(&id)?)

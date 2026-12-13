@@ -1,11 +1,14 @@
 //! Administrative directory metadata. Mailbox access is authorized separately.
-use super::{Error, Id, MailCore, Result, SessionToken, Store, manage, require};
+use super::{AdminChange, Error, Id, MailCore, Result, SessionToken, Store, manage, require};
 use serde::Serialize;
 
 #[derive(Serialize)]
 pub struct AdminRoles {
     pub server_admin: bool,
     pub domain_admin: bool,
+    pub has_mailbox: bool,
+    /// Signed up from the sign-in screen: may add domains of its own.
+    pub tenant: bool,
 }
 #[derive(Serialize)]
 pub struct DomainSummary {
@@ -21,6 +24,8 @@ pub struct DomainSummary {
     pub mail_hostname: Option<String>,
     pub ownership_verified_at: Option<i64>,
 }
+/// Shortest password accepted by self-service sign-up, in characters.
+pub const SIGNUP_PASSWORD_MIN: usize = 12;
 #[derive(Serialize)]
 pub struct AccountSummary {
     pub can_reset_password: bool,
@@ -73,6 +78,35 @@ pub(super) fn validate(after: Id, limit: u16) -> Result<()> {
 }
 
 impl<S: Store> MailCore<S> {
+    /// Creates a sign-in for a visitor while the server accepts sign-up. The new tenant owns no
+    /// domain or mailbox yet: it adds its own domains afterwards and manages only those.
+    /// The tenant is recorded as its own creator in the audit log.
+    pub fn sign_up(&self, login: &str, password: &str) -> Result<Id> {
+        if password.chars().count() < SIGNUP_PASSWORD_MIN {
+            return Err(Error::Invalid);
+        }
+        let login = super::normalize_local(login.trim())?;
+        let verifier = super::password_hash(password)?;
+        self.0.transaction(move |db| {
+            if !db.signup_open()? {
+                return Err(Error::Denied);
+            }
+            let tenant = db.create_tenant(&login, &verifier)?;
+            db.record_change(tenant, AdminChange::TenantCreated(login))?;
+            Ok(tenant)
+        })
+    }
+    /// Whether the sign-in screen offers sign-up. Closed until a server administrator opens it.
+    pub fn signup_open(&self) -> Result<bool> {
+        self.0.transaction(|db| db.signup_open())
+    }
+    pub fn set_signup_open(&self, token: &SessionToken, open: bool) -> Result<()> {
+        self.authorized(token, move |db, actor| {
+            require(db.server_admin(actor)?)?;
+            db.set_signup_open(open)?;
+            db.record_change(actor, AdminChange::SignupChanged(open))
+        })
+    }
     pub fn domain_favicon(
         &self,
         token: &SessionToken,
@@ -106,11 +140,36 @@ impl<S: Store> MailCore<S> {
             db.account_deletion_preview(account)
         })
     }
+    pub fn ensure_personal_mailbox(&self, token: &SessionToken, domain: Id) -> Result<()> {
+        self.authorized(token, move |db, actor| {
+            manage(db, actor, domain)?;
+            match db.owned_account(actor) {
+                Ok(_) => return Ok(()),
+                Err(Error::Missing) => {}
+                Err(other) => return Err(other),
+            }
+            let login = db.principal_login(actor)?;
+            let raw_local = login.split('@').next().unwrap_or("admin");
+            let local = super::normalize_local(raw_local).unwrap_or_else(|_| "admin".to_owned());
+            let account = db.attach_personal_account(actor, domain, &local)?;
+            for folder in super::DEFAULT_FOLDERS {
+                db.set_subscription(account, folder, true)?;
+            }
+            db.record_change(actor, AdminChange::AccountCreated(account))
+        })
+    }
     pub fn admin_roles(&self, token: &SessionToken) -> Result<AdminRoles> {
         self.authorized(token, |db, actor| {
+            let has_mailbox = match db.owned_account(actor) {
+                Ok(_) => true,
+                Err(Error::Missing) => false,
+                Err(other) => return Err(other),
+            };
             Ok(AdminRoles {
                 server_admin: db.server_admin(actor)?,
                 domain_admin: db.has_domain_grant(actor)?,
+                has_mailbox,
+                tenant: db.tenant(actor)?,
             })
         })
     }
@@ -122,9 +181,9 @@ impl<S: Store> MailCore<S> {
     ) -> Result<DirectoryPage<DomainSummary>> {
         validate(after, limit)?;
         self.authorized(token, move |db, actor| {
-            let all = db.server_admin(actor)?;
-            require(all || db.has_domain_grant(actor)?)?;
-            let rows = db.domain_directory(actor, all, after, limit + 1)?;
+            let server_admin = db.server_admin(actor)?;
+            require(server_admin || db.has_domain_grant(actor)? || db.tenant(actor)?)?;
+            let rows = db.domain_directory(actor, after, limit + 1)?;
             Ok(page(rows, limit, |r| r.id))
         })
     }

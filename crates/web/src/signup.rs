@@ -1,0 +1,125 @@
+//! Self-service sign-up from the sign-in screen. A visitor becomes a tenant that adds and manages
+//! its own domains. Sign-up stays closed until a server administrator opens it.
+use super::{Api, ApiError, Payload, payload, token, work};
+use axum::{
+    Json, Router,
+    extract::{ConnectInfo, Path, State},
+    http::{HeaderMap, StatusCode},
+    routing::{get, post, put},
+};
+use rmail_core::{Error, MailCore, Store};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use std::net::SocketAddr;
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Signup {
+    login: String,
+    password: String,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Switch {
+    open: bool,
+}
+
+pub fn routes<S: Store>() -> Router<MailCore<S>> {
+    Router::new()
+        .route("/api/domains/{domain}/mailbox-invites", post(issue_invite::<S>))
+        .route("/api/mailbox-invites/domain", post(invite_domain::<S>))
+        .route("/api/mailbox-invites/redeem", post(redeem_invite::<S>))
+        .route("/api/signup", get(state::<S>).post(sign_up::<S>))
+        .route("/api/system/signup", put(switch::<S>))
+}
+async fn state<S: Store>(State(core): State<MailCore<S>>) -> Api<Json<Value>> {
+    work(move || Ok(Json(json!({ "open": core.signup_open()? })))).await
+}
+async fn sign_up<S: Store>(
+    State(core): State<MailCore<S>>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    data: Payload<Signup>,
+) -> Api<(StatusCode, Json<Value>)> {
+    let request = payload(data)?;
+    work(move || {
+        let tenant = rmail_net::signup_attempt(peer.ip(), || {
+            core.sign_up(&request.login, &request.password)
+        })
+        .map_err(|error| match error {
+            rmail_net::PasswordAttemptError::Throttled => {
+                ApiError(StatusCode::TOO_MANY_REQUESTS, "signup_throttled")
+            }
+            rmail_net::PasswordAttemptError::Core(Error::Denied) => {
+                ApiError(StatusCode::FORBIDDEN, "signup_closed")
+            }
+            rmail_net::PasswordAttemptError::Core(Error::Conflict) => {
+                ApiError(StatusCode::CONFLICT, "account_exists")
+            }
+            rmail_net::PasswordAttemptError::Core(other) => other.into(),
+        })?;
+        Ok((StatusCode::CREATED, Json(json!({ "id": tenant }))))
+    })
+    .await
+}
+async fn switch<S: Store>(
+    State(core): State<MailCore<S>>,
+    headers: HeaderMap,
+    data: Payload<Switch>,
+) -> Api<StatusCode> {
+    let session = token(&headers)?;
+    let change = payload(data)?;
+    work(move || {
+        core.set_signup_open(&session, change.open)?;
+        Ok(StatusCode::NO_CONTENT)
+    })
+    .await
+}
+
+async fn issue_invite<S: Store>(
+    State(core): State<MailCore<S>>, Path(domain): Path<i64>, headers: HeaderMap,
+) -> Api<Json<Value>> {
+    let session = token(&headers)?;
+    work(move || Ok(Json(json!({ "token": core.issue_mailbox_invite(&session, domain)?.bearer() })))).await
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct InviteLookup {
+    token: String,
+}
+
+async fn invite_domain<S: Store>(
+    State(core): State<MailCore<S>>,
+    data: Payload<InviteLookup>,
+) -> Api<Json<Value>> {
+    let invite = rmail_core::SessionToken::from_bearer(payload(data)?.token);
+    work(move || {
+        let domain = core.mailbox_invite_domain(&invite).map_err(|error| match error {
+            Error::Missing | Error::Denied => ApiError(StatusCode::NOT_FOUND, "inviteUnavailable"),
+            other => other.into(),
+        })?;
+        Ok(Json(json!({ "domain": domain })))
+    }).await
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct MailboxInvite { token: String, local: String, password: String }
+
+async fn redeem_invite<S: Store>(
+    State(core): State<MailCore<S>>, ConnectInfo(peer): ConnectInfo<SocketAddr>, data: Payload<MailboxInvite>,
+) -> Api<Json<Value>> {
+    let request = payload(data)?;
+    work(move || {
+        let invite = rmail_core::SessionToken::from_bearer(request.token);
+        let address = rmail_net::signup_attempt(peer.ip(), || {
+            core.redeem_mailbox_invite(&invite, &request.local, &request.password)
+        }).map_err(|error| match error {
+            rmail_net::PasswordAttemptError::Throttled => ApiError(StatusCode::TOO_MANY_REQUESTS, "signup_throttled"),
+            rmail_net::PasswordAttemptError::Core(Error::Missing) => ApiError(StatusCode::NOT_FOUND, "inviteUnavailable"),
+            rmail_net::PasswordAttemptError::Core(Error::Conflict) => ApiError(StatusCode::CONFLICT, "account_exists"),
+            rmail_net::PasswordAttemptError::Core(other) => other.into(),
+        })?;
+        Ok(Json(json!({ "address": address })))
+    }).await
+}

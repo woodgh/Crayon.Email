@@ -1,23 +1,21 @@
 <script lang="ts">
   import {spfConfirmations,isConfirmed,confirmSenders} from "./spfConfirmation";
   import "../design/wizard-dialog.css";
-  import {onMount,tick,untrack} from "svelte";
+  import {onMount,untrack} from "svelte";
   import {api,ApiError} from "../services/api";
   import {readAccounts,type Domain} from "../services/domain-directory";
   import Button from "../design/DesignButton.svelte";
   import DomainNameField from "./DomainNameField.svelte";
   import Field from "../design/DesignTextField.svelte";
   import Password from "../design/DesignPasswordField.svelte";
-  import Records from "./WizardRecords.svelte";
   import {type CheckedRecord,type Plan,type Policy,wizardPolicyRows} from "./setupGuide";
   let {initial,t,close}: {initial:Domain|null;t:(key:string)=>string;close:(changed:boolean)=>void}=$props();
   let dialog:HTMLDialogElement;
   let domain=$state<Domain|null>(untrack(()=>initial)),name=$state(untrack(()=>initial?.name??""));
   let step=$state(untrack(()=>initial?1:0)), busy=$state(false),error=$state(""),changed=$state(false);
-  let host=$state(""),ip=$state(""),plan=$state<Plan|null>(null),checked=$state<CheckedRecord[]>([]);
+  let host=$state(""),ip=$state(""),plan=$state<Plan|null>(null);
   let policies=$state<{spf:Policy|null;dmarc:Policy|null}>({spf:null,dmarc:null});
   let saved=$state(false);
-  let recordList = $state<HTMLDivElement>();
   let pendingConfirmation=$state(false);
   const addressChanged=$derived((ip.trim()||null)!==(plan?.settings?.ipv4??null));
   const directOnly=$derived(addressChanged?pendingConfirmation:!!(domain&&plan&&isConfirmed($spfConfirmations,domain.id,plan)));
@@ -38,7 +36,6 @@
   async function readPlan(){
     plan=await api<Plan>(endpoint+"/dns");
     host=plan.settings?.hostname??"mail."+domain!.name;ip=plan.settings?.ipv4??"";
-    checked=plan.verification?.results.length===plan.records.length?plan.records.map((record,i)=>({record,checked_at:plan!.verification!.checked_at,...plan!.verification!.results[i]})):[];
   }
   onMount(()=>{dialog.showModal();if(domain)void work(async()=>{await readPlan();await refreshChecks()})});
   async function register(){
@@ -52,17 +49,13 @@
     if(registering && !plan?.settings) await generate();
     else await refreshChecks();
   }
-  async function generate(showRecords = false){
+  async function generate(){
     saved=false;
     if(!plan)await readPlan();
     const confirmed=directOnly;
     plan=await api<Plan>(endpoint+"/dns","PUT",{hostname:host.trim(),ipv4:ip.trim()||null,ipv6:plan?.settings?.ipv6??null,ipv6_confirmed:plan?.settings?.ipv6_confirmed??false});
     confirmSenders(domain!.id,plan,confirmed);pendingConfirmation=false;
-    saved=true;changed=true;checked=[];policies={spf:null,dmarc:null};
-    if(showRecords){
-      await tick();
-      recordList?.scrollIntoView({block:"nearest"});
-    }
+    saved=true;changed=true;policies={spf:null,dmarc:null};
     await inspect();
   }
   async function inspect(){
@@ -78,7 +71,7 @@
     else await inspect();
   }
   async function verify(){
-    checked=await api<CheckedRecord[]>(endpoint+"/dns/verify","POST");
+    await api<CheckedRecord[]>(endpoint+"/dns/verify","POST");
     await inspect();
   }
   async function next(){
@@ -123,7 +116,7 @@
       </form>
     {:else if step===1}
       <strong>{domain?.name}</strong>
-      <form onsubmit={e=>{e.preventDefault();void work(()=>generate(true))}}>
+      <form onsubmit={e=>{e.preventDefault();void work(generate)}}>
         <div class="inputs"><Field label={t("dnsHost")} bind:value={host} disabled={busy}/>
           <div oninput={()=>{pendingConfirmation=false;policies.spf=null}}><Field label={t("dnsV4")} bind:value={ip} disabled={busy} required={false}/></div></div>
         <p><strong>{t("dnsProviderCloudflare")}</strong> · {t("dnsGuideCloudflare")}</p>
@@ -136,7 +129,7 @@
         {#if saved && host.trim()===plan?.settings?.hostname && (ip.trim()||null)===plan?.settings?.ipv4}<p role="status">{t("dnsSaved")}</p>{/if}
         {#if error}<p role="alert">{t(error)}</p>{/if}
       </form>
-      {#if rows.length}<div bind:this={recordList}><Records {rows} {checked} {t}/></div>
+      {#if rows.length}
         {#if policies.dmarc}<small>{t("dmarcTitle")} · {t("dmarc_"+policies.dmarc.state)}</small>{/if}
         <div><Button size="small" variant="secondary" disabled={busy} onclick={()=>work(verify)}>{t("dnsVerify")}</Button></div>
       {/if}

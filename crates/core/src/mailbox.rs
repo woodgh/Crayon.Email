@@ -327,6 +327,7 @@ impl<S: Store> MailCore<S> {
     ) -> Result<()> {
         self.authorized(session, move |db, actor| {
             require(db.server_admin(actor)?)?;
+            super::require_registered_mailbox(db, actor, source)?;
             if permanent {
                 return db.delete_trashed_entry(source, uid);
             }
@@ -342,6 +343,7 @@ impl<S: Store> MailCore<S> {
     ) -> Result<()> {
         self.authorized(session, move |db, actor| {
             require(db.server_admin(actor)?)?;
+            super::require_registered_mailbox(db, actor, source)?;
             let account = db.owned_account(db.mailbox_owner(source)?)?;
             move_special(db, account, source, uid, "Inbox", Some("Trash"))
         })

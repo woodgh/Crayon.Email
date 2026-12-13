@@ -39,6 +39,8 @@ pub fn routes<S: Clone + Send + Sync + 'static>() -> Router<S> {
                     "font/woff2"
                 } else if name == "D2Coding-OFL.txt" {
                     "text/plain; charset=utf-8"
+                } else if name.ends_with(".svg") {
+                    "image/svg+xml"
                 } else if name.ends_with(".png") {
                     "image/png"
                 } else {

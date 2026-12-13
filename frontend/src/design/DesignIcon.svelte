@@ -1,12 +1,14 @@
 <script module lang="ts">
   /** 프로젝트 아이콘 세트. 24×24 격자, 선 굵기 1.75로 통일한다. */
   const paths = {
+    warning: "M12 3 22 21H2zM12 9v5M12 17v.25",
     wand: "M3 18l11-11 3 3L6 21zM11 10l3 3M6 3v4M4 5h4M19 2v4M17 4h4M20 13v4M18 15h4",
     overview: "M3 3h7v9H3zM14 3h7v5h-7zM14 12h7v9h-7zM3 16h7v5H3z",
     appearance: "M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18M12 3v18M15 5v14M18 8v8",
     domains: "M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20M2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20",
     queue: "M3 3v18h18M7 15l4-4 3 3 5-6",
     audit: "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h5",
+    yardMailbox: "M3 17v-6a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4v6H3zM13 17v-6a4 4 0 0 1 4-4M16 12h2M8 12V1.5L3 3.25 8 5M9 17v5h3v-5",
     mailbox: "M4 6h16v12H4zM4 7l8 6 8-6",
     security: "M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10",
     rules: "M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6",
@@ -16,6 +18,8 @@
     chevronLeft: "M15 18l-6-6 6-6",
     chevronRight: "M9 18l6-6-6-6",
     check: "M20 6L9 17l-5-5",
+    plus: "M12 5v14M5 12h14",
+    circle: "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18",
     accounts: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 3a4 4 0 1 0 0 8a4 4 0 1 0 0-8M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75",
     pause: "M8 5v14M16 5v14",
     play: "M7 4l13 8-13 8z",
@@ -34,11 +38,15 @@
     alignLeft: "M3 5h18M3 10h10M3 15h18M3 20h10",
     alignCenter: "M3 5h18M7 10h10M3 15h18M7 20h10",
     alignRight: "M3 5h18M11 10h10M3 15h18M11 20h10",
+    link: "M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71",
+    image: "M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1M8.5 10a1.5 1.5 0 1 0 0-3a1.5 1.5 0 1 0 0 3M21 15l-5-5L5 19",
     compose: "M4 20l4-1 12-12-3-3L5 16zM14 7l3 3",
     reply: "M10 5l-7 6 7 6M3 11h10c5 0 8 3 8 8",
     trash: "M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7",
     send: "M22 2L11 13M22 2l-7 20-4-9-9-4z",
     connections: "M9 3h6v5H9zM3 16h6v5H3zM15 16h6v5h-6zM12 8v4M6 16v-4h12v4",
+    sidebar: "M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2M9 4v16",
+    settings: "M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3a1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5a1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8a1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1a1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5a1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z",
     monitor: "M4 3h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2M8 21h8M12 17v4",
   } as const;
   export type IconName = keyof typeof paths;
@@ -48,7 +56,7 @@
   let { name, large = false }: { name: IconName; large?: boolean } = $props();
 </script>
 
-<svg class="DesignIcon" class:large viewBox="0 0 24 24" aria-hidden="true">
+<svg data-icon={name} class="DesignIcon" class:large viewBox="0 0 24 24" aria-hidden="true">
   <path d={paths[name]} />
 </svg>
 
@@ -63,6 +71,7 @@
     stroke-linecap: round;
     stroke-linejoin: round;
   }
+  .DesignIcon[data-icon="yardMailbox"] { stroke-width: 1.25; }
   .large {
     width: var(--size-icon-large);
     height: var(--size-icon-large);

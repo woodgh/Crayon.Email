@@ -1,0 +1,9 @@
+.account-action-dialog{padding:0;width:min(calc(100% - var(--space-xl)),calc(var(--space-xxxl)*10));max-height:calc(100dvh - var(--space-xl));border:var(--size-border) solid var(--color-border);border-radius:var(--radius-lg);color:var(--color-text);background:var(--color-surface-raised);box-shadow:var(--shadow-mid)}
+.account-action-dialog::backdrop{background:var(--color-text);opacity:.4}
+.account-action-dialog form{gap:0}
+.account-action-dialog header, .account-action-dialog footer{display:flex;align-items:center;gap:var(--space-sm);padding:var(--space-md) var(--space-xl)}
+.account-action-dialog header{position:sticky;top:0;z-index:1;justify-content:space-between;background:var(--color-surface);border-bottom:var(--size-border) solid var(--color-divider)}
+.account-action-dialog h2, .account-action-dialog p{margin:0}
+.account-action-dialog .content{display:grid;gap:var(--space-md);padding:var(--space-xl)}
+.account-action-dialog footer{justify-content:flex-end;border-top:var(--size-border) solid var(--color-divider)}
+.account-action-dialog { white-space: normal; overflow-wrap: anywhere; }

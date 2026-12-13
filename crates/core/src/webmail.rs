@@ -172,7 +172,7 @@ impl<S: Store> MailCore<S> {
     ) -> Result<MessagePreview> {
         let (original, dkim, spf, dmarc) = self.authorized(session, move |db, actor| {
             if admin_view {
-                require(db.server_admin(actor)?)?;
+                super::require_registered_mailbox(db, actor, folder)?;
             } else {
                 require(db.mailbox_owner(folder)? == actor)?;
             }

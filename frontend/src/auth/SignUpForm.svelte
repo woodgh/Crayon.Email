@@ -1,0 +1,48 @@
+<script lang="ts">
+  import { api } from "../services/api";
+  import Button from "../design/DesignButton.svelte";
+  import Field from "../design/DesignTextField.svelte";
+  import Password from "../design/DesignPasswordField.svelte";
+  import PasswordRule from "../design/Widgets/PasswordRule.svelte";
+  /**
+   * 로그인 화면의 가입 양식: 아이디 · 비밀번호. 도메인에 속하지 않는 개인 계정을 만들고,
+   * 가입한 사람은 로그인한 뒤 자기 도메인을 추가해 관리한다.
+   * 만들면 done(로그인 이름, 비밀번호)을 불러 바로 로그인하게 한다.
+   */
+  let { t, busy, act, done, back }: {
+    t: (key: string) => string;
+    busy: boolean;
+    /** 오류를 화면 위 알림으로 보여 주는 실행기. */
+    act: (fn: () => Promise<void>) => Promise<void>;
+    done: (login: string, password: string) => Promise<void>;
+    back: () => void;
+  } = $props();
+  const MIN = 12;
+  let local = $state(""),
+    password = $state("");
+  async function submit() {
+    const name = local.trim().toLowerCase();
+    await api("signup", "POST", { login: name, password });
+    const secret = password;
+    password = "";
+    await done(name, secret);
+  }
+</script>
+
+<form onsubmit={(e) => { e.preventDefault(); void act(submit); }}>
+  <Field label={t("signupLocal")} bind:value={local} autocomplete="username" disabled={busy}/>
+  <Password label={t("password")} show={t("showPassword")} hide={t("hidePassword")} bind:value={password}
+    autocomplete="new-password" disabled={busy}>
+    {#snippet hint()}<PasswordRule value={password} min={MIN} text={t("passwordHint")}/>{/snippet}
+  </Password>
+  <Button type="submit" size="large" width="fill"
+    disabled={busy || !local.trim() || [...password].length < MIN}>{t(busy ? "loading" : "signUp")}</Button>
+  <Button variant="plain" width="fill" disabled={busy} onclick={back}>{t("backToSignIn")}</Button>
+</form>
+
+<style>
+  form {
+    display: grid;
+    gap: var(--space-md);
+  }
+</style>

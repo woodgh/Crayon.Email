@@ -2262,6 +2262,7 @@ fn draft_quota_delta_rolls_back_and_discard_releases_bytes() {
         bcc: String::new(),
         subject: String::new(),
         markdown: text.into(),
+        html: String::new(),
     };
     for (account_limit, domain_limit) in [(10, 0), (0, 10)] {
         let f = setup(account_limit, domain_limit);
@@ -2303,6 +2304,7 @@ fn draft_submission_rolls_back_failed_routes_and_enqueues_once() {
         bcc: String::new(),
         subject: "Report".into(),
         markdown: "**Hello**".into(),
+        html: String::new(),
     };
     let draft = f
         .core
@@ -5672,6 +5674,69 @@ fn local_submissions_follow_mailbox_rules_and_deduplicate_explicit_remote_recipi
 }
 
 #[test]
+fn dashboard_metrics_isolate_registered_domains_and_personal_mailboxes() {
+    let f = setup(0, 0);
+    f.core.set_signup_open(&f.admin, true).unwrap();
+    f.core.sign_up("visitor", PASSWORD).unwrap();
+    let visitor = f.core.login("visitor", PASSWORD).unwrap();
+    let domain = f.core.create_domain(&visitor, "visitor.example", 0).unwrap();
+    f.core.create_account(&visitor, domain, "first", PASSWORD, 0).unwrap();
+    f.core.create_account(&visitor, domain, "second", PASSWORD, 0).unwrap();
+    let first = f.core.login_with_code("first@visitor.example", PASSWORD, rmail_core::SessionSource::Imap, None).unwrap();
+    let second = f.core.login("second@visitor.example", PASSWORD).unwrap();
+    f.core.deliver_local(vec!["first@visitor.example".into()], MESSAGE).unwrap();
+    f.core.submit(&first, "first@visitor.example", vec!["other@remote.test".into()],
+        &b"From: first@visitor.example\r\n\r\nhello\r\n"[..]).unwrap();
+    let admin = f.core.dashboard_metrics(&f.admin).unwrap();
+    let owner = f.core.dashboard_metrics(&visitor).unwrap();
+    let personal = f.core.dashboard_metrics(&first).unwrap();
+    let neighbour = f.core.dashboard_metrics(&second).unwrap();
+    assert_eq!((admin.domains, admin.accounts, admin.mailbox_bytes, admin.imap_connections), (1, 1, 0, 0));
+    assert_eq!((owner.domains, owner.accounts, owner.imap_connections), (1, 2, 1));
+    assert!(owner.mailbox_bytes > 0);
+    assert_eq!(personal.mailbox_bytes, owner.mailbox_bytes);
+    assert_eq!((personal.domains, personal.accounts, personal.imap_connections), (0, 1, 1));
+    assert_eq!((neighbour.mailbox_bytes, neighbour.imap_connections), (0, 0));
+    for (metrics, received) in [(&admin, 0), (&owner, 1), (&personal, 1), (&neighbour, 0)] {
+        assert_eq!(metrics.daily_traffic.last().unwrap().received, received);
+    }
+    assert_eq!(owner.queue.unwrap().pending, 1);
+    assert_eq!(admin.queue.unwrap().pending, 0);
+    assert_eq!(personal.queue.unwrap().pending, 1);
+    for (session, login, expected) in [(&f.admin,"root",0),(&visitor,"visitor",1),(&first,"first@visitor.example",1),(&second,"second@visitor.example",0)] {
+        let (page,counts) = f.core.account_queue(session,0,10,None,None,None).unwrap();
+        assert_eq!(page.items.len(), expected);
+        assert_eq!(counts.pending, expected as i64);
+        let mut archive = tar::Archive::new(f.core.account_mail_backup(session).unwrap());
+        let files: Vec<_> = archive.entries().unwrap().map(|e| e.unwrap().path().unwrap().into_owned()).collect();
+        assert_eq!(files.iter().any(|p| p.extension().is_some_and(|ext| ext=="eml")), expected > 0);
+        let audit = f.core.account_audit_events(session,0,100,rmail_core::AuditFilter::default()).unwrap();
+        assert!(audit.items.iter().all(|e| e.actor == login));
+    }
+    assert_eq!(personal.daily_traffic.last().unwrap().submitted, 1);
+    assert_eq!(neighbour.daily_traffic.last().unwrap().submitted, 0);
+}
+
+#[test]
+fn server_administrators_have_separate_account_views() {
+    let f = setup(0, 0);
+    let db = Connection::open(f.dir.path().join("database/mailserver.db")).unwrap();
+    db.execute("INSERT INTO principals(login,verifier,server_admin) SELECT 'second-admin',verifier,1 FROM principals WHERE login='root'", []).unwrap();
+    let second = f.core.login("second-admin", PASSWORD).unwrap();
+    let domain = f.core.create_domain(&second, "second.example", 0).unwrap();
+    let listed = f.core.managed_domains(&second, 0, 10).unwrap();
+    assert_eq!(listed.items.iter().map(|row| row.id).collect::<Vec<_>>(), [domain]);
+    assert_eq!(f.core.dashboard_metrics(&second).unwrap().accounts, 0);
+    f.core.append(&f.user, f.mailbox, MESSAGE).unwrap();
+    assert!(f.core.admin_mail_entries(&second, None, "Inbox".into(), 0).unwrap().is_empty());
+    assert!(matches!(f.core.admin_message_preview(&second, f.mailbox, 1), Err(Error::Denied)));
+    assert!(matches!(f.core.domain_accounts(&second, f.domain, 0, 10), Err(Error::Denied)));
+    let logs = f.core.account_audit_events(&second, 0, 10, rmail_core::AuditFilter::default()).unwrap();
+    assert_eq!(logs.items.len(), 1);
+    assert_eq!(logs.items[0].subject, "second.example");
+}
+
+#[test]
 fn administrator_activity_is_atomic_scoped_and_durable() {
     let f = setup(0, 0);
     assert!(matches!(f.core.overview(&f.user), Err(Error::Denied)));
@@ -6791,6 +6856,37 @@ fn admin_mailbox_filters_by_domain_and_folder() {
 }
 
 #[test]
+fn tenant_reads_messages_only_in_its_own_domain() {
+    let f = setup(0, 0);
+    f.core.set_signup_open(&f.admin, true).unwrap();
+    f.core.sign_up("visitor", PASSWORD).unwrap();
+    let tenant = f.core.login("visitor", PASSWORD).unwrap();
+    let domain = f.core.create_domain(&tenant, "visitor.example", 0).unwrap();
+    for local in ["team", "support"] {
+        let account = f.core.create_account(&tenant, domain, local, PASSWORD, 0).unwrap();
+        let login = f.core.login(&format!("{local}@visitor.example"), PASSWORD).unwrap();
+        let inbox = f.core.mailboxes(&login, account).unwrap().into_iter().find(|f| f.name == "Inbox").unwrap();
+        f.core.append(&login, inbox.id, MESSAGE).unwrap();
+    }
+    let list = |domain| f.core.admin_mail_entries(&tenant, domain, "Inbox".into(), 0);
+    let entries = list(Some(domain)).unwrap();
+    assert_eq!(entries.len(), 2);
+    for entry in entries {
+        f.core.admin_message_preview(&tenant, entry.mailbox, entry.uid).unwrap();
+    }
+    assert!(matches!(list(None), Err(Error::Denied)));
+    assert!(matches!(list(Some(f.domain)), Err(Error::Denied)));
+    f.core.append(&f.user, f.mailbox, MESSAGE).unwrap();
+    assert!(matches!(f.core.admin_message_preview(&tenant, f.mailbox, 1), Err(Error::Denied)));
+    let sender = f.core.domain_accounts(&tenant, domain, 0, 10).unwrap().items[0].id;
+    let send = |account| f.core.admin_send_markdown(&tenant, account,
+        "team@visitor.example".into(), "Domain compose".into(), "Test".into(), None);
+    assert!(matches!(send(f.account), Err(Error::Denied)));
+    send(sender).unwrap();
+    assert_eq!(f.core.admin_mail_entries(&tenant, Some(domain), "Sent".into(), 0).unwrap().len(), 1);
+}
+
+#[test]
 fn admin_composition_uses_active_mailbox_and_charges_its_quota() {
     let f = setup(0, 0);
     let send = |session| f.core.admin_send_markdown(session, f.account,
@@ -6804,4 +6900,162 @@ fn admin_composition_uses_active_mailbox_and_charges_its_quota() {
         assert!(body.html.unwrap().contains("<strong>Hello</strong>"));
     }
     assert_eq!(f.core.quota_usage(&f.admin, rmail_core::QuotaTarget::Account(f.account)).unwrap().sent_today, 1);
+}
+
+#[test]
+fn signed_up_tenants_manage_only_the_domains_they_add() {
+    let f = setup(0, 0);
+    // Closed by default: sign-up is refused, and only server administrators can open it.
+    assert!(!f.core.signup_open().unwrap());
+    assert!(matches!(f.core.sign_up("visitor", PASSWORD), Err(Error::Denied)));
+    assert!(f.core.set_signup_open(&f.user, true).is_err());
+    f.core.set_signup_open(&f.admin, true).unwrap();
+    assert!(f.core.signup_open().unwrap());
+    // Short passwords, bad names and taken names are refused.
+    assert!(matches!(f.core.sign_up("visitor", "short"), Err(Error::Invalid)));
+    assert!(matches!(f.core.sign_up("a@b", PASSWORD), Err(Error::Invalid)));
+    assert!(matches!(f.core.sign_up("root", PASSWORD), Err(Error::Conflict)));
+    f.core.sign_up(" Visitor ", PASSWORD).unwrap();
+    let visitor = f.core.login("visitor", PASSWORD).unwrap();
+    let roles = f.core.admin_roles(&visitor).unwrap();
+    assert!(roles.tenant && !roles.server_admin && !roles.domain_admin && !roles.has_mailbox);
+    // A tenant starts with no domains and cannot see anyone else's.
+    assert!(f.core.managed_domains(&visitor, 0, 10).unwrap().items.is_empty());
+    assert!(f.core.domain_accounts(&visitor, f.domain, 0, 10).is_err());
+    // It adds its own domain, manages it, and may make its own mailbox there.
+    let own = f.core.create_domain(&visitor, "visitor.example", 0).unwrap();
+    f.core.set_domain_active(&visitor, own, false).unwrap();
+    f.core.set_domain_active(&visitor, own, true).unwrap();
+    assert!(matches!(f.core.set_domain_active(&visitor, f.domain, false), Err(Error::Denied)));
+    let listed = f.core.managed_domains(&visitor, 0, 10).unwrap();
+    assert_eq!(listed.items.iter().map(|d| d.id).collect::<Vec<_>>(), [own]);
+    let admin_domains = f.core.managed_domains(&f.admin, 0, 10).unwrap();
+    assert_eq!(admin_domains.items.iter().map(|d| d.id).collect::<Vec<_>>(), [f.domain]);
+    f.core.grant_domain_admin(&f.admin, f.domain, f.account).unwrap();
+    assert!(f.core.managed_domains(&f.user, 0, 10).unwrap().items.is_empty());
+    assert!(f.core.admin_roles(&visitor).unwrap().domain_admin);
+    f.core.create_account(&visitor, own, "team", PASSWORD, 0).unwrap();
+    assert!(f.core.ensure_personal_mailbox(&visitor, f.domain).is_err());
+    f.core.ensure_personal_mailbox(&visitor, own).unwrap();
+    assert!(f.core.admin_roles(&visitor).unwrap().has_mailbox);
+    // It may delete only the domains it added.
+    assert!(f.core.delete_domain(&visitor, f.domain, "example.com").is_err());
+    let events = f.core.audit_events(&f.admin, 0, 20, rmail_core::AuditFilter::default()).unwrap();
+    assert!(events.items.iter().any(|e| e.action == "signup_opened"));
+    assert!(events.items.iter().any(|e| e.action == "tenant_created" && e.actor == "visitor"));
+    // Closing again stops new sign-ups.
+    f.core.set_signup_open(&f.admin, false).unwrap();
+    assert!(matches!(f.core.sign_up("late", PASSWORD), Err(Error::Denied)));
+}
+
+#[test]
+fn sso_providers_are_admin_managed_and_only_open_existing_accounts() {
+    let f = setup(0, 0);
+    assert!(f.core.sso_choices().unwrap().is_empty());
+    // Only server administrators manage providers, and only https issuers are kept.
+    assert!(
+        f.core
+            .add_sso_provider(&f.user, "Corp", "https://id.example.com", "app", "secret")
+            .is_err()
+    );
+    assert!(matches!(
+        f.core
+            .add_sso_provider(&f.admin, "Corp", "http://id.example.com", "app", "secret"),
+        Err(Error::Invalid)
+    ));
+    let id = f
+        .core
+        .add_sso_provider(&f.admin, " Corp ", "https://id.example.com/", "app", "secret")
+        .unwrap();
+    let choices = f.core.sso_choices().unwrap();
+    assert_eq!((choices[0].id, choices[0].name.as_str()), (id, "Corp"));
+    let stored = f.core.sso_provider(id).unwrap();
+    assert_eq!(stored.issuer, "https://id.example.com");
+    assert_eq!(stored.client_secret, "secret");
+    assert_eq!(f.core.sso_settings(&f.admin).unwrap()[0].client_id, "app");
+    // A verified address signs in only to an existing mail account.
+    let session = f.core.sso_login("Admin@Example.com").unwrap();
+    assert!(f.core.mailboxes(&session, f.account).is_ok());
+    assert!(matches!(
+        f.core.sso_login("nobody@example.com"),
+        Err(Error::Authentication)
+    ));
+    assert!(f.core.sso_login("root").is_err());
+    f.core.remove_sso_provider(&f.admin, id).unwrap();
+    assert!(f.core.sso_choices().unwrap().is_empty());
+    let events = f
+        .core
+        .audit_events(&f.admin, 0, 10, rmail_core::AuditFilter::default())
+        .unwrap();
+    assert!(events.items.iter().any(|e| e.action == "sso_provider_added" && e.subject.contains("Corp")));
+    assert!(events.items.iter().any(|e| e.action == "sso_provider_removed"));
+}
+
+#[test]
+fn delete_domain_purges_delivery_queue_entries() {
+    let f = setup(0, 0);
+    let name = "queued.example";
+    let domain = f.core.create_domain(&f.admin, name, 0).unwrap();
+    f.core
+        .create_account(&f.admin, domain, "sender", PASSWORD, 0)
+        .unwrap();
+    let sender_session = f.core.login("sender@queued.example", PASSWORD).unwrap();
+    f.core
+        .submit(
+            &sender_session,
+            "sender@queued.example",
+            vec!["remote@outside.example".into()],
+            &b"From: sender@queued.example\r\nTo: remote@outside.example\r\nSubject: Hi\r\n\r\nBody\r\n"[..],
+        )
+        .unwrap();
+    let before = f.core.queue_page(&f.admin, 0, 10).unwrap();
+    assert_eq!(before.items.len(), 1);
+    f.core.delete_domain(&f.admin, domain, name).unwrap();
+    let after = f.core.queue_page(&f.admin, 0, 10).unwrap();
+    assert!(after.items.is_empty());
+}
+
+#[test]
+fn mail_images_store_and_serve_validated_bytes() {
+    let f = setup(0, 0);
+    assert!(matches!(
+        f.core.upload_mail_image(&f.user, b"not an image".to_vec()),
+        Err(Error::Invalid)
+    ));
+    let png = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR".to_vec();
+    let token = f.core.upload_mail_image(&f.user, png.clone()).unwrap();
+    let (mime, data) = f.core.mail_image(&token).unwrap().unwrap();
+    assert_eq!(mime, "image/png");
+    assert_eq!(data, png);
+    assert!(f.core.mail_image("missing_token_1234567890").unwrap().is_none());
+}
+
+#[test]
+fn admin_personal_mailbox_attaches_and_survives_domain_deletion() {
+    let f = setup(0, 0);
+    assert!(!f.core.admin_roles(&f.admin).unwrap().has_mailbox);
+    let d = f.core.create_domain(&f.admin, "adminbox.example", 0).unwrap();
+    f.core.ensure_personal_mailbox(&f.admin, d).unwrap();
+    assert!(f.core.admin_roles(&f.admin).unwrap().has_mailbox);
+    assert_eq!(f.core.folders(&f.admin).unwrap().len(), 6);
+    // Deleting the domain removes the admin's attached account without revoking the admin session.
+    f.core
+        .delete_domain(&f.admin, d, "adminbox.example")
+        .unwrap();
+    assert!(!f.core.admin_roles(&f.admin).unwrap().has_mailbox);
+}
+
+#[test]
+fn mailbox_invites_are_scoped_and_consumed_only_on_success() {
+    let f = setup(0, 0);
+    assert!(f.core.issue_mailbox_invite(&f.user, f.domain).is_err());
+    let invite = f.core.issue_mailbox_invite(&f.admin, f.domain).unwrap();
+    assert_eq!(f.core.mailbox_invite_domain(&invite).unwrap(), "example.com");
+    assert!(f.core.redeem_mailbox_invite(&invite, "admin", PASSWORD).is_err());
+    assert_eq!(f.core.redeem_mailbox_invite(&invite, "invited", PASSWORD).unwrap(), "invited@example.com");
+    assert!(f.core.redeem_mailbox_invite(&invite, "another", PASSWORD).is_err());
+    assert!(f.core.mailbox_invite_domain(&invite).is_err());
+    let session = f.core.login("invited@example.com", PASSWORD).unwrap();
+    let roles = f.core.admin_roles(&session).unwrap();
+    assert!(roles.has_mailbox && !roles.server_admin && !roles.domain_admin && !roles.tenant);
 }

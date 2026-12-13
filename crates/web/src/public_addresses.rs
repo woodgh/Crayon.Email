@@ -2,7 +2,7 @@ use super::{Api, ApiError, token, work};
 use axum::{
     Json,
     body::{Body, to_bytes},
-    extract::State,
+    extract::{Path, State},
     http::{HeaderMap, StatusCode, Uri},
 };
 use hyper_rustls::{HttpsConnector, HttpsConnectorBuilder};
@@ -32,6 +32,25 @@ pub(super) async fn detect<S: Store>(
         Ok(())
     })
     .await?;
+    lookup_addresses().await
+}
+
+pub(super) async fn detect_for_domain<S: Store>(
+    State(core): State<MailCore<S>>,
+    Path(raw): Path<String>,
+    headers: HeaderMap,
+) -> Api<Json<Addresses>> {
+    let session = token(&headers)?;
+    let domain = super::request::id(&raw, "invalid_domain_id")?;
+    work(move || {
+        core.dns_plan(&session, domain)?;
+        Ok(())
+    })
+    .await?;
+    lookup_addresses().await
+}
+
+async fn lookup_addresses() -> Api<Json<Addresses>> {
     static LOOKUPS: Semaphore = Semaphore::const_new(2);
     let _permit = LOOKUPS
         .try_acquire()

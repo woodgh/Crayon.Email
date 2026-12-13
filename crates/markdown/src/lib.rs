@@ -7,6 +7,79 @@ use mail_builder::MessageBuilder;
 use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd, html};
 use std::io;
 
+/// Sanitize rich-text HTML authored in the composer for outgoing mail.
+/// Preserves safe links (`http`, `https`, `mailto`) and HTTPS image URLs.
+pub fn sanitize_document_html(source: &str) -> String {
+    use std::borrow::Cow;
+    Builder::default()
+        .tags(
+            [
+                "a",
+                "img",
+                "p",
+                "div",
+                "span",
+                "br",
+                "hr",
+                "h1",
+                "h2",
+                "h3",
+                "h4",
+                "h5",
+                "h6",
+                "strong",
+                "b",
+                "em",
+                "i",
+                "u",
+                "s",
+                "strike",
+                "del",
+                "blockquote",
+                "pre",
+                "code",
+                "ul",
+                "ol",
+                "li",
+                "table",
+                "caption",
+                "thead",
+                "tbody",
+                "tfoot",
+                "tr",
+                "th",
+                "td",
+                "sup",
+                "sub",
+            ]
+            .into_iter()
+            .collect(),
+        )
+        .tag_attributes(
+            [
+                ("a", ["href"].into_iter().collect()),
+                ("img", ["alt", "src"].into_iter().collect()),
+            ]
+            .into_iter()
+            .collect(),
+        )
+        .url_relative(UrlRelative::Deny)
+        .url_schemes(["http", "https", "mailto"].into_iter().collect())
+        .attribute_filter(|tag, name, value| {
+            if name == "align" && !matches!(value, "left" | "center" | "right") {
+                return None;
+            }
+            if tag == "img" && name == "src" {
+                return image_url(value).map(|url| Cow::Owned(url.to_string()));
+            }
+            Some(Cow::Borrowed(value))
+        })
+        .generic_attributes(["align"].into_iter().collect())
+        .link_rel(Some("noopener noreferrer"))
+        .clean(source)
+        .to_string()
+}
+
 /// Retain document structure from received mail without resource URLs or active controls.
 pub fn sanitize_received_html(source: &str) -> String {
     received_html(source, false).0
@@ -286,16 +359,35 @@ impl<W: io::Write> MessageWriter<W> {
     }
 
     pub fn begin_document(output: W, draft: OutgoingMessage<'_>, html: &str) -> io::Result<Self> {
+        Self::begin_document_with_attachments(output, draft, html, false)
+    }
+
+    pub fn begin_document_with_attachments(
+        output: W,
+        draft: OutgoingMessage<'_>,
+        html: &str,
+        attachments: bool,
+    ) -> io::Result<Self> {
         let rendered = Rendered {
             text: draft.source.to_owned(),
-            html: sanitize_received_html(html),
+            html: sanitize_document_html(html),
         };
-        Self::write_body(output, draft, false, MessageBuilder::new(), Some(rendered))
+        Self::write_body(output, draft, attachments, MessageBuilder::new(), Some(rendered))
     }
 
     pub fn begin_draft<'a>(
         output: W,
         draft: OutgoingMessage<'a>,
+        attachments: bool,
+        headers: DraftHeaders,
+    ) -> io::Result<Self> {
+        Self::begin_draft_document(output, draft, None, attachments, headers)
+    }
+
+    pub fn begin_draft_document<'a>(
+        output: W,
+        draft: OutgoingMessage<'a>,
+        html: Option<&str>,
         attachments: bool,
         headers: DraftHeaders,
     ) -> io::Result<Self> {
@@ -309,7 +401,11 @@ impl<W: io::Write> MessageWriter<W> {
             let group = mail_builder::headers::address::Address::new_group(Some(value), Vec::new());
             envelope = envelope.header(name, group);
         }
-        Self::write_body(output, draft, attachments, envelope, None)
+        let rendered = html.map(|raw| Rendered {
+            text: draft.source.to_owned(),
+            html: sanitize_document_html(raw),
+        });
+        Self::write_body(output, draft, attachments, envelope, rendered)
     }
 
     fn write_body<'a>(

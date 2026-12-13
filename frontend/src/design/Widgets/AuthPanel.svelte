@@ -1,19 +1,18 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import Card from "../DesignCard.svelte";
-  import StampMark from "./StampMark.svelte";
+  import AppMark from "./AppMark.svelte";
   import type { Berry } from "./berryArt";
   let {
     brand,
-    berry,
     title,
     description,
     notice,
     error,
     children,
   }: {
-    /** 카드 위에 로고와 함께 놓는 제품 이름. */
-    brand: string;
+    /** 카드 위에 로고와 함께 놓는 제품 이름. 없으면 머리글 없이 카드만 둔다. */
+    brand?: string;
     /** 로고로 그릴 베리(고른 색 테마). */
     berry?: Berry;
     title: string;
@@ -30,8 +29,8 @@
 
 <!-- 로그인 전 화면 틀: 가운데에 로고와 제품 이름, 그 아래 제목·안내·입력을 담은 카드 하나. -->
 <div class="AuthPanel">
-  <div class="brand"><StampMark {berry} /><span>{brand}</span></div>
-  <Card>
+  {#if brand}<div class="brand"><AppMark /><span>{brand}</span></div>{/if}
+  <Card borderless transparent>
     <div class="heading">
       <h1>{title}</h1>
       {#if description}<p>{description}</p>{/if}
@@ -47,7 +46,7 @@
     display: grid;
     gap: var(--space-xl);
     width: min(100%, calc(var(--space-xxxl) * 8 + var(--space-lg)));
-    margin: var(--space-xxl) auto 0;
+    margin: 0 auto;
   }
   .brand {
     display: flex;
@@ -92,7 +91,6 @@
   @media (max-width: 600px) {
     .AuthPanel {
       gap: var(--space-lg);
-      margin-top: var(--space-lg);
     }
   }
 </style>

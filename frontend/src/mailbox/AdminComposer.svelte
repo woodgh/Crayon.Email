@@ -31,6 +31,10 @@
     to=reply?.to??"";subject=reply?.subject??"";
     void loadSenders(reply?.from);
   });
+  async function uploadImage(file:File):Promise<string>{
+    const res=await api<{url:string}>("mail/images","POST",file);
+    return res.url;
+  }
   async function send(){
     if(busy||!account)return;
     busy=true;error="";
@@ -48,7 +52,7 @@
   </div>
   <div class="recipient"><span aria-hidden="true">{t("toMail")}</span><Field label={t("toMail")} hideLabel bind:value={to} disabled={busy}/></div>
   <div class="subject"><Field label={t("subjectMail")} placeholder={t("subjectMail")} hideLabel bind:value={subject} required={false} disabled={busy}/></div>
-  <Editor initialQuote={reply?.quote} {t} bind:text={markdown} bind:html disabled={busy}/>
+  <Editor initialQuote={reply?.quote} {t} bind:text={markdown} bind:html {uploadImage} disabled={busy}/>
   {#if error}<p role="alert">{t(error)}</p>{/if}
   <div class="actions">
     <Button variant="plain" disabled={busy} onclick={cancel}>{t("cancelEdit")}</Button>

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import "./outlook.css";
+  import MailSplit from "./MailSplit.svelte";
   import PageTitle from "../design/Widgets/PageTitle.svelte";
   import { dayBoundary, flagFilters, type FlagSelection } from "./search";
   import { onMount } from "svelte";
@@ -9,21 +11,26 @@
   import Composer from "./Composer.svelte";
   import Field from "../design/DesignTextField.svelte";
   import Dropdown from "../design/DesignDropdownButton.svelte";
-  import Row from "../design/DesignListRow.svelte";
+  import MailRow from "../design/Widgets/MailRow.svelte";
   import Button from "../design/DesignButton.svelte";
-  import ChipNav from "../design/Widgets/ChipNav.svelte";
   let {
     lang,
     t,
     folderId = $bindable<number | undefined>(),
     expired,
     edit,
+    initial,
+    view = $bindable(),
   }: {
     lang: string;
     t: (key: string) => string;
     folderId?: number;
     expired: () => void;
     edit: (open: boolean) => void;
+    /** 처음 열 때 보일 화면: "compose"(새 메일) 또는 폴더 이름(Inbox, Sent, Drafts …). */
+    initial?: string;
+    /** 지금 보이는 화면("compose" 또는 폴더 이름). 바깥 메뉴의 현재 표시에 쓴다. */
+    view?: string;
   } = $props();
   type Attachment = { id: number; name: string };
   let attachments = $state<Attachment[]>([]);
@@ -61,7 +68,9 @@
     name = $state(""),
     destination = $state("");
   const emptyFilters = () => ({ query: "", sender: "", recipient: "", start: "", end: "", read: "", starred: "", answered: "", draft: "", deleted: "" });
-  let filters = $state(emptyFilters()), filtersOpen = $state(false);
+  let filters = $state(emptyFilters()), filtersOpen = $state(false), searchOpen = $state(false);
+  const folderIcon = (name?: string) =>
+    name === "Sent" ? "send" : name === "Drafts" ? "audit" : name === "Trash" ? "trash" : name === "Spam" ? "security" : "mailbox";
   type Search = FlagSelection & {query: string; sender: string; recipient: string; since?: number; before?: number};
   let applied = $state<Search | null>(null);
   let visibleItems = $derived(items.filter((m) =>
@@ -136,6 +145,7 @@
     const rows = await api<Folder[]>("mail/folders");
     folders = rows;
     const target =
+      (folder ? undefined : folders.find((f) => f.name === initial)) ??
       folders.find((f) => f.id === (folder?.id ?? folderId)) ??
       folders.find((f) => f.name === "Inbox") ??
       folders[0];
@@ -226,6 +236,7 @@
       bcc: string;
       subject: string;
       markdown: string;
+      html?: string;
       plain_text: boolean;
       references: string[];
     };
@@ -309,459 +320,308 @@
     notice = sent === null ? "" : sent ? "mailSubmitted" : "draftSaved";
     void act(refresh);
   }
+  /** 바깥(사이드바)에서 새 메일 또는 폴더를 연다. */
+  export function open(name: string) {
+    if (name === "compose") return void act(() => compose());
+    selected = null;
+    if (draft) { draft = null; edit(false); }
+    const f = folders.find((x) => x.name === name);
+    if (f) void act(() => list(f));
+  }
+  $effect(() => {
+    view = draft ? "compose" : folder?.name;
+  });
   onMount(() => {
-    void act(refresh);
+    void act(async () => {
+      await refresh();
+      if (initial === "compose") await compose();
+    });
   });
 </script>
 
-{#if clientSettings}
-  <ClientSettings
-    {lang} settings={clientSettings} bind:destination={forwardDestination} {busy} {act} {error}
-    {t}
-    close={() => {
-      clientSettings = null;
-      edit(false);
-    }}
-  />
-{:else if signatureOpen}
-  <section class="signature">
-    <PageTitle title={t("signature")}/>
-    <TextArea
-      label={t("signatureBody")}
-      rows={6}
-      bind:value={signature}
-      disabled={busy}
+<div class="stack mailbox-page" aria-busy={busy}>
+  <PageTitle title={t("mailbox")}/>
+  {#if notice}<p class="status-note" role="status">{t(notice)}</p>{/if}
+  {#if clientSettings}
+    <ClientSettings
+      {lang} settings={clientSettings} bind:destination={forwardDestination} {busy} {act} {error}
+      {t}
+      close={() => {
+        clientSettings = null;
+        edit(false);
+      }}
     />
-    <div class="actions">
-      <Button disabled={busy} onclick={() => act(saveSignature)}
-        >{t("saveSignature")}</Button
-      >
-      <Button variant="secondary" disabled={busy} onclick={closeSignature}
-        >{t("cancelSignature")}</Button
-      >
-    </div>
-    {#if error}<p role="alert">{t(error)}</p>{/if}
-  </section>
-{:else if draft}<Composer {draft} {t} close={closeEditor} />{:else}
-  {#if notice}<p role="status">{t(notice)}</p>{/if}
-  <div class="mail" data-pane={pane} aria-busy={busy}>
-    <nav aria-label={t("mailbox")}>
-      <h2>{t("mailbox")}</h2>
-      {#each folders as f (f.id)}<Row
-          disabled={busy}
-          selected={folder?.id === f.id}
-          onclick={() => act(() => list(f))}
-        >
-          {folderName(f.name)}
-          {#if f.unread}<small>({f.unread.toLocaleString(lang)})</small>{/if}
-        </Row>{/each}
-      {#if folderEditor}
-        <Button disabled={busy} variant="plain" onclick={() => folderEditor = null}>{t("back")}</Button>
-        <form onsubmit={(event) => {event.preventDefault(); void act(saveFolder);}}>
-          <Field bind:value={name} label={t("folderName")} disabled={busy} />
-          <Button type="submit" disabled={busy || !name.trim() || (folderEditor === "rename" && name === folder?.name)}>
-            {t(folderEditor === "rename" ? "renameFolder" : "createFolder")}
-          </Button>
-        </form>
-      {:else}
-        <Button disabled={busy} variant="plain" onclick={() => beginFolderEdit("create")}>{t("createFolder")}</Button>
-        {#if folder && !defaults.includes(folder.name)}
-          <Button disabled={busy} variant="plain" onclick={() => beginFolderEdit("rename")}>{t("renameFolder")}</Button>
-          <Button disabled={busy} variant="plain" onclick={() => act(deleteFolder)}>{t("deleteFolder")}</Button>
-        {/if}
-      {/if}
-      <Button
+  {:else if signatureOpen}
+    <div class="signature">
+      <h2>{t("signature")}</h2>
+      <TextArea
+        label={t("signatureBody")}
+        rows={6}
+        bind:value={signature}
         disabled={busy}
-        variant="plain"
-        onclick={() => act(openClientSettings)}>{t("clientSettings")}</Button
-      >
-      <Button disabled={busy} variant="plain" onclick={() => act(openSignature)}
-        >{t("signature")}</Button
-      >
-    </nav>
-    <section class="list">
-      <div class="head">
-        <PageTitle title={folder ? folderName(folder.name) : t("mailbox")}/>
-        <Button variant="plain" disabled={busy} onclick={() => act(refresh)}
-          >{t("refreshMail")}</Button
-        >
-        <!-- 폴더 관리(만들기·이름 바꾸기·삭제, 앱 설정, 서명)는 '메일함' 칸에 있다. -->
-        <Button variant="plain" onclick={() => (pane = "folders")}
-          >{t("mailbox")}</Button
-        >
-        <!-- 넓은 화면에서는 머리 줄 끝, 좁은 화면에서는 탭 막대 위에 떠 있다. -->
-        <div class="compose">
-          <Button disabled={busy} onclick={() => act(() => compose())}
-            >{t("compose")}</Button
-          >
-        </div>
+      />
+      <div class="actions">
+        <Button disabled={busy} onclick={() => act(saveSignature)}>{t("saveSignature")}</Button>
+        <Button variant="secondary" disabled={busy} onclick={closeSignature}>{t("cancelSignature")}</Button>
       </div>
-      <div class="chips">
-        <ChipNav
-          label={t("mailbox")}
-          items={folders.map((f) => ({ id: String(f.id), text: folderName(f.name) + (f.unread ? ` (${f.unread.toLocaleString(lang)})` : "") }))}
-          current={folder ? String(folder.id) : null}
-          disabled={busy}
-          select={(id) => { const f = folders.find((item) => String(item.id) === id); if (f) void act(() => list(f)); }}
-        />
-      </div>
-      {#if folder}
-        <form onsubmit={(event) => {
-          event.preventDefault();
-          void act(applySearch);
-        }}>
-          <div class="query">
-            <Field label={t("searchFolder")} bind:value={filters.query} required={false} disabled={busy} />
-            <Button variant="secondary" size="large" disabled={busy} expanded={filtersOpen} onclick={() => filtersOpen = !filtersOpen}>{t("searchFilters")}</Button>
-            <Button type="submit" variant="secondary" size="large" disabled={busy}>{t("searchMail")}</Button>
+      {#if error}<p role="alert">{t(error)}</p>{/if}
+    </div>
+  {:else if draft}<Composer {draft} {t} close={closeEditor} />
+  {:else}
+    <!-- 모든 메일함이 동일한 아웃룩 2단 분할 스타일(outlook.css)을 사용한다. -->
+    <MailSplit selected={!!selected} label={folder ? folderName(folder.name) : t("mailbox")}>
+      {#snippet messageList()}
+      <section class="list-pane" aria-live="polite" aria-label={folder ? folderName(folder.name) : t("mailbox")}>
+        <div class="list-head">
+          <h2>{folder ? folderName(folder.name) : t("mailbox")}</h2>
+          <div class="head-tools">
+            <Button variant="plain" size="small" icon="search" label={t("searchMail")} pressed={searchOpen} disabled={busy}
+              onclick={() => (searchOpen = !searchOpen)}/>
+            <Button variant="plain" size="small" icon="refresh" label={t("refreshMail")} disabled={busy}
+              onclick={() => act(refresh)}/>
           </div>
-          {#if filtersOpen}
-            <Field label={t("searchSender")} bind:value={filters.sender} required={false} disabled={busy} />
-            <Field label={t("searchRecipient")} bind:value={filters.recipient} required={false} disabled={busy} />
-            <Field label={t("searchStart")} type="date" bind:value={filters.start} required={false} disabled={busy} />
-            <Field label={t("searchEnd")} type="date" bind:value={filters.end} required={false} disabled={busy} />
-            {#each flagFilters as flag (flag.key)}
-              <Dropdown label={t(flag.label)} selected={filters[flag.key]} change={(v) => filters[flag.key] = v} disabled={busy}
-                options={[{value:"", name:t(flag.any)},{value:"yes", name:t(flag.yes)},{value:"no", name:t(flag.no)}]} />
-            {/each}
-          {/if}
-          {#if applied}
-            <Button variant="plain" disabled={busy} onclick={() => act(async () => { filters = emptyFilters(); await applySearch(); })}>{t("clearSearch")}</Button>
-          {/if}
-        </form>
-      {/if}
-      {#if folder?.name === "Drafts" && !applied}
-        {#each savedDrafts as d (d.id)}<Row
-            disabled={busy}
-            onclick={() => act(() => compose(d.id))}
-            >{d.subject || t("noSubject")}</Row
-          >{/each}
-        {#if draftNext}<Button
-            variant="secondary"
-            disabled={busy}
-            onclick={() => act(() => loadDrafts(true))}>{t("loadMore")}</Button
-          >{/if}
-      {/if}
-      {#if !busy && !error && !visibleItems.length && !next && !(folder?.name === "Drafts" && !applied && savedDrafts.length)}<p
-        >
-          {t(applied ? "noMailMatches" : "emptyFolder")}
-        </p>{/if}
-      {#each visibleItems as m (m.uid)}
-        <Row
-          selected={selected?.uid === m.uid}
-          disabled={busy}
-          onclick={() => act(() => openMessage(m))}
-        >
-          <small
-            >{m.from_name ?? m.from_address ?? t("unknownSender")} · {new Date(
-              m.internal_date * 1000,
-            ).toLocaleDateString(lang)}</small
-          >
-          <strong>{m.subject || t("noSubject")}</strong>
-          <small
-            >{t(m.flags & 1 ? "readMail" : "unreadMail")}{m.flags & 4
-              ? " · " + t("flaggedMail")
-              : ""}</small
-          >
-        </Row>
-      {/each}
-      {#if next && folder}<Button
-          variant="secondary"
-          disabled={busy}
-          onclick={() => act(() => list(folder!, true))}>{t("loadMore")}</Button
-        >{/if}
-    </section>
-    <section class="preview" aria-label={t("message")}>
-      <div class="back">
-        <Button variant="plain" onclick={() => (pane = "list")}
-          >{t("back")}</Button
-        >
-      </div>
-      {#if selected}
-        <h2>{selected.subject || t("noSubject")}</h2>
-        <p>
-          {selected.from_name ?? ""}
-          {selected.from_address ?? t("unknownSender")}
-        </p>
-        <small
-          >{new Date(selected.internal_date * 1000).toLocaleString(lang)}</small
-        >
-        {#if dmarc}
-          <details>
-            <summary>{t("inboundDmarcTitle")}</summary>
-            <p>{dmarc.domain ? dmarc.domain + " · " : ""}{t("inboundDmarc_" + dmarc.status)}</p>
-            {#if dmarc.policy}<p>{t("inboundDmarcPolicy")} · {dmarc.policy}</p>{/if}
-          </details>
+        </div>
+        {#if searchOpen && folder}
+          <form class="search-form" onsubmit={(event) => { event.preventDefault(); void act(applySearch); }}>
+            <div class="query">
+              <Field label={t("searchFolder")} hideLabel placeholder={t("searchFolder")} leadingIcon="search" bind:value={filters.query} required={false} disabled={busy} />
+              <Button variant="secondary" size="small" disabled={busy} expanded={filtersOpen} onclick={() => (filtersOpen = !filtersOpen)}>{t("searchFilters")}</Button>
+              <Button type="submit" size="small" disabled={busy}>{t("searchMail")}</Button>
+            </div>
+            {#if filtersOpen}
+              <div class="filter-grid">
+                <Field label={t("searchSender")} bind:value={filters.sender} required={false} disabled={busy} />
+                <Field label={t("searchRecipient")} bind:value={filters.recipient} required={false} disabled={busy} />
+                <Field label={t("searchStart")} type="date" bind:value={filters.start} required={false} disabled={busy} />
+                <Field label={t("searchEnd")} type="date" bind:value={filters.end} required={false} disabled={busy} />
+                {#each flagFilters as flag (flag.key)}
+                  <Dropdown label={t(flag.label)} selected={filters[flag.key]} change={(v) => (filters[flag.key] = v)} disabled={busy}
+                    options={[{value:"", name:t(flag.any)},{value:"yes", name:t(flag.yes)},{value:"no", name:t(flag.no)}]} />
+                {/each}
+              </div>
+            {/if}
+            {#if applied}
+              <Button variant="plain" size="small" disabled={busy} onclick={() => act(async () => { filters = emptyFilters(); await applySearch(); })}>{t("clearSearch")}</Button>
+            {/if}
+          </form>
         {/if}
-        {#if spf}
-          <details>
-            <summary>{t("inboundSpfTitle")}</summary>
-            <p>{t("inboundSpf_" + spf.identity)}{spf.domain ? " · " + spf.domain : ""}</p>
-            <p>{t("inboundSpf_" + spf.status)}</p>
-          </details>
-        {/if}
-        {#if dkim}
-          <details>
-            <summary>{t("dkimSignatures")}</summary>
-            {#each dkim as check}
-              <p>{check.domain ? check.domain + " · " : ""}{t("inboundDkim_" + check.status)}</p>
-            {:else}
-              <p>{t("inboundDkimUnsigned")}</p>
-            {/each}
-          </details>
-        {/if}
-        {#if attachments.length}
-          <section aria-label={t("attachments")}>
-            <h3>{t("attachments")}</h3>
-            <ul>
-              {#each attachments as part}<li>
-                  <a
-                    href={"/api/" +
-                      path +
-                      "/" +
-                      selected.uid +
-                      "/attachments/" +
-                      part.id}
-                    download={part.name}>{part.name}</a
-                  >
-                </li>{/each}
-            </ul>
-          </section>
-        {/if}
-        {#if linkWarnings.length}
-          <section aria-label={t("linkHostWarning")}>
-            <h3>{t("linkHostWarning")}</h3>
-            <ul>
-              {#each linkWarnings as [shown, actual]}
-                <li>{t("linkShownHost")} <bdi>{shown}</bdi> · {t("linkTargetHost")} <bdi>{actual}</bdi></li>
+        {#if error}
+          <div class="pane-error"><p role="alert">{t(error)}</p><Button onclick={() => act(refresh)}>{t("retry")}</Button></div>
+        {:else if !busy}
+          {#if folder?.name === "Drafts" && !applied && savedDrafts.length}
+            <ul class="messages">
+              {#each savedDrafts as d (d.id)}
+                <li><MailRow icon="audit" primary={d.subject || t("noSubject")} secondary={t("folderDrafts")}
+                  time="" datetime="" onclick={() => act(() => compose(d.id))}/></li>
               {/each}
             </ul>
-          </section>
-        {/if}
-        {#if html}
-          <Button variant="secondary" onclick={() => (formatted = !formatted)}>
-            {t(formatted ? "showTextBody" : "showFormattedBody")}
-          </Button>
-        {/if}
-        {#if formatted && html && hasImages}
-          {#if !showImages}<p>{t("externalImagePrivacy")}</p>{/if}
-          <Button variant="secondary" onclick={() => (showImages = !showImages)}>
-            {t(showImages ? "hideExternalImages" : "loadExternalImages")}
-          </Button>
-        {/if}
-        {#if formatted && html}<MailBodyFrame title={t("formattedBody")} {html}
-          imageView={showImages ? "/api/" + path + "/" + selected.uid + "/image-view" : undefined} />
-        {:else if text !== null}<div class="body">
-            {text}
-          </div>{:else if !busy && !error}<p>{t("previewUnavailable")}</p>{/if}
-        <div class="actions">
-          {#if folder?.name === "Drafts"}
-            <Button variant="secondary" disabled={busy} onclick={() => act(copyImapDraft)}>{t("editDraftCopy")}</Button>
+            {#if draftNext}<div class="more"><Button variant="secondary" disabled={busy} onclick={() => act(() => loadDrafts(true))}>{t("loadMore")}</Button></div>{/if}
           {/if}
-          <Button
-            variant="secondary"
-            disabled={busy}
-            onclick={() => act(() => reply(false))}>{t("replyMail")}</Button
-          >
-          <Button
-            variant="secondary"
-            disabled={busy}
-            onclick={() => act(() => reply(true))}>{t("replyAllMail")}</Button
-          >
-          <Button
-            variant="secondary"
-            disabled={busy || text === null}
-            onclick={() => act(() => forward())}>{t("forwardText")}</Button
-          >
+          {#if visibleItems.length}
+            <ul class="messages">
+              {#each visibleItems as m (m.uid)}
+                <li class:selected={selected?.uid === m.uid}><MailRow
+                  icon={folderIcon(folder?.name)}
+                  primary={m.subject || t("noSubject")}
+                  secondary={m.from_name ?? m.from_address ?? t("unknownSender")}
+                  time={new Date(m.internal_date * 1000).toLocaleString(lang)}
+                  datetime={new Date(m.internal_date * 1000).toISOString()}
+                  onclick={() => act(() => openMessage(m))}/></li>
+              {/each}
+            </ul>
+            {#if next && folder}<div class="more"><Button variant="secondary" disabled={busy} onclick={() => act(() => list(folder!, true))}>{t("loadMore")}</Button></div>{/if}
+          {:else if !(folder?.name === "Drafts" && !applied && savedDrafts.length)}
+            <p class="folder-empty">{t(applied ? "noMailMatches" : "emptyFolder")}</p>
+          {/if}
+        {/if}
+      </section>
+      {/snippet}
+      {#snippet reader()}
+      <section class="reading-pane" aria-label={t("message")}>
+        {#if selected}
+          <div class="reader-tools">
+            <span class="mobile-back"><Button size="small" variant="plain" icon="chevronLeft" disabled={busy} onclick={() => { selected = null; pane = "list"; }}>{t("back")}</Button></span>
+            <div class="reader-actions">
+              <Button size="small" variant="plain" icon="reply" disabled={busy} onclick={() => act(() => reply(false))}>{t("replyMail")}</Button>
+              {#if folder?.name !== "Trash"}
+                <Button size="small" variant="plain" icon="trash" destructive disabled={busy} onclick={() => act(() => fileMessage("trash"))}>{t("mailDelete")}</Button>
+              {:else}
+                <Button size="small" variant="plain" icon="trash" destructive disabled={busy} onclick={() => act(deletePermanently)}>{t("permanentDelete")}</Button>
+              {/if}
+            </div>
+          </div>
+          <header class="reader-head">
+            <h2 class="subject">{selected.subject || t("noSubject")}</h2>
+            <strong>{selected.from_name ? `${selected.from_name} <${selected.from_address ?? ""}>` : (selected.from_address ?? t("unknownSender"))}</strong>
+            <div class="reader-meta"><time datetime={new Date(selected.internal_date * 1000).toISOString()}>{new Date(selected.internal_date * 1000).toLocaleString(lang)}</time></div>
+          </header>
+          {#if dmarc}
+            <details>
+              <summary>{t("inboundDmarcTitle")}</summary>
+              <p>{dmarc.domain ? dmarc.domain + " · " : ""}{t("inboundDmarc_" + dmarc.status)}</p>
+              {#if dmarc.policy}<p>{t("inboundDmarcPolicy")} · {dmarc.policy}</p>{/if}
+            </details>
+          {/if}
+          {#if spf}
+            <details>
+              <summary>{t("inboundSpfTitle")}</summary>
+              <p>{t("inboundSpf_" + spf.identity)}{spf.domain ? " · " + spf.domain : ""}</p>
+              <p>{t("inboundSpf_" + spf.status)}</p>
+            </details>
+          {/if}
+          {#if dkim}
+            <details>
+              <summary>{t("dkimSignatures")}</summary>
+              {#each dkim as check}
+                <p>{check.domain ? check.domain + " · " : ""}{t("inboundDkim_" + check.status)}</p>
+              {:else}
+                <p>{t("inboundDkimUnsigned")}</p>
+              {/each}
+            </details>
+          {/if}
           {#if attachments.length}
-            <Button variant="secondary" disabled={busy} onclick={() => act(() => forward(true))}>{t("forwardFiles")}</Button>
+            <div class="attachments" aria-label={t("attachments")}>
+              <h3>{t("attachments")}</h3>
+              <ul>
+                {#each attachments as part}<li>
+                    <a href={"/api/" + path + "/" + selected.uid + "/attachments/" + part.id} download={part.name}>{part.name}</a>
+                  </li>{/each}
+              </ul>
+            </div>
           {/if}
-          <Button
-            variant="secondary"
-            disabled={busy}
-            onclick={() =>
-              act(() => flag(selected!, "read", !(selected!.flags & 1)))}
-            >{t(selected.flags & 1 ? "markUnread" : "markRead")}</Button
-          >
-          <Button
-            variant="secondary"
-            disabled={busy}
-            onclick={() =>
-              act(() => flag(selected!, "flagged", !(selected!.flags & 4)))}
-            >{t(selected.flags & 4 ? "unflag" : "flag")}</Button
-          >
-          <Button variant="secondary" disabled={busy} onclick={() => act(() => fileMessage("classification"))}>
-            {t(folder?.name === "Spam" ? "notSpam" : "reportSpam")}
-          </Button>
-          {#if folder?.name !== "Archive"}
-            <Button variant="secondary" disabled={busy} onclick={() => act(() => fileMessage("archive"))}>{t("archiveMessage")}</Button>
+          {#if linkWarnings.length}
+            <div class="warnings" aria-label={t("linkHostWarning")}>
+              <h3>{t("linkHostWarning")}</h3>
+              <ul>
+                {#each linkWarnings as [shown, actual]}
+                  <li>{t("linkShownHost")} <bdi>{shown}</bdi> · {t("linkTargetHost")} <bdi>{actual}</bdi></li>
+                {/each}
+              </ul>
+            </div>
           {/if}
-          {#if folder?.name !== "Trash"}
-            <Button
-              variant="secondary"
+          {#if html}
+            <div class="actions">
+              <Button size="small" variant="secondary" onclick={() => (formatted = !formatted)}>
+                {t(formatted ? "showTextBody" : "showFormattedBody")}
+              </Button>
+              {#if formatted && hasImages}
+                <Button size="small" variant="secondary" onclick={() => (showImages = !showImages)}>
+                  {t(showImages ? "hideExternalImages" : "loadExternalImages")}
+                </Button>
+              {/if}
+            </div>
+          {/if}
+          {#if formatted && html && hasImages && !showImages}<p class="meta">{t("externalImagePrivacy")}</p>{/if}
+          <div class="reader-body">
+            {#if formatted && html}<MailBodyFrame title={t("formattedBody")} {html}
+              imageView={showImages ? "/api/" + path + "/" + selected.uid + "/image-view" : undefined} />
+            {:else if text !== null}<pre class="body">{text}</pre>{:else if !busy && !error}<p>{t("previewUnavailable")}</p>{/if}
+          </div>
+          <div class="actions reader-more">
+            {#if folder?.name === "Drafts"}
+              <Button size="small" variant="secondary" disabled={busy} onclick={() => act(copyImapDraft)}>{t("editDraftCopy")}</Button>
+            {/if}
+            <Button size="small" variant="secondary" disabled={busy} onclick={() => act(() => reply(true))}>{t("replyAllMail")}</Button>
+            <Button size="small" variant="secondary" disabled={busy || text === null} onclick={() => act(() => forward())}>{t("forwardText")}</Button>
+            {#if attachments.length}
+              <Button size="small" variant="secondary" disabled={busy} onclick={() => act(() => forward(true))}>{t("forwardFiles")}</Button>
+            {/if}
+            <Button size="small" variant="secondary" disabled={busy} onclick={() => act(() => flag(selected!, "read", !(selected!.flags & 1)))}>
+              {t(selected.flags & 1 ? "markUnread" : "markRead")}
+            </Button>
+            <Button size="small" variant="secondary" disabled={busy} onclick={() => act(() => flag(selected!, "flagged", !(selected!.flags & 4)))}>
+              {t(selected.flags & 4 ? "unflag" : "flag")}
+            </Button>
+            <Button size="small" variant="secondary" disabled={busy} onclick={() => act(() => fileMessage("classification"))}>
+              {t(folder?.name === "Spam" ? "notSpam" : "reportSpam")}
+            </Button>
+            {#if folder?.name !== "Archive"}
+              <Button size="small" variant="secondary" disabled={busy} onclick={() => act(() => fileMessage("archive"))}>{t("archiveMessage")}</Button>
+            {/if}
+            <Dropdown
+              size="small"
+              options={[
+                { value: "", name: t("destination") },
+                ...folders
+                  .filter((f) => f.id !== folder?.id)
+                  .map((f) => ({
+                    value: String(f.id),
+                    name: folderName(f.name),
+                  })),
+              ]}
+              selected={destination}
+              label={t("destination")}
               disabled={busy}
-              onclick={() => act(() => fileMessage("trash"))}>{t("moveToTrash")}</Button
-            >
-          {:else}
-            <Button
-              variant="secondary"
-              disabled={busy}
-              onclick={() => act(deletePermanently)}
-              >{t("permanentDelete")}</Button
-            >
-          {/if}
-          <Dropdown
-            options={[
-              { value: "", name: t("destination") },
-              ...folders
-                .filter((f) => f.id !== folder?.id)
-                .map((f) => ({
-                  value: String(f.id),
-                  name: folderName(f.name),
-                })),
-            ]}
-            selected={destination}
-            label={t("destination")}
-            disabled={busy}
-            change={(v) => (destination = v)}
-          />
-          <Button
-            variant="secondary"
-            disabled={busy || !destination}
-            onclick={() => act(() => transfer("move"))}>{t("moveMail")}</Button
-          >
-          <Button
-            variant="secondary"
-            disabled={busy || !destination}
-            onclick={() => act(() => transfer("copy"))}>{t("copyMail")}</Button
-          >
-          <a
-            href={"/api/" + path + "/" + selected.uid + "/original"}
-            download="message.eml">{t("downloadMail")}</a
-          >
-        </div>
-      {:else}<p>{t("selectMail")}</p>{/if}
-    </section>
-  </div>
-  {#if busy}<p role="status" class="loading-message">{t("loading")}</p>{/if}
-  {#if error}<p role="alert">
-      {t(error)}
-      <Button variant="secondary" onclick={() => act(refresh)}
-        >{t("retry")}</Button
-      >
-    </p>{/if}
-{/if}
+              change={(v) => (destination = v)}
+            />
+            <Button size="small" variant="secondary" disabled={busy || !destination} onclick={() => act(() => transfer("move"))}>{t("moveMail")}</Button>
+            <Button size="small" variant="secondary" disabled={busy || !destination} onclick={() => act(() => transfer("copy"))}>{t("copyMail")}</Button>
+            <a href={"/api/" + path + "/" + selected.uid + "/original"} download="message.eml">{t("downloadMail")}</a>
+          </div>
+        {/if}
+      </section>
+      {/snippet}
+    </MailSplit>
+  {/if}
+</div>
 
 <style>
-  .signature {
-    display: grid;
-    gap: var(--space-lg);
-    padding: var(--space-xl);
-  }
-  /* 목록과 미리 보기 두 칸이다. 폴더는 목록 위 칩으로 고르고, '메일함' 칸(폴더 관리)은 열었을 때만 목록 자리에 보인다. */
-  .mail {
-    display: grid;
-    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-    overflow-wrap: anywhere;
-  }
-  .mail nav,
-  .mail[data-pane="folders"] .list {
-    display: none;
-  }
-  .mail[data-pane="folders"] nav {
-    display: block;
-  }
-  nav,
-  section {
-    min-width: 0;
-    padding: var(--space-lg);
-  }
-  nav {
-    background: var(--color-surface);
-  }
-  section + section {
-    border-inline-start: var(--size-border) solid var(--color-border);
-  }
-  h2 {
-    font-size: var(--text-title-size);
-    margin: 0 0 var(--space-lg);
-  }
-  small,
-  strong {
-    display: block;
-  }
-  .body {
-    white-space: pre-wrap;
-    margin: var(--space-xl) 0;
-    color: var(--color-text);
-  }
-  .head {
+  .status-note { margin: 0; color: var(--color-text-secondary); }
+  .head-tools,
+  .actions {
     display: flex;
     align-items: center;
+    flex-wrap: wrap;
+    gap: var(--space-xs);
+  }
+  .reader-more {
+    padding-top: var(--space-md);
+    border-top: var(--size-border) solid var(--color-divider);
+  }
+  .more {
+    display: flex;
+    justify-content: center;
+    padding-block: var(--space-md);
+  }
+  .search-form {
+    display: grid;
     gap: var(--space-sm);
-    min-width: 0;
-    margin-bottom: var(--space-lg);
+    padding: var(--space-sm);
+    border-bottom: var(--size-border) solid var(--color-divider);
   }
   .query {
     display: flex;
-    align-items: flex-end;
+    align-items: center;
     gap: var(--space-sm);
     min-width: 0;
   }
   .query > :global(.field) {
     flex: 1;
   }
-  .query > :global(.DesignButton) {
-    flex: none;
+  .filter-grid {
+    display: grid;
+    gap: var(--space-sm);
+    grid-template-columns: repeat(auto-fit, minmax(calc(var(--space-xxxl) * 4), 1fr));
   }
-  .chips {
-    margin-bottom: var(--space-lg);
+  .subject {
+    margin: 0;
+    font-size: var(--text-title-size);
+    line-height: var(--text-title-line);
+    font-weight: var(--text-title-weight);
   }
-  .back {
-    display: none;
+  .meta {
+    margin: 0;
+    color: var(--color-text-secondary);
   }
-  @media (max-width: 1023px) {
-    .mail {
-      grid-template-columns: minmax(0, 1fr);
-    }
-    .preview {
-      display: none;
-    }
-    .mail[data-pane="preview"] .preview,
-    .back {
-      display: block;
-    }
-    .mail[data-pane="preview"] .list {
-      display: none;
-    }
+  .body {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font: inherit;
+    margin: 0;
+    color: var(--color-text);
   }
-  @media (max-width: 599px) {
-    .mail {
-      display: block;
-    }
-    .mail nav,
-    .mail .list,
-    .mail .preview {
-      display: none;
-    }
-    .mail[data-pane="folders"] nav,
-    .mail[data-pane="list"] .list,
-    .mail[data-pane="preview"] .preview {
-      display: block;
-    }
-    .chips {
-      margin: 0 calc(var(--space-lg) * -1) var(--space-lg);
-      padding: 0 var(--space-lg);
-    }
-    /* 쓰기 단추는 목록 오른쪽 아래, 탭 막대 바로 위에 떠 있다. */
-    .compose {
-      position: fixed;
-      z-index: 2;
-      inset-inline-end: var(--space-lg);
-      bottom: calc(var(--tab-bar-height, 0px) + var(--space-lg));
-      margin: 0;
-      border-radius: var(--button-radius);
-      box-shadow: var(--shadow-mid);
-    }
+  .signature {
+    display: grid;
+    gap: var(--space-lg);
   }
 </style>

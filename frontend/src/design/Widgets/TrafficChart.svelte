@@ -1,6 +1,6 @@
 <script lang="ts">
   import { trafficDate, trafficKinds, type DailyTraffic } from "./TrafficTable.svelte";
-  let {days, lang, t}: {days: DailyTraffic[]; lang: string; t: (key: string) => string} = $props();
+  let {days, lang, t, monthly = false, totalLabel}: {days: DailyTraffic[]; monthly?: boolean; totalLabel: string; lang: string; t: (key: string) => string} = $props();
   // 축 눈금이 1·2·5 단위로 떨어지도록 최댓값을 올림한다.
   function niceCeiling(value: number) {
     if (value <= 4) return 4;
@@ -25,7 +25,7 @@
 </script>
 
 <div class="TrafficChart">
-  <ul class="legend" aria-label={t("trafficWeekTotal")}>
+  <ul class="legend" aria-label={totalLabel}>
     {#each trafficKinds as kind, k}
       <li>
         <span class="swatch k{k}" aria-hidden="true"></span>
@@ -58,7 +58,7 @@
         <div class="tip" bind:offsetWidth={tipWidth} bind:offsetHeight={tipHeight}
           style:--x={pointerX + "px"} style:--y={pointerY + "px"}
           style:--w={tipWidth + "px"} style:--h={tipHeight + "px"}>
-          <strong>{trafficDate(day, lang)}</strong>
+          <strong>{trafficDate(day, lang, monthly)}</strong>
           {#each trafficKinds as kind, k}
             <span class="tip-row"><span class="swatch k{k}"></span>{t("traffic_" + kind)}
               <b>{day[kind] === null ? t("overviewUnknown") : day[kind]!.toLocaleString(lang)}</b></span>
@@ -67,7 +67,7 @@
       {/if}
     </div>
     <div class="labels" style:grid-template-columns={"repeat(" + Math.max(1, days.length) + ", minmax(0, 1fr))"}>
-      {#each days as day (day.utc_day)}<span>{trafficDate(day, lang)}</span>{/each}
+      {#each days as day (day.utc_day)}<span>{trafficDate(day, lang, monthly)}</span>{/each}
     </div>
   </div>
 </div>

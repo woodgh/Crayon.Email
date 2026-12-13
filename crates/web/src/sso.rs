@@ -1,0 +1,443 @@
+//! OpenID Connect sign-in (authorization code flow with PKCE).
+//!
+//! The ID token comes straight from the provider's token endpoint over verified TLS,
+//! which OpenID Connect Core 3.1.3.7 accepts in place of checking its signature.
+//! Issuer, audience, expiry and nonce are still checked.
+use super::request::id;
+use super::{Api, ApiError, COOKIE, Payload, payload, token, work};
+use axum::{
+    Json, Router,
+    body::{Body, to_bytes},
+    extract::{Path, Query, State},
+    http::{HeaderMap, Method, Request, StatusCode, Uri, header},
+    response::{IntoResponse, Response},
+    routing::{delete, get},
+};
+use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+use hyper_rustls::HttpsConnectorBuilder;
+use hyper_util::{client::legacy::Client, rt::TokioExecutor};
+use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
+use rmail_core::{MailCore, SessionToken, SsoChoice, SsoProviderView, Store};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use std::{
+    collections::HashMap,
+    sync::{LazyLock, Mutex},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+};
+
+/// Binds the provider's redirect back to the browser that started it.
+const STATE_COOKIE: &str = "__Host-rmail-sso";
+const PENDING_TTL: Duration = Duration::from_secs(600);
+
+/// One sign-in waiting for the provider to redirect back, keyed by `state`.
+struct Pending {
+    provider: i64,
+    issuer: String,
+    token_endpoint: String,
+    redirect_uri: String,
+    nonce: String,
+    verifier: String,
+    started: Instant,
+}
+static PENDING: LazyLock<Mutex<HashMap<String, Pending>>> = LazyLock::new(Mutex::default);
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NewProvider {
+    name: String,
+    issuer: String,
+    client_id: String,
+    client_secret: String,
+}
+#[derive(Deserialize)]
+struct Callback {
+    code: Option<String>,
+    state: Option<String>,
+    error: Option<String>,
+}
+#[derive(Deserialize)]
+struct Discovery {
+    issuer: String,
+    authorization_endpoint: String,
+    token_endpoint: String,
+}
+
+pub fn routes<S: Store>() -> Router<MailCore<S>> {
+    Router::new()
+        .route("/api/sso", get(choices::<S>))
+        .route("/api/sso/{provider}/start", get(start::<S>))
+        .route("/api/sso/callback", get(callback::<S>))
+        .route("/api/system/sso", get(settings::<S>).post(add::<S>))
+        .route("/api/system/sso/{provider}", delete(remove::<S>))
+}
+
+async fn choices<S: Store>(State(core): State<MailCore<S>>) -> Api<Json<Vec<SsoChoice>>> {
+    work(move || Ok(Json(core.sso_choices()?))).await
+}
+
+/// The address the provider must redirect to, as seen by this browser.
+fn redirect_uri(headers: &HeaderMap) -> Option<String> {
+    let host = headers.get(header::HOST)?.to_str().ok()?;
+    (!host.is_empty() && !host.contains(['/', '?', '#', ' ', '@']))
+        .then(|| format!("https://{host}/api/sso/callback"))
+}
+
+fn random() -> String {
+    SessionToken::generate().bearer().to_owned()
+}
+
+/// Sends the browser back to the sign-in screen with an error code it can show.
+fn fail(code: &str) -> Response {
+    (
+        StatusCode::SEE_OTHER,
+        [
+            (header::LOCATION, format!("/?sso_error={code}")),
+            (header::SET_COOKIE, clear_state_cookie()),
+        ],
+    )
+        .into_response()
+}
+fn clear_state_cookie() -> String {
+    format!("{STATE_COOKIE}=; Max-Age=0; Path=/; Secure; HttpOnly; SameSite=Lax")
+}
+
+fn https_client() -> Option<Client<hyper_rustls::HttpsConnector<hyper_util::client::legacy::connect::HttpConnector>, Body>> {
+    let connector = HttpsConnectorBuilder::new()
+        .try_with_platform_verifier()
+        .ok()?
+        .https_only()
+        .enable_http1()
+        .build();
+    Some(Client::builder(TokioExecutor::new()).build(connector))
+}
+
+/// Sends one request to the provider and parses a JSON reply of at most 64 KiB.
+async fn fetch_json<T: serde::de::DeserializeOwned>(request: Request<Body>) -> Option<T> {
+    let client = https_client()?;
+    let reply = tokio::time::timeout(Duration::from_secs(10), client.request(request))
+        .await
+        .ok()?
+        .ok()?;
+    if !reply.status().is_success() {
+        return None;
+    }
+    let bytes = to_bytes(Body::new(reply.into_body()), 65536).await.ok()?;
+    serde_json::from_slice(&bytes).ok()
+}
+
+async fn discover(issuer: &str) -> Option<Discovery> {
+    let uri: Uri = format!("{issuer}/.well-known/openid-configuration")
+        .parse()
+        .ok()?;
+    let request = Request::get(uri)
+        .header(header::ACCEPT, "application/json")
+        .body(Body::empty())
+        .ok()?;
+    let found: Discovery = fetch_json(request).await?;
+    // The document must describe the configured issuer and keep both endpoints on HTTPS.
+    (found.issuer.trim_end_matches('/') == issuer
+        && found.authorization_endpoint.starts_with("https://")
+        && found.token_endpoint.starts_with("https://"))
+    .then_some(found)
+}
+
+fn encode(value: &str) -> String {
+    utf8_percent_encode(value, NON_ALPHANUMERIC).to_string()
+}
+
+async fn start<S: Store>(
+    State(core): State<MailCore<S>>,
+    Path(provider): Path<String>,
+    headers: HeaderMap,
+) -> Response {
+    let Ok(provider) = id(&provider, "invalid_provider_id") else {
+        return fail("sso_failed");
+    };
+    let Some(redirect_uri) = redirect_uri(&headers) else {
+        return fail("sso_failed");
+    };
+    let Ok(settings) = work(move || Ok(core.sso_provider(provider)?)).await else {
+        return fail("sso_failed");
+    };
+    let Some(found) = discover(&settings.issuer).await else {
+        return fail("sso_unreachable");
+    };
+    let (state, nonce, verifier) = (random(), random(), random());
+    let challenge = URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()));
+    let separator = if found.authorization_endpoint.contains('?') { '&' } else { '?' };
+    let location = format!(
+        "{}{separator}response_type=code&client_id={}&redirect_uri={}&scope=openid%20email&state={state}&nonce={nonce}&code_challenge={challenge}&code_challenge_method=S256",
+        found.authorization_endpoint,
+        encode(&settings.client_id),
+        encode(&redirect_uri),
+    );
+    {
+        let Ok(mut pending) = PENDING.lock() else {
+            return fail("sso_failed");
+        };
+        pending.retain(|_, p| p.started.elapsed() < PENDING_TTL);
+        if pending.len() >= 1024 {
+            return fail("sso_busy");
+        }
+        pending.insert(
+            state.clone(),
+            Pending {
+                provider,
+                issuer: settings.issuer,
+                token_endpoint: found.token_endpoint,
+                redirect_uri,
+                nonce,
+                verifier,
+                started: Instant::now(),
+            },
+        );
+    }
+    (
+        StatusCode::SEE_OTHER,
+        [
+            (header::LOCATION, location),
+            (
+                header::SET_COOKIE,
+                format!(
+                    "{STATE_COOKIE}={state}; Max-Age=600; Path=/; Secure; HttpOnly; SameSite=Lax"
+                ),
+            ),
+        ],
+    )
+        .into_response()
+}
+
+fn state_cookie(headers: &HeaderMap) -> Option<&str> {
+    headers
+        .get_all(header::COOKIE)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .flat_map(|v| v.split(';'))
+        .find_map(|pair| pair.trim().strip_prefix(STATE_COOKIE)?.strip_prefix('='))
+}
+
+/// Reads the ID token's claims. The token came from the token endpoint over TLS.
+fn claims(id_token: &str) -> Option<Value> {
+    let mut parts = id_token.split('.');
+    let (_header, body) = (parts.next()?, parts.next()?);
+    parts.next()?;
+    serde_json::from_slice(&URL_SAFE_NO_PAD.decode(body.trim_end_matches('=')).ok()?).ok()
+}
+
+/// Checks the claims for this sign-in and returns the verified e-mail address.
+fn verified_email(claims: &Value, pending: &Pending, client_id: &str) -> Option<String> {
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_secs() as i64;
+    let audience_ok = match &claims["aud"] {
+        Value::String(aud) => aud == client_id,
+        Value::Array(list) => {
+            list.iter().any(|a| a == client_id)
+                && (list.len() == 1 || claims["azp"].as_str() == Some(client_id))
+        }
+        _ => false,
+    };
+    let fresh = claims["exp"].as_i64().is_some_and(|exp| exp > now - 60);
+    let issuer_ok = claims["iss"].as_str().map(|i| i.trim_end_matches('/')) == Some(&pending.issuer);
+    let nonce_ok = claims["nonce"].as_str() == Some(&pending.nonce);
+    // Providers that report e-mail verification must say it is verified.
+    let email_ok = claims["email_verified"]
+        .as_bool()
+        .or_else(|| claims["email_verified"].as_str().map(|s| s == "true"))
+        .unwrap_or(true);
+    (audience_ok && fresh && issuer_ok && nonce_ok && email_ok)
+        .then(|| claims["email"].as_str().map(str::to_owned))
+        .flatten()
+}
+
+async fn callback<S: Store>(
+    State(core): State<MailCore<S>>,
+    headers: HeaderMap,
+    Query(reply): Query<Callback>,
+) -> Response {
+    let Some(state) = reply.state else {
+        return fail("sso_failed");
+    };
+    // The state must belong to this browser and be used once.
+    if state_cookie(&headers) != Some(state.as_str()) {
+        return fail("sso_expired");
+    }
+    let Some(pending) = PENDING
+        .lock()
+        .ok()
+        .and_then(|mut p| p.remove(&state))
+        .filter(|p| p.started.elapsed() < PENDING_TTL)
+    else {
+        return fail("sso_expired");
+    };
+    if reply.error.is_some() {
+        return fail("sso_cancelled");
+    }
+    let Some(code) = reply.code else {
+        return fail("sso_failed");
+    };
+    let reader = core.clone();
+    let provider = pending.provider;
+    let Ok(settings) = work(move || Ok(reader.sso_provider(provider)?)).await else {
+        return fail("sso_failed");
+    };
+    let form = format!(
+        "grant_type=authorization_code&code={}&redirect_uri={}&client_id={}&client_secret={}&code_verifier={}",
+        encode(&code),
+        encode(&pending.redirect_uri),
+        encode(&settings.client_id),
+        encode(&settings.client_secret),
+        encode(&pending.verifier),
+    );
+    let Ok(uri) = pending.token_endpoint.parse::<Uri>() else {
+        return fail("sso_failed");
+    };
+    let Ok(request) = Request::builder()
+        .method(Method::POST)
+        .uri(uri)
+        .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+        .header(header::ACCEPT, "application/json")
+        .body(Body::from(form))
+    else {
+        return fail("sso_failed");
+    };
+    let Some(tokens) = fetch_json::<Value>(request).await else {
+        return fail("sso_unreachable");
+    };
+    let Some(email) = tokens["id_token"]
+        .as_str()
+        .and_then(claims)
+        .and_then(|c| verified_email(&c, &pending, &settings.client_id))
+    else {
+        return fail("sso_failed");
+    };
+    match work(move || Ok(core.sso_login(&email)?)).await {
+        Ok(session) => {
+            let mut response = (StatusCode::SEE_OTHER, [(header::LOCATION, "/")]).into_response();
+            let headers = response.headers_mut();
+            for cookie in [
+                format!(
+                    "{COOKIE}={}; Path=/; Secure; HttpOnly; SameSite=Strict",
+                    session.bearer()
+                ),
+                clear_state_cookie(),
+            ] {
+                if let Ok(value) = cookie.parse() {
+                    headers.append(header::SET_COOKIE, value);
+                }
+            }
+            response
+        }
+        Err(ApiError(_, "factor_required")) => fail("sso_factor"),
+        Err(_) => fail("sso_no_account"),
+    }
+}
+
+async fn settings<S: Store>(
+    State(core): State<MailCore<S>>,
+    headers: HeaderMap,
+) -> Api<Json<Value>> {
+    let session = token(&headers)?;
+    let callback = redirect_uri(&headers);
+    work(move || {
+        let providers: Vec<SsoProviderView> = core.sso_settings(&session)?;
+        Ok(Json(json!({ "providers": providers, "redirect_uri": callback })))
+    })
+    .await
+}
+async fn add<S: Store>(
+    State(core): State<MailCore<S>>,
+    headers: HeaderMap,
+    data: Payload<NewProvider>,
+) -> Api<(StatusCode, Json<Value>)> {
+    let session = token(&headers)?;
+    let new = payload(data)?;
+    let issuer = rmail_core::normalize_issuer(&new.issuer)?;
+    // Refuse settings that cannot work: the issuer must publish its OpenID configuration.
+    if discover(&issuer).await.is_none() {
+        return Err(ApiError(StatusCode::BAD_REQUEST, "sso_discovery_failed"));
+    }
+    work(move || {
+        let id = core.add_sso_provider(
+            &session,
+            &new.name,
+            &issuer,
+            &new.client_id,
+            &new.client_secret,
+        )?;
+        Ok((StatusCode::CREATED, Json(json!({ "id": id }))))
+    })
+    .await
+}
+async fn remove<S: Store>(
+    State(core): State<MailCore<S>>,
+    Path(provider): Path<String>,
+    headers: HeaderMap,
+) -> Api<StatusCode> {
+    let session = token(&headers)?;
+    let provider = id(&provider, "invalid_provider_id")?;
+    work(move || {
+        core.remove_sso_provider(&session, provider)?;
+        Ok(StatusCode::NO_CONTENT)
+    })
+    .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn pending() -> Pending {
+        Pending {
+            provider: 1,
+            issuer: "https://id.example.com".into(),
+            token_endpoint: "https://id.example.com/token".into(),
+            redirect_uri: "https://mail.example.com/api/sso/callback".into(),
+            nonce: "n-1".into(),
+            verifier: "v".into(),
+            started: Instant::now(),
+        }
+    }
+    fn token(claims: Value) -> String {
+        format!("e30.{}.sig", URL_SAFE_NO_PAD.encode(claims.to_string()))
+    }
+    fn later() -> i64 {
+        SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs() as i64 + 300
+    }
+
+    #[test]
+    fn accepts_only_matching_fresh_verified_claims() {
+        let good = json!({"iss":"https://id.example.com/","aud":"app","exp":later(),"nonce":"n-1",
+            "email":"carol@tweety.email","email_verified":true});
+        let read = |v: Value| claims(&token(v)).and_then(|c| verified_email(&c, &pending(), "app"));
+        assert_eq!(read(good.clone()).as_deref(), Some("carol@tweety.email"));
+        for (key, value) in [
+            ("iss", json!("https://evil.example.com")),
+            ("aud", json!("other")),
+            ("exp", json!(1)),
+            ("nonce", json!("n-2")),
+            ("email_verified", json!(false)),
+        ] {
+            let mut bad = good.clone();
+            bad[key] = value;
+            assert_eq!(read(bad), None, "{key}");
+        }
+        let mut many = good.clone();
+        many["aud"] = json!(["app", "other"]);
+        assert_eq!(read(many.clone()), None);
+        many["azp"] = json!("app");
+        assert!(read(many).is_some());
+    }
+
+    #[test]
+    fn redirect_uri_comes_from_a_plain_host() {
+        let mut headers = HeaderMap::new();
+        headers.insert(header::HOST, "bckim-mac.example.ts.net:8443".parse().unwrap());
+        assert_eq!(
+            redirect_uri(&headers).as_deref(),
+            Some("https://bckim-mac.example.ts.net:8443/api/sso/callback")
+        );
+        headers.insert(header::HOST, "evil.com/x".parse().unwrap());
+        assert_eq!(redirect_uri(&headers), None);
+    }
+}

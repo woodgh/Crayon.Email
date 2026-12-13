@@ -1,21 +1,34 @@
+<script module lang="ts">
+  /** 관리자 메일함 폴더. 바깥 메뉴(사이드바)가 이 순서로 보여 준다. */
+  export const adminFolders = [
+    {id:"Inbox",icon:"mailbox"}, {id:"Outbox",icon:"clock"}, {id:"Sent",icon:"send"},
+    {id:"Spam",icon:"security"}, {id:"Trash",icon:"trash"}
+  ] as const;
+</script>
+
 <script lang="ts">
+  import "./outlook.css";
+  import MailSplit from "./MailSplit.svelte";
   import PageTitle from "../design/Widgets/PageTitle.svelte";
   import {onMount} from "svelte";
   import {api, ApiError, type Page} from "../services/api";
   import type {Domain} from "../services/domain-directory";
-  import Card from "../design/DesignCard.svelte";
-  import NavList from "../design/DesignNavList.svelte";
-  import DomainDropdown from "../domains/DomainDropdown.svelte";
+  import Pagination from "../design/Widgets/Pagination.svelte";
+  import MailRow from "../design/Widgets/MailRow.svelte";
+  import { formatBytes } from "../services/format";
   import Button from "../design/DesignButton.svelte";
-  let {t,lang}:{t:(key:string)=>string;lang:string}=$props();
-  const folders = [
-    {id:"Inbox",icon:"mailbox"}, {id:"Outbox",icon:"clock"}, {id:"Sent",icon:"send"},
-    {id:"Spam",icon:"security"}, {id:"Trash",icon:"trash"}
-  ] as const;
+  let {t,lang,initial,readOnly=false,initialDomain="",view=$bindable()}:{t:(key:string)=>string;lang:string;
+    /** 처음 열 때 거를 도메인 id(빈 값은 전체). */
+    initialDomain?:string; readOnly?:boolean;
+    /** 처음 열 때 보일 화면: "compose"(새 메일) 또는 폴더 이름. */
+    initial?:string;
+    /** 지금 보이는 화면("compose" 또는 폴더 이름). 바깥 메뉴의 현재 표시에 쓴다. */
+    view?:string}=$props();
   import Outbox from "./Outbox.svelte";
   import AdminComposer from "./AdminComposer.svelte";
   let reply=$state<{from:string;to:string;subject:string;quote:string}|null>(null);
   let composer=$state<ReturnType<typeof AdminComposer>>();
+  let outbox=$state<ReturnType<typeof Outbox>>();
   export function canLeave(){return composer?.canLeave()??true}
   function leaveComposer(){
     if(!canLeave())return false;
@@ -34,7 +47,6 @@
   }
   let composing=$state(false), submitted=$state(false);
   import BodyFrame from "./MailBodyFrame.svelte";
-  import Icon from "../design/DesignIcon.svelte";
   type Entry={uid:number;mailbox:number;address:string;date:number;bytes:number};
   let domains=$state<Domain[]>([]), domain=$state(""), folder=$state("Inbox"), offset=$state(0);
   let busy=$state(true), error=$state(""), more=$state(false), entries=$state<Entry[]>([]);
@@ -44,14 +56,17 @@
   function selectEntry(entry:Entry|null){
     selected=entry;body=null;readError="";
   }
+  let bodyBusy=$state(false);
   async function openBody(){
-    if(!selected || busy)return;
-    busy=true;readError="";
+    if(!selected)return;
+    const target=selected;
+    bodyBusy=true;readError="";
     try{
-      body=await api<Preview>("admin/mailbox/"+selected.mailbox+"/"+selected.uid+"/preview");
+      const result=await api<Preview>("admin/mailbox/"+target.mailbox+"/"+target.uid+"/preview");
+      if(selected?.mailbox===target.mailbox && selected?.uid===target.uid)body=result;
     }catch(e){
-      readError=e instanceof ApiError?e.code:"network";
-    }finally{busy=false}
+      if(selected?.mailbox===target.mailbox && selected?.uid===target.uid)readError=e instanceof ApiError?e.code:"network";
+    }finally{bodyBusy=false}
   }
   let pageSize=$state(10);
   async function messageAction(action:"delete"|"reply"|"restore"){
@@ -75,8 +90,10 @@
     }catch(e){readError=e instanceof ApiError?e.code:"network"}
     finally{busy=false}
   }
-  let domainsLoaded=false;
+  let domainsLoaded=$state(false);
+  let loadVersion = 0;
   async function load(){
+    const version = ++loadVersion;
     selectEntry(null);busy=true;error="";entries=[];more=false;
     try {
       if(!domainsLoaded){
@@ -86,112 +103,119 @@
           const page:Page<Domain>=await api("domains"+(after===null?"":"?after="+after));
           list.push(...page.items);after=page.next;
         } while(after!==null);
+        if(version !== loadVersion)return;
         domains=list;domainsLoaded=true;
       }
       if(folder==="Outbox")return;
       const query=new URLSearchParams({folder,offset:String(offset)});
       if(domain)query.set("domain",domain);
       const page=await api<{items:Entry[];more:boolean;page_size:number}>("admin/mailbox?"+query);
+      if(version !== loadVersion)return;
       entries=page.items;more=page.more;pageSize=page.page_size;
-    } catch(e){error=e instanceof ApiError?e.code:"network"}
-    finally{busy=false}
+    } catch(e){if(version === loadVersion)error=e instanceof ApiError?e.code:"network"}
+    finally{if(version === loadVersion)busy=false}
   }
-  onMount(()=>{void load()});
+  /** 바깥(사이드바)에서 새 메일 또는 폴더를 연다. 쓰던 메일이 있으면 확인을 거친다. */
+  export function open(name:string){
+    if(name==="compose"){if(composing)return;selectEntry(null);reply=null;startCompose();return}
+    if(!leaveComposer())return;
+    folder=name;offset=0;void load();
+  }
+  /** 바깥(사이드바 도메인 선택)에서 거를 도메인을 바꾼다. 쓰던 메일이 있으면 확인을 거친다. 바꿨으면 true. */
+  export function filter(value:string){
+    if(value===domain)return true;
+    if(!leaveComposer())return false;
+    domain=value;offset=0;void load();
+    return true;
+  }
+  $effect(()=>{view=composing?"compose":folder});
+  onMount(()=>{
+    domain=initialDomain;
+    if(initial==="compose")startCompose();
+    else if(initial)folder=initial;
+    void load();
+  });
 </script>
 <div class="stack mailbox-page">
   <PageTitle title={t("mailbox")}/>
-  <Card flush>
-  <div class="mail-layout" class:writing={composing} style:--page-rows={pageSize}>
-  <nav aria-label={t("mailbox")}>
-    <DomainDropdown variant="quiet" label={t("domains")} options={[{value:"",name:t("mailboxAllDomains")},...domains.map(d=>({value:String(d.id),name:d.name}))]} selected={domain} disabled={busy} change={v=>{if(v===domain || !leaveComposer())return;domain=v;offset=0;void load()}}/>
-    <NavList kind="button" compactRow label={t("mailbox")} current={composing?"compose":folder} disabled={busy}
-      items={[{id:"compose",text:t("newMail"),icon:"compose"},...folders.map(item=>({...item,text:t("folder"+item.id)}))]}
-      select={name=>{
-        if(name==="compose"){if(composing)return;selectEntry(null);reply=null;startCompose();return}
-        if(!leaveComposer())return;
-        folder=name;offset=0;void load();
-      }}/>
-  </nav>
-  <section aria-live="polite" aria-label={t("folder"+folder)}>
-  {#if submitted}<p role="status">{t("mailSubmitted")}</p>{/if}
-  {#if composing}<AdminComposer bind:this={composer} {reply} {domains} scope={domain} {t} close={sent=>{composing=false;submitted=sent;if(sent){folder="Sent";offset=0;void load()}}}/>
-  {:else if selected}
-    <div class="reader-tools"><Button size="small" variant="plain" icon="chevronLeft" disabled={busy} onclick={()=>selectEntry(null)}>{t("back")}</Button>
-      <div class="reader-actions">
-        <Button size="small" variant="plain" icon="trash" destructive disabled={busy} onclick={()=>messageAction("delete")}>{t("mailDelete")}</Button>
-        {#if folder==="Trash"}<Button size="small" variant="plain" icon="refresh" disabled={busy} onclick={()=>messageAction("restore")}>{t("restoreMail")}</Button>
-        {:else}<Button size="small" variant="plain" icon="reply" disabled={busy} onclick={()=>messageAction("reply")}>{t("replyMail")}</Button>{/if}
-      </div>
-    </div>
-    {#if body && readError}<p role="alert">{t(readError)}</p>{/if}
-    <strong>{selected.address}</strong>
-    {#if body}
-      {#if body.html}<BodyFrame title={t("message")} html={body.html}/>
-      {:else}<pre>{body.text || t("mailBodyEmpty")}</pre>{/if}
-    {:else if busy}<!-- The shared loading indicator is shown while the request is pending. -->
-    {:else}
-      <p role="alert">{t(readError)}</p><Button onclick={openBody}>{t("retry")}</Button>
-    {/if}
-  {:else if busy}<!-- The shared loading indicator is shown while the request is pending. -->
-  {:else if error}<p role="alert">{t(error)}</p><Button onclick={load}>{t("retry")}</Button>
-  {:else if folder==="Outbox"}
-    {#key domain}<Outbox {domain} {lang} {t}/>{/key}
-  {:else if !entries.length}<p class="folder-empty">{t("emptyFolder")}</p>
-  {:else}<ul class="messages">
-    {#each entries as entry (entry.mailbox+"-"+entry.uid)}
-      <li><button class="message-row" onclick={()=>{selectEntry(entry);void openBody()}}>
-        <span class="mark"><Icon name="mailbox"/></span>
-        <strong class="address">{entry.address}</strong>
-        <time class="metadata" datetime={new Date(entry.date*1000).toISOString()}>{new Date(entry.date*1000).toLocaleString(lang)}</time>
-        <Icon name="chevronRight"/>
-      </button></li>
-    {/each}
-  </ul>{/if}
-  {#if !composing && !selected && (offset || more)}<div class="actions pagination">
-    <Button disabled={busy||offset===0} onclick={()=>{offset-=pageSize;void load()}}>{t("queuePreviousShort")}</Button>
-    <span aria-current="page">{(1+offset/pageSize).toLocaleString(lang)}</span>
-    <Button disabled={busy||!more} onclick={()=>{offset+=pageSize;void load()}}>{t("queueNextShort")}</Button>
-  </div>{/if}
-  </section>
-  </div>
-  </Card>
+  {#if submitted}<p class="status-note" role="status">{t("mailSubmitted")}</p>{/if}
+  {#if composing && !domainsLoaded}
+    {#if error}<p role="alert">{t(error)}</p><Button onclick={load}>{t("retry")}</Button>
+    {:else}<p role="status">{t("loading")}</p>{/if}
+  {:else if composing}
+    <AdminComposer bind:this={composer} {reply} {domains} scope={domain} {t} close={sent=>{composing=false;submitted=sent;if(sent){folder="Sent";offset=0;void load()}}}/>
+  {:else}
+    <!-- 모든 폴더(받은·보낼·보낸·스팸·휴지통)가 같은 아웃룩 2단 분할 스타일을 쓴다. -->
+    <MailSplit selected={!!selected} label={t("folder"+folder)}>
+      {#snippet messageList()}
+      <section class="list-pane" aria-live="polite" aria-label={t("folder"+folder)}>
+        <div class="list-head">
+          <h2>{t("folder"+folder)}</h2>
+          <Button variant="plain" size="small" icon="refresh" label={t("refreshMail")} disabled={busy}
+            onclick={()=>folder==="Outbox" ? outbox?.reload() : void load()}/>
+        </div>
+        {#if folder==="Outbox"}
+          {#key domain}<Outbox bind:this={outbox} {domain} {lang} {t}/>{/key}
+        {:else if busy}
+          <p class="folder-empty">{t("loading")}</p>
+        {:else if error}
+          <div class="pane-error"><p role="alert">{t(error)}</p><Button onclick={load}>{t("retry")}</Button></div>
+        {:else}
+          {#if !entries.length}<p class="folder-empty">{t("emptyFolder")}</p>
+          {:else}<ul class="messages">
+            {#each entries as entry (entry.mailbox+"-"+entry.uid)}
+              {@const active = selected?.mailbox === entry.mailbox && selected?.uid === entry.uid}
+              <li class:selected={active}><MailRow icon={folder==="Sent" ? "send" : folder==="Trash" ? "trash" : folder==="Spam" ? "security" : "mailbox"}
+                primary={entry.address} secondary={formatBytes(entry.bytes, lang)}
+                time={new Date(entry.date*1000).toLocaleString(lang)} datetime={new Date(entry.date*1000).toISOString()}
+                onclick={()=>{selectEntry(entry);void openBody()}}/></li>
+            {/each}
+          </ul>{/if}
+          <div class="pagination">
+            <Pagination page={1+offset/pageSize} hasPrevious={offset>0} hasNext={more} disabled={busy} {lang}
+              label={t("folder"+folder)} previousLabel={t("queuePrevious")} nextLabel={t("queueNext")}
+              previous={()=>{offset=Math.max(0,offset-pageSize);void load()}} next={()=>{offset+=pageSize;void load()}}/>
+          </div>
+        {/if}
+      </section>
+      {/snippet}
+      {#snippet reader()}
+      <section class="reading-pane" aria-label={t("message")}>
+        {#if selected}
+          <div class="reader-tools">
+            <span class="mobile-back"><Button size="small" variant="plain" icon="chevronLeft" disabled={busy} onclick={()=>selectEntry(null)}>{t("back")}</Button></span>
+            {#if !readOnly}<div class="reader-actions">
+              {#if folder==="Trash"}<Button size="small" variant="plain" icon="refresh" disabled={busy||bodyBusy} onclick={()=>messageAction("restore")}>{t("restoreMail")}</Button>
+              {:else}<Button size="small" variant="plain" icon="reply" disabled={busy||bodyBusy} onclick={()=>messageAction("reply")}>{t("replyMail")}</Button>{/if}
+              <Button size="small" variant="plain" icon="trash" destructive disabled={busy||bodyBusy} onclick={()=>messageAction("delete")}>{t("mailDelete")}</Button>
+            </div>{/if}
+          </div>
+          <header class="reader-head">
+            <strong>{selected.address}</strong>
+            <div class="reader-meta">
+              <time datetime={new Date(selected.date*1000).toISOString()}>{new Date(selected.date*1000).toLocaleString(lang)}</time>
+              <span>·</span>
+              <span>{formatBytes(selected.bytes, lang)}</span>
+            </div>
+          </header>
+          {#if body && readError}<p role="alert">{t(readError)}</p>{/if}
+          {#if body}
+            <div class="reader-body">
+              {#if body.html}<BodyFrame title={t("message")} html={body.html}/>
+              {:else}<pre>{body.text || t("mailBodyEmpty")}</pre>{/if}
+            </div>
+          {:else if bodyBusy}
+            <p class="folder-empty">{t("loading")}</p>
+          {:else}
+            <div class="pane-error"><p role="alert">{t(readError)}</p><Button onclick={openBody}>{t("retry")}</Button></div>
+          {/if}
+        {/if}
+      </section>
+      {/snippet}
+    </MailSplit>
+  {/if}
 </div>
 <style>
-  .mailbox-page { inline-size: 100%; grid-template-columns: minmax(0, 1fr); }
-  .mail-layout {
-    inline-size: 100%;
-    min-inline-size: 0;
-    contain: inline-size;
-    /* Reserve one full page of two-line rows, separators and page controls. */
-    --row-height: max(var(--size-hit-touch), calc(2 * var(--text-body-line) + var(--space-xs) + 2 * var(--space-sm)));
-    min-block-size: calc(var(--page-rows) * (var(--row-height) + var(--size-border)) - var(--size-border) + 3 * var(--space-sm) + var(--button-medium-height));
-  }
-  @media (max-width: 600px) {
-    .mail-layout { --button-medium-height: var(--size-hit-touch); }
-  }
-  .pagination{justify-content:center}
-  .reader-tools,.reader-actions{display:flex;align-items:center;flex-wrap:wrap;gap:var(--space-xs)}
-  .reader-actions{margin-inline-start:auto}
-  .mail-layout{padding:var(--space-sm);display:grid;grid-template-columns:min(36%,calc(var(--space-xxxl)*4)) minmax(0,1fr);gap:var(--space-lg);align-items:start}
-  nav{align-self:stretch;align-content:start;border-inline-end:var(--size-border) solid var(--color-divider);padding-inline-end:var(--space-sm)}
-  nav,section{display:grid;gap:var(--space-sm);min-width:0}
-  section{grid-template-columns:minmax(0,1fr);overflow-wrap:anywhere}
-  :global(.scroll):has(.mailbox-page) { scrollbar-gutter: stable; }
-  section:has(> :global(.folder-empty)) {
-    align-self: stretch;
-    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
-  }
-  section:has(> :global(.folder-empty)) > :global(*) { grid-area: 1 / 1; align-self: start; }
-  section:has(> :global(.folder-empty)) > :global(.folder-empty) { place-self: center; margin: 0; text-align: center; }
-  section:has(> :global(.folder-empty)) > .pagination { align-self: end; }
-  .messages{list-style:none;padding:0;margin:0}
-  li+li{border-top:var(--size-border) solid var(--color-divider)}
-  .message-row{width:100%;min-height:var(--size-hit-touch);display:flex;align-items:center;gap:var(--space-sm);padding:var(--space-sm) var(--space-xs);border:0;background:transparent;color:var(--color-text);text-align:start;font:inherit;cursor:pointer}
-  .message-row:hover,.message-row:focus-visible{background:var(--color-selected)}
-  .mark{color:var(--color-brand-accent)}
-  .address{flex:1;min-width:0}
-  .metadata{display:grid;gap:var(--space-xs);text-align:end;color:var(--color-text-secondary);font-size:var(--text-caption-size);font-variant-numeric:tabular-nums}
-  strong{overflow-wrap:anywhere}
-  pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}
-  @media(max-width:600px){.mail-layout{grid-template-columns:minmax(0,1fr);align-content:start}nav{grid-template-columns:minmax(0,1fr);border-inline-end:0;padding-inline-end:0;border-block-end:var(--size-border) solid var(--color-divider);padding-block-end:var(--space-sm)}.message-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.mark,.message-row>:global(svg){display:none}}
+  .status-note { margin: 0; color: var(--color-text-secondary); }
+  pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; margin: 0; }
 </style>

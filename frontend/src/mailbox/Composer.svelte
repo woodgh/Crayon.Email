@@ -4,8 +4,8 @@
   import { api, ApiError } from "../services/api";
   import { attachmentSelectionError } from "./attachmentSelection";
   import SenderPicker from "./SenderPicker.svelte";
-  import MailBodyFrame from "./MailBodyFrame.svelte";
   import Button from "../design/DesignButton.svelte";
+  import Editor from "../design/DesignDocumentEditor.svelte";
   import TextArea from "../design/DesignTextArea.svelte";
   import Dropdown from "../design/DesignDropdownButton.svelte";
   import Field from "../design/DesignTextField.svelte";
@@ -26,11 +26,13 @@
     bcc: string;
     subject: string;
     markdown: string;
+    html?: string;
     plain_text: boolean;
     references: string[];
   };
   const initial = untrack(() => draft);
-  let content = $state<Content>({ ...initial.content });
+  const initialContent: Content = { ...initial.content, html: initial.content.html ?? "" };
+  let content = $state<Content>({ ...initialContent });
   let revision = $state(initial.revision);
   let attachments = $state<FileInfo[]>(initial.attachments);
   let picker: HTMLInputElement;
@@ -68,7 +70,7 @@
       picker.value = "";
     }
   }
-  let saved = $state(JSON.stringify(initial.content)),
+  let saved = $state(JSON.stringify(initialContent)),
     current = $derived(JSON.stringify(content)),
     dirty = $derived(current !== saved);
   let failedSnapshot = $state<string>();
@@ -79,11 +81,10 @@
     alive = true;
   let active: Promise<void> | undefined,
     timer: ReturnType<typeof setTimeout> | undefined;
-  let view = $state("split");
-  let showPreview = $derived(!content.plain_text && view !== "editor");
-  let showEditor = $derived(content.plain_text || view !== "preview");
-  let preview = $state(""),
-    previewError = $state(false);
+  async function uploadImage(file: File): Promise<string> {
+    const res = await api<{ url: string }>("mail/images", "POST", file);
+    return res.url;
+  }
   function report(e: unknown) {
     error = e instanceof ApiError ? e.code : "network";
   }
@@ -119,28 +120,6 @@
       void flush().catch(report);
     }, 650);
     return () => clearTimeout(timer);
-  });
-  $effect(() => {
-    if (!showPreview) return;
-    const markdown = content.markdown;
-    let current = true;
-    const timer = setTimeout(async () => {
-      try {
-        const result = await api<{ html: string }>("mail/preview", "POST", {
-          markdown,
-        });
-        if (current) {
-          preview = result.html;
-          previewError = false;
-        }
-      } catch {
-        if (current) previewError = true;
-      }
-    }, 350);
-    return () => {
-      current = false;
-      clearTimeout(timer);
-    };
   });
   onDestroy(() => {
     alive = false;
@@ -218,37 +197,12 @@
 </script>
 
 <svelte:window onbeforeunload={unload} onkeydown={shortcut} />
-<section class="compose">
-  <PageTitle title={t("compose")}/>
-  <div class="address">
-    <SenderPicker bind:value={content.from} disabled={busy} {t}/>
-    <Field
-      label={t("toMail")}
-      bind:value={content.to}
-      disabled={busy}
-      required={false}
-    />
-    <Field
-      label={t("ccMail")}
-      bind:value={content.cc}
-      disabled={busy}
-      required={false}
-    />
-    <Field
-      label={t("bccMail")}
-      bind:value={content.bcc}
-      disabled={busy}
-      required={false}
-    />
-    <Field
-      label={t("subjectMail")}
-      bind:value={content.subject}
-      disabled={busy}
-      required={false}
-    />
-  </div>
-  <div class="actions">
+<section class="compose document">
+  <div class="doc-head">
+    <h2>{t("newMail")}</h2>
     <Dropdown
+      variant="quiet"
+      size="small"
       label={t("bodyFormat")}
       selected={content.plain_text ? "plain" : "markdown"}
       options={[
@@ -258,61 +212,58 @@
       change={(value) => (content.plain_text = value === "plain")}
       disabled={busy}
     />
-    {#if !content.plain_text}
-      <Dropdown
-        label={t("composeView")}
-        selected={view}
-        options={[
-          { value: "split", name: t("splitView") },
-          { value: "editor", name: t("editorOnly") },
-          { value: "preview", name: t("previewOnly") },
-        ]}
-        change={(value) => (view = value)}
-        disabled={busy}
-      />
-    {/if}
   </div>
-  <div class:split={showPreview && showEditor}>
-    {#if showEditor}<TextArea
-        label={t(content.plain_text ? "plainBody" : "markdownBody")}
-        bind:value={content.markdown}
-        disabled={busy}
-      />
-    {/if}
-    {#if showPreview}<section>
-        <h2>{t("livePreview")}</h2>
-        {#if previewError}<p role="alert">{t("previewError")}</p>{:else}<MailBodyFrame title={t("livePreview")} html={preview} composer />{/if}
-      </section>{/if}
+  <div class="meta-rows">
+    <div class="meta-row"><span aria-hidden="true">{t("fromMail")}</span><SenderPicker variant="quiet" bind:value={content.from} disabled={busy} {t}/></div>
+    <div class="meta-row"><span aria-hidden="true">{t("toMail")}</span><Field label={t("toMail")} hideLabel bind:value={content.to} disabled={busy} required={false}/></div>
+    <div class="meta-row"><span aria-hidden="true">{t("ccMail")}</span><Field label={t("ccMail")} hideLabel bind:value={content.cc} disabled={busy} required={false}/></div>
+    <div class="meta-row"><span aria-hidden="true">{t("bccMail")}</span><Field label={t("bccMail")} hideLabel bind:value={content.bcc} disabled={busy} required={false}/></div>
   </div>
-  <section aria-label={t("attachments")} ondragover={(event) => event.preventDefault()}
+  <div class="subject"><Field label={t("subjectMail")} placeholder={t("subjectMail")} hideLabel bind:value={content.subject} disabled={busy} required={false}/></div>
+  {#if content.plain_text}
+    <TextArea
+      label={t("plainBody")}
+      bind:value={content.markdown}
+      disabled={busy}
+    />
+  {:else}
+    <Editor
+      {t}
+      initialHtml={initial.content.html}
+      initialText={initial.content.html ? undefined : initial.content.markdown}
+      bind:text={content.markdown}
+      bind:html={content.html}
+      {uploadImage}
+      disabled={busy}
+    />
+  {/if}
+  <section class="attachments-bar" aria-label={t("attachments")} ondragover={(event) => event.preventDefault()}
     ondrop={(event) => {event.preventDefault(); void changeFiles(Array.from(event.dataTransfer?.files ?? []));}}>
     <input hidden multiple type="file" bind:this={picker} onchange={() => changeFiles(Array.from(picker.files ?? []))} />
-    <Button variant="secondary" disabled={busy} onclick={() => picker.click()}>{t("attachFiles")}</Button>
-    <p>{t("attachmentLimits")}</p>
+    <div class="actions">
+      <Button variant="secondary" size="small" disabled={busy} onclick={() => picker.click()}>{t("attachFiles")}</Button>
+      <span class="hint">{t("attachmentLimits")}</span>
+    </div>
     {#each attachments as file (file.id)}
       <div class="actions"><span>{file.name}</span>
-        <Button variant="plain" disabled={busy} onclick={() => changeFiles([],file.id)}>{t("removeAttachment")}</Button>
+        <Button variant="plain" size="small" disabled={busy} onclick={() => changeFiles([],file.id)}>{t("removeAttachment")}</Button>
       </div>
     {/each}
   </section>
-  <p role="status">{t(saving || dirty ? "draftPending" : "draftSaved")}</p>
-  {#if error || attachmentError}<p role="alert">{t(error || attachmentError)}</p>{/if}
-  <div class="actions">
-    <Button
-      disabled={busy ||
-        !(content.to.trim() || content.cc.trim() || content.bcc.trim())}
-      onclick={() => finish(true)}>{t("sendMail")}</Button
-    >
-    <Button variant="secondary" disabled={busy} onclick={() => finish(false)}
-      >{t("saveClose")}</Button
-    >
-    <Button variant="plain" disabled={busy} onclick={discard}
-      >{t("discardDraft")}</Button
-    >
-    {#if !busy && !dirty && !saving && !error}
-      <a href={"/api/mail/drafts/" + draft.id + "/original?revision=" + revision} download="draft.eml">{t("downloadDraft")}</a>
-    {/if}
-    {#if error}
+  {#if error || attachmentError}<p class="err" role="alert">{t(error || attachmentError)}</p>{/if}
+  <div class="footer-actions">
+    <span class="hint" role="status">{t(saving || dirty ? "draftPending" : "draftSaved")}</span>
+    <div class="actions">
+      {#if !busy && !dirty && !saving && !error}
+        <a href={"/api/mail/drafts/" + draft.id + "/original?revision=" + revision} download="draft.eml">{t("downloadDraft")}</a>
+      {/if}
+      <Button variant="plain" disabled={busy} onclick={discard}>{t("discardDraft")}</Button>
+      <Button variant="secondary" disabled={busy} onclick={() => finish(false)}>{t("saveClose")}</Button>
+      <Button icon="send" disabled={busy || !(content.to.trim() || content.cc.trim() || content.bcc.trim())} onclick={() => finish(true)}>{t("sendMail")}</Button>
+    </div>
+  </div>
+  {#if error}
+    <div class="actions">
       {#if error === "storage_full" && dirty && failedSnapshot !== undefined}
         <Button variant="secondary" disabled={busy || saving} onclick={saveNow}>{t("retryDraftSave")}</Button>
       {/if}
@@ -320,39 +271,83 @@
       {#if attachments.length || error === "not_found"}
         <Button variant="plain" disabled={busy} onclick={() => keepCopy(true)}>{t("saveTextCopy")}</Button>
       {/if}
-      <Button
-        variant="plain"
-        disabled={busy}
-        onclick={() => {
-          if (!dirty || window.confirm(t("dropEdits"))) close(false);
-        }}>{t("back")}</Button
-      >{/if}
-  </div>
+      <Button variant="plain" disabled={busy} onclick={() => { if (!dirty || window.confirm(t("dropEdits"))) close(false); }}>{t("back")}</Button>
+    </div>
+  {/if}
 </section>
 
 <style>
-  .compose {
-    padding: var(--space-xl);
-    display: grid;
-    gap: var(--space-lg);
-  }
-  .address,
-  .split {
+  .document {
     display: grid;
     gap: var(--space-md);
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    min-width: 0;
+    padding: var(--space-xl);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface-raised);
   }
-  h2,
-  p {
-    margin: 0;
+  .doc-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-sm);
   }
   h2 {
-    font-size: var(--text-callout-size);
+    margin: 0;
   }
-  @media (max-width: 599px) {
-    .address,
-    .split {
-      grid-template-columns: minmax(0, 1fr);
+  .meta-rows {
+    display: grid;
+  }
+  .meta-row {
+    display: grid;
+    grid-template-columns: calc(var(--space-lg) * 5) minmax(0, 1fr);
+    align-items: center;
+    gap: var(--space-sm);
+    border-bottom: var(--size-border) solid var(--color-divider);
+    min-height: var(--size-hit-touch);
+  }
+  .meta-row > span {
+    color: var(--color-text-secondary);
+  }
+  .meta-row :global(.control),
+  .subject :global(.control) {
+    border-color: transparent;
+    background: transparent;
+  }
+  .subject :global(input) {
+    font-size: var(--text-display-size);
+    font-weight: var(--text-display-weight);
+  }
+  .attachments-bar {
+    display: grid;
+    gap: var(--space-xs);
+  }
+  .footer-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-sm);
+    border-top: var(--size-border) solid var(--color-divider);
+    padding-top: var(--space-lg);
+  }
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-sm);
+  }
+  .hint {
+    color: var(--color-text-secondary);
+    font-size: var(--text-caption-size);
+    line-height: var(--text-caption-line);
+  }
+  .err {
+    margin: 0;
+    color: var(--color-danger);
+  }
+  @media (max-width: 600px) {
+    .document {
+      padding: var(--space-md);
     }
   }
 </style>

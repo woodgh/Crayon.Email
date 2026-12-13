@@ -4,8 +4,8 @@
   import Dropdown from "../design/DesignDropdownButton.svelte";
   import {api, type Page} from "../services/api";
 
-  let {value = $bindable<string | undefined>(), disabled, t}: {
-    value?: string; disabled: boolean; t: (key:string)=>string;
+  let {value = $bindable<string | undefined>(), disabled, t, variant = "field"}: {
+    value?: string; disabled: boolean; t: (key:string)=>string; variant?: "field" | "quiet";
   } = $props();
   let primary = $state(""), aliases = $state<string[]>([]), next = $state<string|null>(null);
   let loading = $state(false), failed = $state(false);
@@ -33,7 +33,7 @@
 </script>
 <div class="stack">
   {#if primary}
-    <Dropdown label={t("fromMail")} selected={value ?? ""} {options} change={address=>value=address} {disabled}/>
+    <Dropdown {variant} label={t("fromMail")} selected={value ?? ""} {options} change={address=>value=address} {disabled}/>
   {/if}
   {#if failed}<p role="alert">{t("sendersUnavailable")}</p>{/if}
   {#if next || failed}

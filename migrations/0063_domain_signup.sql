@@ -1,0 +1,3 @@
+CREATE TABLE IF NOT EXISTS domain_signup (
+    domain INTEGER PRIMARY KEY REFERENCES domains(id) ON DELETE CASCADE
+);

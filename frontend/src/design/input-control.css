@@ -1,0 +1,17 @@
+  .input-control {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    border: var(--input-border-width) solid var(--input-border);
+    border-radius: var(--input-radius);
+    background: var(--input-background);
+    padding-inline: var(--input-medium-padding-x);
+    gap: var(--space-xs);
+  }
+  .input-control:hover {
+    border-color: var(--color-text-secondary);
+  }
+  .input-control:focus-within {
+    outline: var(--size-focus-ring) solid var(--color-focus);
+    outline-offset: var(--size-border);
+  }

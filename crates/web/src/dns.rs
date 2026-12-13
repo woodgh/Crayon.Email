@@ -17,6 +17,10 @@ pub fn routes<S: Store>() -> Router<MailCore<S>> {
             post(super::public_addresses::detect::<S>),
         )
         .route("/api/domains/{domain}/dns", get(read::<S>).put(save::<S>))
+        .route(
+            "/api/domains/{domain}/dns/public-addresses",
+            post(super::public_addresses::detect_for_domain::<S>),
+        )
         .route("/api/domains/{domain}/dns/ownership", post(challenge::<S>))
         .route(
             "/api/domains/{domain}/dns/ownership/verify",

@@ -8,6 +8,8 @@
     options,
     optionIcon,
     compactIcon,
+    icon,
+    action,
     displayValue,
     selected,
     label,
@@ -15,10 +17,15 @@
     disabled = false,
     size = "medium",
     variant = "field",
+    menuAlign = "end",
   }: {
     optionIcon?: Snippet<[{value:string;name:string}]>;
     options: { value: string; name: string }[];
     compactIcon?: IconName;
+    /** 값 앞에 늘 보이는 아이콘(언어의 지구 등). */
+    icon?: IconName;
+    /** 목록 맨 끝의 동작 항목(예: 도메인 추가). 누르면 목록을 닫고 run을 부른다. */
+    action?: { label: string; icon: IconName; run: () => void };
     displayValue?: string;
     selected: string;
     label: string;
@@ -27,6 +34,8 @@
     size?: "small" | "medium" | "large";
     /** field: 테두리 있는 선택 칸, quiet: 테두리 없는 작은 선택기(머리글용). */
     variant?: "field" | "quiet";
+    /** 펼침 목록의 가로 정렬(버튼 기준). */
+    menuAlign?: "end" | "start" | "center";
   } = $props();
   let open = $state(false),
     root: HTMLDivElement;
@@ -56,6 +65,7 @@
   >
     {#if compactIcon}<span class="mobile-icon"><Icon name={compactIcon}/></span>{/if}
     {@const activeOption = options.find(o=>o.value===selected)}
+    {#if icon}<span class="lead"><Icon name={icon}/></span>{/if}
     {#if activeOption}{@render optionIcon?.(activeOption)}{/if}
     <span class="value">{displayValue ?? activeOption?.name}</span>
     <span class="chevron" class:open><Icon name="chevronDown" /></span>
@@ -65,8 +75,10 @@
       {optionIcon}
       {selected}
       {size}
+      align={menuAlign}
       {label}
       {close}
+      action={action && { ...action, run: () => { open = false; action.run(); } }}
       choose={(v) => {
         change(v);
         close();
@@ -80,6 +92,7 @@
     flex: none;
   }
   .mobile-icon {display:none;}
+  .lead {display:grid;place-items:center;color:var(--color-text-secondary);}
   @media(max-width:600px){
     .compactIcon .value,.compactIcon .chevron {display:none;}
     .compactIcon .mobile-icon {display:grid;place-items:center;width:100%;}

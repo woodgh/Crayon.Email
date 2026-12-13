@@ -95,12 +95,14 @@
 </script>
 
 <div class="page">
-  <PageHeader title={t(server ? "spamRulesTitle" : domain ? "senderRules" : "personalSenderRules")}
-    description={domain ? domain.name : t(server ? "spamServerDescription" : "spamPersonalDescription")}>
-    {#snippet actions()}
-      {#if back}<Button variant="plain" disabled={busy} onclick={back}>{t("back")}</Button>{/if}
-    {/snippet}
-  </PageHeader>
+  {#if !domain}
+    <PageHeader title={t(server ? "spamRulesTitle" : "personalSenderRules")}
+      description={t(server ? "spamServerDescription" : "spamPersonalDescription")}>
+      {#snippet actions()}
+        {#if back}<Button variant="plain" disabled={busy} onclick={back}>{t("back")}</Button>{/if}
+      {/snippet}
+    </PageHeader>
+  {/if}
   {#if notice}<div role="status">{t(notice)}</div>{/if}
   <div class="cards">
     <Card borderless={!!domain} icon="security" title={t("spamContentCheck")}>

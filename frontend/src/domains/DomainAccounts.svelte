@@ -5,17 +5,15 @@
   import Button from "../design/DesignButton.svelte";
   import Field from "../design/DesignTextField.svelte";
   import Password from "../design/DesignPasswordField.svelte";
-  import AccountRow from "./AccountRow.svelte";
-  import Limits, { type LimitsView, type Usage } from "../pages/Limits.svelte";
+  import AccountTable from "./AccountTable.svelte";
   let { domain, initial, t, lang, busy, act, onDisabled, changed }: {
     domain: DomainSummary; initial: Page<Account>; t: (key:string)=>string; lang:string; busy:boolean;
     act: (fn:()=>Promise<void>)=>Promise<void>; onDisabled:()=>Promise<void>; changed:()=>Promise<void>;
   } = $props();
   let page = $state(untrack(()=>initial));
-  let local = $state(""), password = $state(""), limits = $state<LimitsView|null>(null);
+  let local = $state(""), password = $state("");
   async function refresh() {
     page = await readAccounts(domain.id);
-    limits = null;
     await changed();
   }
   async function create() {
@@ -27,21 +25,13 @@
     const result = await readAccounts(domain.id,page.next);
     page = {items:[...page.items,...result.items],next:result.next};
   }
-  async function editLimits(account:Account) {
-    const endpoint = "accounts/"+account.id+"/quota";
-    limits = {endpoint,name:account.address,domain:false,usage:await api<Usage>(endpoint)};
-  }
 </script>
 <div class="account-section">
   <header><h2>{t("accounts")}</h2><span class="count">{domain.account_count.toLocaleString(lang)}</span></header>
-  {#if !domain.active}<p>{t("domainAccountsDisabled")}</p>{/if}
-  {#if page.items.length}<ul class="account-list">
-    {#each page.items as account, i (account.id)}
-      <AccountRow bind:account={page.items[i]} {t} {busy} {act} {refresh} {onDisabled} limits={()=>act(()=>editLimits(account))}/>
-    {/each}
-  </ul>{:else}<p>{t("emptyAccounts")}</p>{/if}
+  {#if !domain.active}<p>{t("domainAccountsDisabled")}</p>
+  {/if}
+  <AccountTable bind:accounts={page.items} {t} {busy} {act} {refresh} {onDisabled}/>
   {#if page.next !== null}<Button variant="secondary" disabled={busy} onclick={()=>act(more)}>{t("loadMore")}</Button>{/if}
-  {#if limits}{#key limits.endpoint}<Limits initial={limits} bind:usage={limits.usage} {lang} {t} {busy} {act} back={()=>limits=null}/>{/key}{/if}
   <form class="create" onsubmit={event=>{event.preventDefault(); void act(create);}}>
     <h3>{t("accountStep")}</h3>
     <div class="fields">

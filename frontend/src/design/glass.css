@@ -16,7 +16,5 @@
     linear-gradient(180deg, var(--color-pink-rim-top), var(--color-pink-rim-bottom)) border-box;
   --primary-fill: linear-gradient(180deg, var(--color-primary-top), var(--color-primary)) padding-box,
     linear-gradient(180deg, var(--color-primary-rim-top), var(--color-primary-rim-bottom)) border-box;
-  --page-fill: radial-gradient(farthest-side at 10% 0%, var(--color-berry-top), transparent) no-repeat,
-    radial-gradient(farthest-side at 100% 100%, var(--color-plum-top), transparent) no-repeat,
-    var(--color-background);
+  --page-fill: var(--color-background);
 }

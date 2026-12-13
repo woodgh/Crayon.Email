@@ -604,7 +604,10 @@ async function run() {
   }
   await wizard.getByRole("button",{name:"Close",exact:true}).click();
   await openDomain("browser.example");
-  const firstAccounts=page.locator("#domain-accounts");
+  assert.equal(await page.locator("#domain-accounts").count(), 0);
+  await menu("Accounts");
+  await click("Create mail account");
+  const firstAccounts = page.locator("main");
   await firstAccounts.getByLabel("Mailbox name").fill("alice");
   await firstAccounts.getByLabel("Password",{exact:true}).fill("browser user passphrase");
   await firstAccounts.getByRole("button",{name:"Create mail account"}).click();
@@ -739,20 +742,23 @@ async function run() {
   if (process.argv.includes("--domain-settings")) {
     await menu("Domains");
     await openDomain("browser.example");
-    for (const id of ["accounts","limits","admins","aliases","traffic","rules","dns"]) {
+    assert.equal(await page.locator("#domain-aliases").count(), 0);
+    assert.equal(await page.locator("#domain-rules").count(), 0);
+    assert.equal(await page.locator("#domain-limits").count(), 0);
+    for (const id of ["admins","traffic","dns"]) {
       const section = page.locator("#domain-"+id);
       await section.getByRole("heading").first().or(section.getByRole("alert")).first().waitFor();
       assert.equal(await section.getByRole("alert").count(),0, id+" "+await section.innerText()+" "+errors.join(", "));
 
     }
-    const actions = page.locator(".DomainOverview .danger > button");
-    const [first, second] = await actions.evaluateAll(buttons => buttons.map(button => {
-      const {width, top} = button.getBoundingClientRect();
-      return {width, top};
-    }));
-    assert.equal(first.top, second.top);
-    assert.ok(Math.abs(first.width - second.width) < 1);
-    const accounts = page.locator("#domain-accounts");
+    const danger = page.getByRole("region", {name:"Danger Zone"});
+    const actions = danger.locator(".danger-row > button");
+    assert.equal(await actions.count(), 2);
+    const [first, second] = await actions.evaluateAll(buttons =>
+      buttons.map(button => button.getBoundingClientRect().top));
+    assert.ok(second > first);
+    await menu("Accounts");
+    const accounts = page.locator("main");
     const controls = await accounts.locator(".AccountRow .tools > button").evaluateAll(buttons =>
       buttons.map(button => { const {top, width} = button.getBoundingClientRect(); return {top,width}; }));
     assert.equal(controls.length, 4);
@@ -760,6 +766,7 @@ async function run() {
     assert.equal(controls[2].top, controls[3].top);
     assert.ok(controls[2].top > controls[0].top);
     assert.ok(controls.every(control => Math.abs(control.width - controls[0].width) < 1));
+    await click("Create mail account");
     await accounts.getByLabel("Mailbox name").fill("second");
     await accounts.getByLabel("Password", {exact:true}).fill("second local passphrase");
     await accounts.getByRole("button",{name:"Create mail account"}).click();

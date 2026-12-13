@@ -1,5 +1,6 @@
 //! Local SQLite metadata and crash-consistent immutable message files.
 mod backup;
+mod account_mail_backup;
 mod scoped_backup;
 pub use backup::{
     backup, restore, retire_scheduled_backup, scheduled_backup, scoped_snapshot, verify_backup,
@@ -645,6 +646,30 @@ impl LocalStore {
             if version < 62 {
                 tx.execute_batch(include_str!("../../../migrations/0062_domain_favicons.sql"))?;
             }
+            if version < 63 {
+                tx.execute_batch(include_str!("../../../migrations/0063_domain_signup.sql"))?;
+            }
+            if version < 64 {
+                tx.execute_batch(include_str!("../../../migrations/0064_sso_providers.sql"))?;
+            }
+            if version < 65 {
+                tx.execute_batch(include_str!("../../../migrations/0065_mail_images.sql"))?;
+            }
+            if version < 66 {
+                tx.execute_batch(include_str!("../../../migrations/0066_draft_html.sql"))?;
+            }
+            if version < 67 {
+                tx.execute_batch(include_str!("../../../migrations/0067_tenants.sql"))?;
+            }
+            if version < 68 {
+                tx.execute_batch(include_str!("../../../migrations/0068_account_traffic.sql"))?;
+            }
+            if version < 69 {
+                tx.execute_batch(include_str!("../../../migrations/0069_mailbox_invites.sql"))?;
+            }
+            if version < 70 {
+                tx.execute_batch(include_str!("../../../migrations/0070_account_scope.sql"))?;
+            }
             tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
             tx.commit()?;
         }
@@ -767,6 +792,7 @@ impl LocalStore {
 }
 
 impl Store for LocalStore {
+    fn account_mail_archive(&self, actor: i64) -> Result<File> { self.export_account_mail(actor) }
     fn backup_names(&self, after: &str, limit: u16) -> Result<Vec<String>> {
         backup::names(&self.0.directory.path.join("backups"), after, limit).map_err(io_error)
     }
