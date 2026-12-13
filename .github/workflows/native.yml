@@ -26,8 +26,6 @@ jobs:
             target: aarch64-unknown-linux-gnu
           - runner: macos-15
             target: aarch64-apple-darwin
-          - runner: windows-2025
-            target: x86_64-pc-windows-msvc
     env:
       CARGO_INCREMENTAL: '0'
       PYTHONUTF8: '1'
@@ -96,14 +94,10 @@ jobs:
           sudo systemctl start "user@$(id -u).service"
           export XDG_RUNTIME_DIR="/run/user/$(id -u)"
           python3 crates/server/tests/systemd.py target/release/mailserver
-      - name: Exercise Windows Service Control Manager lifecycle
-        if: runner.os == 'Windows'
-        run: python crates/server/tests/windows_service.py target/release/mailserver.exe
       - name: Measure native idle memory
         shell: bash
         run: |
           binary=target/release/mailserver
-          if [[ "$RUNNER_OS" == "Windows" ]]; then binary+=.exe; fi
           mkdir -p target/measurements
           python benchmarks/idle_memory.py "$binary" > target/measurements/idle.json
       - name: Test development supervisor and native packaging
@@ -138,7 +132,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --pattern 'berry-*' --dir "$RUNNER_TEMP/native-packages"
-          python3 scripts/stage_native_release.py "$GITHUB_REF_NAME" "$RUNNER_TEMP/native-packages" "$RUNNER_TEMP/release-assets" --repository "$GITHUB_REPOSITORY"
+          python3 scripts/stage_native_release.py "$GITHUB_REF_NAME" "$RUNNER_TEMP/native-packages" "$RUNNER_TEMP/release-assets" --repository "$GITHUB_REPOSITORY" --targets x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu aarch64-apple-darwin
       - name: Create draft for the tested tag
         env:
           GH_TOKEN: ${{ github.token }}

@@ -22,7 +22,7 @@ def write_release_compose(compose, repository, version):
     compose.write_bytes(template.replace(build, f'    image: "${{RMAIL_IMAGE:-{image}}}"\n').encode())
 
 
-def stage(artifacts, output, tag, repository="woodgh/rmail"):
+def stage(artifacts, output, tag, repository="woodgh/rmail", targets=TARGETS):
     with (ROOT / "Cargo.toml").open("rb") as source:
         version = tomllib.load(source)["workspace"]["package"]["version"]
     if tag != "v" + version:
@@ -33,7 +33,7 @@ def stage(artifacts, output, tag, repository="woodgh/rmail"):
         assets = Path(temporary) / "assets"
         assets.mkdir()
         lines = []
-        for target in sorted(TARGETS):
+        for target in sorted(targets):
             folder = artifacts / f"berry-{target}"
             stem = f"berry-{version}-{target}"
             windows = target.endswith("windows-msvc")
@@ -85,5 +85,6 @@ if __name__ == "__main__":
     parser.add_argument("artifacts", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--repository", default="woodgh/rmail")
+    parser.add_argument("--targets", nargs="+", choices=sorted(TARGETS), default=TARGETS)
     args = parser.parse_args()
-    stage(args.artifacts, args.output, args.tag, args.repository)
+    stage(args.artifacts, args.output, args.tag, args.repository, args.targets)
