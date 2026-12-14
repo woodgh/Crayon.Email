@@ -95,12 +95,12 @@
     const current = await api<Plan>(endpoint);
     plan.forwarding_ownership = current.forwarding_ownership;
     plan.ownership = current.ownership;
-    ownershipStatus = "";
   }
   async function checkOwnership() {
+    ownershipStatus = "unreachable";
     const check = await api<{status: string; verified_at: number | null}>(endpoint + "/ownership/verify", "POST");
     if (ownership) ownership.verified_at = check.verified_at;
-    if (plan.forwarding_ownership) await refreshOwnership();
+    if (!ownership || plan.forwarding_ownership) await refreshOwnership();
     ownershipStatus = check.status;
     updated?.(plan);
   }
@@ -120,7 +120,7 @@
       .map((record) => record.value),
   );
   let statusDialog = $state<Dialog>();
-  let selectedIssue = $state<{record: string; statusKey: string; help?: string} | null>(null);
+  let selectedIssue = $state<{record: string; statusKey: string; help?: string; isOwnership: boolean} | null>(null);
   let verifying = $state(false);
   const endpoint = $derived("domains/" + domainId + "/dns");
   function resultFor(record: RecordRow) {
@@ -165,6 +165,7 @@
       await Promise.all([
         api<CheckedRecord[]>(endpoint + "/verify", "POST").then(results => { checked = results; }),
         refreshPolicies(),
+        checkOwnership(),
       ]);
     } finally {
       verifying = false;
@@ -194,7 +195,12 @@
   async function refreshPolicies() {
     await Promise.allSettled(policyKinds.map(inspectPolicy));
   }
-  onMount(() => { void refreshPolicies(); });
+  onMount(() => {
+    void refreshPolicies();
+    if (!ownership) void act(async () => {
+      plan.ownership = await api(endpoint + "/ownership", "POST");
+    });
+  });
   const rows = $derived(overviewDnsRows(plan, {spf, dmarc: policy}));
   async function exportCheckedZone() {
     await Promise.all(policyKinds.map(inspectPolicy));
@@ -282,32 +288,35 @@
     </header>
     <DnsProviderGuide {t} bind:selected={provider} />
     <DnsResultTable label={t("dnsRecordsHeading")}
-      headers={[t("wizardType"), t("dnsFullName"), t("dnsRelative"), t("dnsValue"), t("dnsTtlSeconds"), t("dnsPriority"), t("wizardStatus")]}>
+      headers={[t("wizardStatus"), t("wizardType"), t("dnsFullName"), t("dnsRelative"), t("dnsValue"), t("dnsTtlSeconds"), t("dnsPriority")]}>
       {#snippet body()}
         {#each rows as raw}
           {@const record = providerRecord(raw, provider)}
           {@const result = resultFor(raw)}
           {@const policyRow = "policy" in raw ? raw : undefined}
+          {@const isOwnership = raw === ownership?.record}
           {@const checking = verifying || (policyRow?.policy === "spf" && checkingPolicies.spf) || (policyRow?.policy === "dmarc" && checkingPolicies.dmarc)}
-          {@const state = checking ? "verifying" : policyRow?.status ?? result?.status ?? (raw === ownership?.record && ownership.verified_at != null ? "verified" : "pending")}
+          {@const state = checking ? "verifying" : isOwnership ? (ownershipStatus || (ownership?.verified_at != null ? "verified" : "pending")) : policyRow?.status ?? result?.status ?? "pending"}
           {@const statusKey = (!checking && policyRow?.statusKey) || ("dns_" + state)}
-          {@const recordLabel = [record.kind, policyRow?.policy?.toUpperCase(), record.fqdn].filter(Boolean).join(" · ")}
-          {@const help = policyRow ? undefined : verificationHelp(record.kind, state, result?.conflict)}
+          {@const subtype = isOwnership ? t("dnsOwnership") : policyRow?.policy?.toUpperCase()}
+          {@const recordLabel = [record.kind, subtype, record.fqdn].filter(Boolean).join(" · ")}
+          {@const help = isOwnership ? "dnsOwnershipHelp" : policyRow ? undefined : verificationHelp(record.kind, state, result?.conflict)}
+          {@const success = state === "verified" || state === "published"}
           <tr>
-            <td>{record.kind}{policyRow ? " · " + policyRow.policy?.toUpperCase() : ""}</td>
+            <td>
+              <button class="record-status" class:success type="button" aria-haspopup="dialog"
+                aria-label={recordLabel + " · " + t(statusKey)}
+                onclick={() => {
+                  selectedIssue = {record: recordLabel, statusKey, help, isOwnership};
+                  statusDialog?.open();
+                }}>{success ? "✓" : "!"}</button>
+            </td>
+            <td>{record.kind}{subtype ? " · " + subtype : ""}</td>
             {#each [record.fqdn, record.relative_name, record.value] as value}
               <td>{#if value}<Button size="small" variant="plain" icon="copy" onclick={() => copy(value)}>{value}</Button>
                 {:else if value === record.value}—{:else}{t(value === null ? "dnsExternal" : "dnsLeaveEmpty")}{/if}</td>
             {/each}
             <td>{plan.ttl_seconds}</td><td>{record.priority ?? "—"}</td>
-            <td>
-              <button class="missing-status" type="button" aria-haspopup="dialog"
-                aria-label={recordLabel + " · " + t(statusKey)}
-                onclick={() => {
-                  selectedIssue = {record: recordLabel, statusKey, help};
-                  statusDialog?.open();
-                }}>!</button>
-              </td>
           </tr>
         {/each}
       {/snippet}
@@ -317,6 +326,20 @@
         <strong>{selectedIssue.record}</strong>
         <p>{t(selectedIssue.statusKey)}</p>
         {#if selectedIssue.help}<p>{t(selectedIssue.help)}</p>{/if}
+        {#if selectedIssue.isOwnership}
+          {#if ownership?.verified_at}<p>{t("dnsLastOwnership")} · {new Date(ownership.verified_at * 1000).toLocaleString(lang)}</p>{/if}
+          {#if plan.forwarding_ownership}
+            {@const gate = plan.forwarding_ownership}
+            <p>{t(gate.permitted ? "ownershipForwardAllowed" : "ownershipForwardBlocked")} ·
+              <time datetime={new Date(gate.checked_at * 1000).toISOString()}>{new Date(gate.checked_at * 1000).toLocaleString(lang)}</time>
+            </p>
+            {#if gate.recheck.state === "scheduled"}
+              <p>{t("ownershipRecheckAt")} <time datetime={new Date(gate.recheck.at * 1000).toISOString()}>{new Date(gate.recheck.at * 1000).toLocaleString(lang)}</time></p>
+            {:else}
+              <p>{t("ownershipRecheck_" + gate.recheck.state)}</p>
+            {/if}
+          {/if}
+        {/if}
       {/if}
     </Dialog>
     <div class="actions export-actions">
@@ -358,40 +381,8 @@
       </section>
     {/if}
   {/if}
-  <section class="stack" aria-label={t("dnsOwnership")}>
-    <h2><HeadingLabel icon="admins" text={t("dnsOwnership")}/></h2>
-    {#if plan.forwarding_ownership}
-      {@const gate = plan.forwarding_ownership}
-      <p>{t(gate.permitted ? "ownershipForwardAllowed" : "ownershipForwardBlocked")} ·
-        <time datetime={new Date(gate.checked_at * 1000).toISOString()}>{new Date(gate.checked_at * 1000).toLocaleString(lang)}</time>
-      </p>
-      {#if gate.recheck.state === "scheduled"}
-        <p>{t("ownershipRecheckAt")} <time datetime={new Date(gate.recheck.at * 1000).toISOString()}>{new Date(gate.recheck.at * 1000).toLocaleString(lang)}</time></p>
-      {:else}
-        <p>{t("ownershipRecheck_" + gate.recheck.state)}</p>
-      {/if}
-      <Button variant="secondary" disabled={busy} onclick={()=>act(refreshOwnership)}>{t("refreshMail")}</Button>
-    {/if}
-    {#if ownership}
-      <p>{t("dnsOwnershipHelp")}</p>
-      <DnsResultTable label={t("dnsOwnership")} headers={[t("wizardType"), t("dnsFullName"), t("dnsRelative"), t("dnsValue")]}
-        rows={[["TXT", ownership.record.fqdn, ownership.record.relative_name ?? "—", providerRecord(ownership.record, provider).value]]}/>
-      <div class="actions">
-        <Button variant="secondary" disabled={busy} onclick={()=>act(()=>copy(ownership!.record.fqdn))}>{t("dnsCopyFull")}</Button>
-        {#if ownership.record.relative_name}
-          <Button variant="secondary" disabled={busy} onclick={()=>act(()=>copy(ownership!.record.relative_name!))}>{t("dnsCopyRelative")}</Button>
-        {/if}
-        <Button variant="secondary" disabled={busy} onclick={()=>act(()=>copy(providerRecord(ownership!.record, provider).value))}>{t("dnsCopyValue")}</Button>
-      </div>
-      <Button disabled={busy} onclick={()=>act(checkOwnership)}>{t("dnsVerifyOwnership")}</Button>
-      {#if ownershipStatus}<p role="status">{t("dns_" + ownershipStatus)}</p>{/if}
-      {#if ownership.verified_at}<p>{t("dnsLastOwnership")} {new Date(ownership.verified_at * 1000).toLocaleString(lang)}</p>{/if}
-    {:else}
-      <Button variant="secondary" disabled={busy} onclick={()=>act(async()=>{plan.ownership = await api(endpoint + "/ownership", "POST");})}>{t("dnsShowProof")}</Button>
-    {/if}
-  </section>
-  <details class="diagnostics">
-    <summary><span class="diagnostics-heading"><HeadingLabel icon="monitor" text={t("dnsDiagnosticsHeading")}/></span></summary>
+  <section class="diagnostics" aria-label={t("dnsDiagnosticsHeading")}>
+    <h2 class="diagnostics-heading"><HeadingLabel icon="monitor" text={t("dnsDiagnosticsHeading")}/></h2>
   <section class="record" aria-label={t("inboundListener")}>
     <h2><HeadingLabel icon="connections" text={t("inboundListener")}/></h2>
     {#each inboundGuidance(plan.inbound_smtp, t) as line}
@@ -435,7 +426,7 @@
       {/if}
     </section>
   {/if}
-  </details>
+  </section>
   {#if notice}<p role="status">{t(notice)}</p>{/if}
 </div>
 
@@ -450,9 +441,9 @@
   .settings-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-sm); }
   .settings-heading span { color: var(--color-text-secondary); overflow-wrap: anywhere; }
   form { display: grid; gap: var(--space-md); }
-  .diagnostics-heading { display: inline-flex; vertical-align: middle; max-width: 100%; }
+  .diagnostics-heading { padding-block: var(--space-md); }
   .diagnostics { border-block-start: var(--size-border) solid var(--color-divider); }
-  .missing-status {
+  .record-status {
     display: inline-grid;
     place-items: center;
     min-width: var(--space-xl);
@@ -462,8 +453,8 @@
     background: var(--color-warning-soft);
     color: var(--color-warning);
   }
-  .missing-status { border: 0; cursor: pointer; font: inherit; font-weight: bold; }
-  summary { cursor: pointer; padding-block: var(--space-md); font-weight: 600; }
+  .record-status { border: 0; cursor: pointer; font: inherit; font-weight: bold; }
+  .record-status.success { color: var(--color-success); background: color-mix(in srgb, var(--color-success) 14%, transparent); }
 
   .record {
     min-width: 0;

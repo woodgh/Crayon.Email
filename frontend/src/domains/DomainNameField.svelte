@@ -11,13 +11,16 @@
 
 <style>
   .preview {
+    --size-icon: calc(var(--input-small-height) / 2);
+    margin-inline-end: calc(var(--space-sm) - var(--space-xs));
     display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
     place-items: center;
     overflow: hidden;
     flex: none;
-    width: var(--space-xxl);
-    height: var(--space-xxl);
-    border-radius: var(--radius-md);
+    width: var(--size-icon);
+    height: var(--size-icon);
+    border-radius: var(--radius-sm);
     color: var(--color-brand-accent);
   }
 </style>

@@ -151,7 +151,8 @@
       {#snippet messageList()}
       <section class="list-pane" aria-live="polite" aria-label={t("folder"+folder)}>
         <div class="list-head">
-          <MailHeading icon={adminFolders.find(item => item.id === folder)?.icon ?? "mailbox"} title={t("folder"+folder)}>
+          <MailHeading icon={adminFolders.find(item => item.id === folder)?.icon ?? "mailbox"} title={t("folder"+folder)}
+            navigation={{selected: folder, options: adminFolders.map(item => ({value: item.id, name: t("folder" + item.id)})), disabled: busy, change: open}}>
           <Button variant="plain" size="small" icon="refresh" label={t("refreshMail")} disabled={busy}
             onclick={()=>folder==="Outbox" ? outbox?.reload() : void load()}/>
           </MailHeading>

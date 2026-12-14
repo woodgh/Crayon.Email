@@ -7,6 +7,7 @@
   let {
     options,
     optionIcon,
+    triggerContent,
     compactIcon,
     icon,
     action,
@@ -19,6 +20,7 @@
     variant = "field",
     menuAlign = "end",
   }: {
+    triggerContent?: Snippet;
     optionIcon?: Snippet<[{value:string;name:string}]>;
     options: { value: string; name: string }[];
     compactIcon?: IconName;
@@ -64,11 +66,15 @@
     {label}
     onclick={() => (open = !open)}
   >
-    {#if compactIcon}<span class="mobile-icon"><Icon name={compactIcon}/></span>{/if}
-    {@const activeOption = options.find(o=>o.value===selected)}
-    {#if icon}<span class="lead"><Icon name={icon}/></span>{/if}
-    {#if activeOption}{@render optionIcon?.(activeOption)}{/if}
-    <span class="value">{displayValue ?? activeOption?.name}</span>
+    {#if triggerContent}
+      {@render triggerContent()}
+    {:else}
+      {#if compactIcon}<span class="mobile-icon"><Icon name={compactIcon}/></span>{/if}
+      {@const activeOption = options.find(o=>o.value===selected)}
+      {#if icon}<span class="lead"><Icon name={icon}/></span>{/if}
+      {#if activeOption}{@render optionIcon?.(activeOption)}{/if}
+      <span class="value">{displayValue ?? activeOption?.name}</span>
+    {/if}
     <span class="chevron" class:open><Icon name="chevronDown" /></span>
   </DesignButton>
   {#if open}<DesignMenu

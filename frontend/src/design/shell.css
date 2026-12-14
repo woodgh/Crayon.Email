@@ -1,4 +1,4 @@
-:root { --control-height: var(--input-small-height); }
+:root { --control-height: var(--input-medium-height); }
 @media (any-pointer: coarse) {
   :root { --control-height: var(--size-hit-touch); }
 }

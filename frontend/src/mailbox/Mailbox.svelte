@@ -374,7 +374,8 @@
       {#snippet messageList()}
       <section class="list-pane" aria-live="polite" aria-label={folder ? folderName(folder.name) : t("mailbox")}>
         <div class="list-head">
-          <MailHeading icon={folderIcon(folder?.name)} title={folder ? folderName(folder.name) : t("mailbox")}>
+          <MailHeading icon={folderIcon(folder?.name)} title={folder ? folderName(folder.name) : t("mailbox")}
+            navigation={{selected: String(folder?.id ?? ""), options: folders.map(f => ({value: String(f.id), name: folderName(f.name)})), disabled: busy, change: id => { const f = folders.find(item => String(item.id) === id); if (f) void act(() => list(f)); }}}>
           <div class="head-tools">
             <Button variant="plain" size="small" icon="search" label={t("searchMail")} pressed={searchOpen} disabled={busy}
               onclick={() => (searchOpen = !searchOpen)}/>
