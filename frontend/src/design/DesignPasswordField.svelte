@@ -1,11 +1,14 @@
 <script lang="ts">
   import { tick, type Snippet } from "svelte";
   import DesignTextField from "./DesignTextField.svelte";
+  import { copyText } from "../services/clipboard";
   import DesignButton from "./DesignButton.svelte";
   let {
     label,
     show,
     hide,
+    copyLabel,
+    copyStatus,
     value = $bindable(""),
     autocomplete,
     disabled = false,
@@ -14,6 +17,8 @@
     label: string;
     show: string;
     hide: string;
+    copyLabel?: string;
+    copyStatus?: (status: string) => void;
     value?: string;
     autocomplete: "current-password" | "new-password";
     disabled?: boolean;
@@ -42,7 +47,16 @@
   bind:input
   type={revealed ? "text" : "password"}
 >
-  {#snippet suffix()}<DesignButton
+  {#snippet suffix()}
+    {#if revealed && value && copyLabel}
+      <DesignButton variant="plain" icon="copy" label={copyLabel} {disabled}
+        onclick={async () => {
+          const status = await copyText(value);
+          if (status === "dnsCopyFailed") input?.select();
+          copyStatus?.(status);
+        }}/>
+    {/if}
+    <DesignButton
       variant="plain"
       onclick={toggle}
       pressed={revealed}

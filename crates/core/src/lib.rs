@@ -39,7 +39,7 @@ pub use dns::{
 mod directory;
 pub use directory::{
     AccountDeletionPreview, AccountSummary, AdminRoles, Administrator, DirectoryPage,
-    DomainSummary, SIGNUP_PASSWORD_MIN,
+    DomainSummary, RegisteredUser, SIGNUP_PASSWORD_MIN,
 };
 mod statistics;
 pub use statistics::{
@@ -271,6 +271,8 @@ pub trait Records: MailboxRecords + DraftRecords + SpamRecords + DestinationReco
     fn cached_favicon(&self, domain: Id) -> Result<Option<Vec<u8>>>;
     /// The id of an active domain that accepts sign-up, by its lower-case name.
     fn withdraw(&self, principal: Id) -> Result<()>;
+    fn registered_user_details(&self) -> Result<Vec<RegisteredUser>>;
+    fn set_tenant_enabled(&self, id: Id, enabled: bool) -> Result<()>;
     fn registered_users(&self) -> Result<Vec<String>>;
     /// Creates a sign-in that owns no mailbox and marks it as a tenant.
     fn create_tenant(&self, login: &str, verifier: &str) -> Result<Id>;

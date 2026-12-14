@@ -61,7 +61,7 @@
   aria-expanded={expanded}
   aria-pressed={pressed}
   aria-label={label}
-  title={children ? undefined : label}
+  title={iconOnCompact || !children ? label : undefined}
 >
   {#if icon}<Icon name={icon} />{/if}
   {#if children}<span class="label">{@render children()}</span>{/if}
@@ -214,6 +214,22 @@
       --button-edge: var(--color-transparent);
       --button-text: var(--color-text);
       padding: 0;
+    }
+    .iconOnCompact .label {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+  }
+  @container design-table (max-width: 640px) {
+    .iconOnCompact {
+      padding-inline: 0;
+      min-width: var(--size-hit-touch);
+    }
+    .iconOnCompact.textual:not(.showDesktopIcon) :global(.DesignIcon) {
+      display: block;
     }
     .iconOnCompact .label {
       position: absolute;

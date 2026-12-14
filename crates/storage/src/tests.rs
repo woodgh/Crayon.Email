@@ -7268,7 +7268,7 @@ fn choosing_object_storage_keeps_existing_originals_local() {
 #[test]
 fn withdrawal_requires_own_password_and_revokes_every_session() {
     let f = setup(0, 0);
-    assert!(matches!(f.core.withdraw(&f.admin, PASSWORD), Err(Error::LastAdministrator)));
+    assert!(matches!(f.core.withdraw(&f.admin, PASSWORD), Err(Error::Denied)));
     f.core.sign_up("visitor", PASSWORD).unwrap();
     let visitor = f.core.login("visitor", PASSWORD).unwrap();
     let second = f.core.login("visitor", PASSWORD).unwrap();
@@ -7285,7 +7285,7 @@ fn withdrawal_requires_own_password_and_revokes_every_session() {
 }
 
 #[test]
-fn tenant_hostname_updates_preserve_admin_addresses() {
+fn tenant_can_update_own_hostname_and_public_ipv4() {
     let f = setup(0, 0);
     f.core.sign_up("visitor", PASSWORD).unwrap();
     let visitor = f.core.login("visitor", PASSWORD).unwrap();
@@ -7294,9 +7294,27 @@ fn tenant_hostname_updates_preserve_admin_addresses() {
     db.execute("INSERT OR REPLACE INTO domain_dns(domain,hostname,ipv4,ipv6_confirmed)
         VALUES(?, 'mail.visitor.example', '8.8.8.8', 0)", [domain]).unwrap();
     let settings = rmail_core::DnsSettings {
-        hostname: "smtp.visitor.example".into(), ipv4: None, ipv6: None, ipv6_confirmed: false,
+        hostname: "smtp.visitor.example".into(), ipv4: Some("1.1.1.1".parse().unwrap()), ipv6: None, ipv6_confirmed: false,
     };
     let saved = f.core.set_dns_settings(&visitor, domain, settings).unwrap().settings.unwrap();
     assert_eq!(saved.hostname, "smtp.visitor.example");
-    assert_eq!(saved.ipv4.unwrap().to_string(), "8.8.8.8");
+    assert_eq!(saved.ipv4.unwrap().to_string(), "1.1.1.1");
+}
+
+#[test]
+fn administrators_can_suspend_restore_and_delete_registered_tenants() {
+    let f = setup(0, 0);
+    let id = f.core.sign_up("visitor", PASSWORD).unwrap();
+    let visitor = f.core.login("visitor", PASSWORD).unwrap();
+    assert!(matches!(f.core.manage_registered_user(&visitor, id, None), Err(Error::Denied)));
+    f.core.manage_registered_user(&f.admin, id, Some(false)).unwrap();
+    let users = f.core.registered_user_details(&f.admin).unwrap();
+    assert_eq!(users[0].login, "visitor");
+    assert!(!users[0].enabled && users[0].email.is_none());
+    assert!(f.core.login("visitor", PASSWORD).is_err());
+    f.core.manage_registered_user(&f.admin, id, Some(true)).unwrap();
+    assert!(f.core.admin_roles(&visitor).is_err());
+    assert!(f.core.login("visitor", PASSWORD).is_ok());
+    f.core.manage_registered_user(&f.admin, id, None).unwrap();
+    assert!(f.core.registered_user_details(&f.admin).unwrap().is_empty());
 }

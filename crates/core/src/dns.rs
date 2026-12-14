@@ -507,7 +507,6 @@ impl<S: Store> MailCore<S> {
             manage(db, actor, domain)?;
             let (name, active, current) = db.dns_settings(domain)?;
             if !db.server_admin(actor)? {
-                config.ipv4 = current.as_ref().and_then(|settings| settings.ipv4);
                 config.ipv6 = current.as_ref().and_then(|settings| settings.ipv6);
                 config.ipv6_confirmed = current.is_some_and(|settings| settings.ipv6_confirmed);
             }

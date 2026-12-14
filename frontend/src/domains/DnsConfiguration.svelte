@@ -53,7 +53,7 @@
   const clientServices = ["imap", "submission"] as const;
   const families = ["ipv4", "ipv6"] as const;
   type Family = typeof families[number];
-  let selectedFamily = $state<Family>(untrack(() => ipv6 && !ipv4 ? "ipv6" : "ipv4"));
+  let selectedFamily = $state<Family>(untrack(() => serverAdmin && ipv6 && !ipv4 ? "ipv6" : "ipv4"));
   const familyOptions = families.map(value => ({value, name: value === "ipv4" ? "IPv4" : "IPv6"}));
   type ObservedAddresses = { ipv4: string | null; ipv6: string | null };
   let unavailableFamily = $state<Family | null>(null);
@@ -143,8 +143,8 @@
     unavailableFamily = null;
     plan = await api<Plan>(endpoint, "PUT", {
       hostname: hostname.trim(),
+      ipv4: ipv4.trim() || null,
       ...(serverAdmin && {
-        ipv4: ipv4.trim() || null,
         ipv6: ipv6.trim() || null,
         ipv6_confirmed: !!ipv6.trim() && confirmedFor === ipv6.trim(),
       }),
@@ -245,16 +245,15 @@
     }}
   >
     <Field label={t("dnsHost")} bind:value={hostname} disabled={busy} />
-    {#if serverAdmin}
     <Field label={t(selectedFamily === "ipv4" ? "dnsV4" : "dnsV6")}
       bind:value={() => selectedFamily === "ipv4" ? ipv4 : ipv6, value => {
         if (selectedFamily === "ipv4") ipv4 = value;
         else ipv6 = value;
       }} required={false} disabled={busy}>
       {#snippet prefix()}
-        <Dropdown options={familyOptions} selected={selectedFamily} label={t("dnsIpFamily")}
+        {#if serverAdmin}<Dropdown options={familyOptions} selected={selectedFamily} label={t("dnsIpFamily")}
           disabled={busy} variant="quiet" size="small" menuAlign="start"
-          change={value => selectedFamily = value === "ipv6" ? "ipv6" : "ipv4"}/>
+          change={value => selectedFamily = value === "ipv6" ? "ipv6" : "ipv4"}/>{/if}
       {/snippet}
     </Field>
     {#if unavailableFamily === selectedFamily}
@@ -270,7 +269,6 @@
         />
         {t("dnsConfirmV6")}</label
       >{/if}
-    {/if}
     {#if serverAdmin && plan.delivery_mode !== "relay" && !plan.service_dns && addresses.length}
       <label>
         <input type="checkbox" checked={directOnly} disabled={busy}

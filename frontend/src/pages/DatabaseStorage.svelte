@@ -29,6 +29,7 @@
       bucket = value;
     }
   }
+  let clipboardStatus = $state("");
   let checking = $state(false), result = $state("");
   let loading = $state(true);
   let loadFailed = $state(false);
@@ -138,7 +139,9 @@
           <Field label={t("pilotBucket")} bind:value={() => bucket, setBucket} disabled={checking}/>
         {/if}
         <Password label={target === "postgres" ? "Supabase Management API Token" : "Cloudflare API Token"}
+          copyLabel={t("copyMail")} copyStatus={status => { clipboardStatus = status; }}
           bind:value={credential} show={t("showToken")} hide={t("hideToken")} autocomplete="new-password" disabled={checking}/>
+        {#if clipboardStatus}<p role="status">{t(clipboardStatus)}</p>{/if}
         <div class="form-actions"><Button type="submit" variant="secondary" disabled={checking || !credential.trim()}>{t(checking ? "dbCheckPending" : "dbCheck")}</Button></div>
       </form>
     {:else if active !== "sqlite"}

@@ -1661,11 +1661,8 @@ impl Records for Db<'_> {
         Ok(())
     }
     fn withdraw(&self, principal: Id) -> Result<()> {
-        if self.server_admin(principal)? && !self.0.query_row(
-            "SELECT EXISTS(SELECT 1 FROM principals WHERE server_admin=1 AND id<>?)",
-            [principal], |row| row.get::<_, bool>(0),
-        ).db()? {
-            return Err(Error::LastAdministrator);
+        if self.server_admin(principal)? {
+            return Err(Error::Denied);
         }
         if self.0.query_row("SELECT EXISTS(SELECT 1 FROM registered_domains WHERE principal=?)",
             [principal], |row| row.get::<_, bool>(0)).db()? {
@@ -1677,6 +1674,24 @@ impl Records for Db<'_> {
             self.delete_account_with_queue(principal, account, false, true)?;
         }
         self.remove_principal(principal)
+    }
+    fn registered_user_details(&self) -> Result<Vec<rmail_core::RegisteredUser>> {
+        self.0.prepare("SELECT p.id,p.login,a.local || '@' || d.name,s.principal IS NULL
+            FROM tenants t JOIN principals p ON p.id=t.principal
+            LEFT JOIN accounts a ON a.owner=p.id LEFT JOIN domains d ON d.id=a.domain
+            LEFT JOIN disabled_tenants s ON s.principal=p.id WHERE p.server_admin=0 ORDER BY p.login")
+            .db()?.query_map([], |row| Ok(rmail_core::RegisteredUser {
+                id: row.get(0)?, login: row.get(1)?, email: row.get(2)?, enabled: row.get(3)?,
+            })).db()?.collect::<rusqlite::Result<_>>().db()
+    }
+    fn set_tenant_enabled(&self, id: Id, enabled: bool) -> Result<()> {
+        if enabled {
+            self.0.execute("DELETE FROM disabled_tenants WHERE principal=?", [id]).db()?;
+        } else {
+            self.0.execute("INSERT OR IGNORE INTO disabled_tenants VALUES(?)", [id]).db()?;
+            self.0.execute("DELETE FROM sessions WHERE principal=?", [id]).db()?;
+        }
+        Ok(())
     }
     fn registered_users(&self) -> Result<Vec<String>> {
         self.0.prepare("SELECT p.login FROM tenants t JOIN principals p ON p.id=t.principal ORDER BY p.login")

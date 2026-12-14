@@ -705,8 +705,10 @@
 
 {#snippet passwordRule()}<PasswordRule value={password} text={t("passwordHint")}/>{/snippet}
 {#snippet accountControls(setting: AccountSetting)}
-  {#if setting === "accountSecurityMenu" && roles}
-    <AccountWithdrawal login={roles.login} {t} {busy} {act} {signedOut}/>
+  {#if setting === "accountSecurityMenu"}
+    {#if roles && !roles.server_admin}
+      <AccountWithdrawal login={roles.login} {t} {busy} {act} {signedOut}/>
+    {/if}
   {:else if setting === "security" && roles}
     <AccountSecurity mailbox={roles.has_mailbox} {lang} {t} {busy} {act} signedOut={afterPasswordChange} signOut={()=>act(logout)}/>
   {:else}
@@ -821,7 +823,7 @@
           label={t("expandSidebar")} expanded={false} onclick={() => (sidebarOpen = true)} /></span>
         {/if}
           <Dropdown variant="quiet" icon="accounts" size="small" menuAlign="end"
-            options={["appearance", "language", "security", "accountSecurityMenu"].map(value => ({value, name:t(value === "security" ? "securityMenu" : value)}))}
+            options={["appearance", "language", "security", ...(roles.server_admin ? [] : ["accountSecurityMenu"])].map(value => ({value, name:t(value === "security" ? "securityMenu" : value)}))}
             selected="" displayValue={accountLabel} label={accountLabel} disabled={busy || composing}
             change={openAccountSetting}>
             {#snippet optionIcon(option)}

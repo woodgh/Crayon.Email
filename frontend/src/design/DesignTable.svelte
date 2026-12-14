@@ -7,6 +7,7 @@
 
 <style>
   .design-table {
+    container: design-table / inline-size;
     min-width: 0;
     overflow-x: auto;
     border: var(--size-border) solid var(--color-border-strong);

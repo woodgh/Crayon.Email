@@ -685,6 +685,9 @@ impl LocalStore {
             if version < 73 && !tx.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='web_mail_creators')", [], |row| row.get::<_, bool>(0))? {
                 tx.execute_batch(include_str!("../../../migrations/0073_web_mail_creators.sql"))?;
             }
+            if version < 74 {
+                tx.execute_batch(include_str!("../../../migrations/0074_disabled_tenants.sql"))?;
+            }
             tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
             tx.commit()?;
         }

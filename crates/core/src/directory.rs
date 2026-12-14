@@ -3,6 +3,14 @@ use super::{AdminChange, Error, Id, MailCore, Result, SessionToken, Store, manag
 use serde::Serialize;
 
 #[derive(Serialize)]
+pub struct RegisteredUser {
+    pub id: Id,
+    pub login: String,
+    pub email: Option<String>,
+    pub enabled: bool,
+}
+
+#[derive(Serialize)]
 pub struct AdminRoles {
     pub login: String,
     pub server_admin: bool,
@@ -105,6 +113,21 @@ impl<S: Store> MailCore<S> {
         self.authorized(token, |db, actor| {
             require(db.server_admin(actor)?)?;
             db.registered_users()
+        })
+    }
+    pub fn registered_user_details(&self, token: &SessionToken) -> Result<Vec<RegisteredUser>> {
+        self.authorized(token, |db, actor| {
+            require(db.server_admin(actor)?)?;
+            db.registered_user_details()
+        })
+    }
+    pub fn manage_registered_user(&self, token: &SessionToken, id: Id, enabled: Option<bool>) -> Result<()> {
+        self.authorized(token, move |db, actor| {
+            require(db.server_admin(actor)? && db.tenant(id)? && !db.server_admin(id)?)?;
+            match enabled {
+                Some(active) => db.set_tenant_enabled(id, active),
+                None => db.withdraw(id),
+            }
         })
     }
     pub fn domain_favicon(
