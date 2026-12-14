@@ -30,8 +30,18 @@ pub struct MailDns(TokioResolver);
 
 impl MailDns {
     pub fn system() -> io::Result<Self> {
+        Self::system_with_options(|_| {})
+    }
+
+    fn system_for_verification() -> io::Result<Self> {
+        Self::system_with_options(|options| options.cache_size = 0)
+    }
+
+    fn system_with_options(configure: impl FnOnce(&mut hickory_resolver::config::ResolverOpts)) -> io::Result<Self> {
         let mut builder = TokioResolver::builder_tokio()?;
-        builder.options_mut().ip_strategy = hickory_resolver::config::LookupIpStrategy::Ipv4AndIpv6;
+        let options = builder.options_mut();
+        options.ip_strategy = hickory_resolver::config::LookupIpStrategy::Ipv4AndIpv6;
+        configure(options);
         Ok(Self(builder.build()))
     }
     pub fn with_resolver(resolver: TokioResolver) -> Self {

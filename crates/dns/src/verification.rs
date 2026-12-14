@@ -268,7 +268,7 @@ impl MailDns {
 
 pub async fn verification_resolver() -> Option<&'static MailDns> {
     static DNS: tokio::sync::OnceCell<MailDns> = tokio::sync::OnceCell::const_new();
-    DNS.get_or_try_init(|| async { tokio::task::spawn_blocking(MailDns::system).await? })
+    DNS.get_or_try_init(|| async { tokio::task::spawn_blocking(MailDns::system_for_verification).await? })
         .await
         .ok()
 }
