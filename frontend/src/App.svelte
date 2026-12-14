@@ -282,6 +282,11 @@
     if (!roles) return false;
     const target = page.screen;
     if (target === "mailbox" && roles.has_mailbox && !domainMail) { folderId = page.folderId; go(target); return true; }
+    if ((target === "accounts" || target === "account") && managesDomains && selected && selected.id === page.domainId) {
+      await loadAccounts(selected);
+      return true;
+    }
+    if (target === "allAccounts" && managesDomains) { go(target); return true; }
     if (target === "queue") {
       selected = scopeDomains.find(domain => domain.id === page.domainId) ?? scopeDomains[0] ?? null;
       await loadQueue();
@@ -407,8 +412,7 @@
       return;
     }
     try {
-      const navigation = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
-      await enter(navigation?.type === "reload" ? history.state?.mailPage : undefined);
+      await enter(history.state?.mailPage);
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) {
         roles = null;
@@ -781,6 +785,10 @@
       action={addsDomains ? { label: t("addDomain"), icon: "plus", run: () => (wizard = true) } : undefined}
       change={(value) => {
         const found = scopeDomains.find((d) => String(d.id) === value);
+        if (found && (screen === "accounts" || screen === "account" || screen === "allAccounts")) {
+          void act(() => loadAccounts(found));
+          return;
+        }
         if (screen === "queue" || screen === "contacts") {
           selected = found ?? null;
           if (screen === "contacts" && !selected) go("overview");
@@ -1138,8 +1146,8 @@
       {:else if (screen === "accounts" || screen === "account") && selected}<div class="stack">
           <PageTitle icon="accounts" title={t("accounts")}/>
           {#if !selected.active}<p>{t("domainAccountsDisabled")}</p>{/if}
-          <AccountTable {lang} bind:accounts {t} {busy} {act} refresh={()=>loadAccounts(selected!)}
-            onDisabled={async () => { if (!roles?.server_admin) roles = await api("session"); }}/>
+          {#key selected.id}<AccountTable {lang} bind:accounts {t} {busy} {act} refresh={()=>loadAccounts(selected!)}
+            onDisabled={async () => { if (!roles?.server_admin) roles = await api("session"); }}/>{/key}
           {#if next}<div class="actions">
             <Button
               disabled={busy}
