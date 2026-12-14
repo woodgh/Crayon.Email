@@ -8,7 +8,14 @@
   import Card from "../design/DesignCard.svelte";
   import Dropdown from "../design/DesignDropdownButton.svelte";
 
-  let { t }: { t: (key: string) => string } = $props();
+  import HeadingLabel from "../design/Widgets/HeadingLabel.svelte";
+  import DesignTable from "../design/DesignTable.svelte";
+  import { formatBytes } from "../services/format";
+
+  type UsageRow = {name: string; used?: number | null; total?: number | null; limit?: string};
+  const readUsage = () => api<UsageRow[]>("system/storage/usage");
+  let usage = $state(readUsage());
+  let { t, lang }: { lang: string; t: (key: string) => string } = $props();
   let active = $state("sqlite");
   let target = $state("sqlite");
   let project = $state(""), account = $state(""), database = $state(""), credential = $state("");
@@ -62,12 +69,14 @@
       if (target === "sqlite") {
         await api("system/storage/prepared", "DELETE");
         active = "sqlite";
+        usage = readUsage();
         result = "dbCheckPassed";
         return;
       }
       const scope: Prepared = target === "postgres" ? {provider: "postgres", project: project.trim()} : {provider: "d1", account: account.trim(), database: database.trim(), bucket: bucket.trim()};
       await api("system/storage/initialize", "POST", {...scope, credential});
       active = target;
+      usage = readUsage();
       result = target === "d1r2" ? "objectStoreReady" : "dbCheckPassed";
     } catch (error) {
       const known = ["dbInvalidInput", "dbAccessDenied", "dbNotFound", "dbTimedOut", "dbSetupRejected", "pilotPrivateBucket", "pilotMailboxMissing", "network"];
@@ -96,6 +105,26 @@
       <Dropdown options={databases} selected={target} label={t("dbTarget")} disabled={checking} change={value => { target = value; credential = ""; result = ""; }}/>
       {/if}
     </div>
+    <section class="usage" aria-label={t("storageStats")}>
+      <h3><HeadingLabel icon="limits" text={t("storageStats")}/></h3>
+      {#await usage}
+        <p role="status">{t("loading")}</p>
+      {:then rows}
+        <DesignTable>
+          <table aria-label={t("storageStats")}>
+            <thead><tr><th>{t("storageMeasured")}</th><th>{t("storageUsed")}</th><th>{t("storageTotal")}</th></tr></thead>
+            <tbody>{#each rows as row}
+              <tr><th scope="row">{row.name === "localVolume" ? t(row.name) : row.name}</th>
+                <td>{row.used == null ? t("storageUnavailable") : formatBytes(row.used, lang)}</td>
+                <td>{row.total != null ? formatBytes(row.total, lang) : t(row.limit ?? "storageUnavailable")}</td></tr>
+            {/each}</tbody>
+          </table>
+        </DesignTable>
+      {:catch}
+        <p role="status">{t("storageUnavailable")}</p>
+        <Button variant="plain" onclick={() => { usage = readUsage(); }}>{t("retry")}</Button>
+      {/await}
+    </section>
     {#if target !== "sqlite"}
       <form onsubmit={event => { event.preventDefault(); void check(); }}>
         {#if target === "postgres"}
@@ -125,6 +154,9 @@
 <style>
   .options, .options > div, form { display: grid; gap: var(--space-sm); }
   p[role="status"] { white-space: pre-line; }
+  .usage { display: grid; gap: var(--space-sm); }
+  .usage h3 { margin: 0; font-size: var(--text-callout-size); }
+  th, td { padding: var(--space-sm) var(--space-md); }
   .form-actions { display: flex; justify-content: flex-end; }
   .options { gap: var(--space-lg); }
   p { margin: 0; color: var(--color-text-secondary); }

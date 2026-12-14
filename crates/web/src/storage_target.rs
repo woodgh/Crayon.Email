@@ -230,6 +230,19 @@ async fn query(
     sql: &str,
 ) -> Result<Value, ApiError> {
     let request = target.request(sql)?;
+    let result = request_json(client, request).await?;
+    if matches!(target, Target::D1 { .. })
+        && (result["success"] != true
+            || !result["result"].as_array().is_some_and(|rows| {
+                !rows.is_empty() && rows.iter().all(|row| row["success"] == true)
+            }))
+    {
+        return Err(failed());
+    }
+    Ok(result)
+}
+
+async fn request_json(client: &super::sso::HttpsClient, request: Request<Body>) -> Result<Value, ApiError> {
     let result: Value = tokio::time::timeout(std::time::Duration::from_secs(30), async {
         let reply = client
             .request(request)
@@ -252,19 +265,14 @@ async fn query(
     })
     .await
     .map_err(|_| ApiError(StatusCode::GATEWAY_TIMEOUT, "dbTimedOut"))??;
-    if matches!(target, Target::D1 { .. })
-        && (result["success"] != true
-            || !result["result"].as_array().is_some_and(|rows| {
-                !rows.is_empty() && rows.iter().all(|row| row["success"] == true)
-            }))
-    {
-        return Err(failed());
-    }
     Ok(result)
 }
 
+mod usage;
+
 pub(super) fn routes<S: Store>() -> Router<MailCore<S>> {
     Router::new()
+        .route("/api/system/storage/usage", axum::routing::get(usage::read::<S>))
         .route(
             "/api/system/storage/prepared",
             axum::routing::get(prepared::<S>).delete(use_local::<S>),

@@ -163,7 +163,6 @@ pub enum AdminChange {
     DomainCreated(Id),
     AccountCreated(Id),
     /// The server-wide sign-up switch was turned on (true) or off.
-    SignupChanged(bool),
     /// A visitor signed up; the label is the new sign-in name.
     TenantCreated(String),
     SsoProviderAdded(String),
@@ -267,8 +266,6 @@ pub trait Records: MailboxRecords + DraftRecords + SpamRecords + DestinationReco
     fn grant(&self, actor: Id, principal: Id, domain: Id) -> Result<()>;
     fn cached_favicon(&self, domain: Id) -> Result<Option<Vec<u8>>>;
     /// The id of an active domain that accepts sign-up, by its lower-case name.
-    fn signup_open(&self) -> Result<bool>;
-    fn set_signup_open(&self, open: bool) -> Result<()>;
     fn registered_users(&self) -> Result<Vec<String>>;
     /// Creates a sign-in that owns no mailbox and marks it as a tenant.
     fn create_tenant(&self, login: &str, verifier: &str) -> Result<Id>;
@@ -407,6 +404,7 @@ pub trait Store: Clone + Send + Sync + 'static {
     fn restore_server_snapshot(&self, actor: Id, name: &str) -> Result<()>;
     fn verify_server_snapshot(&self, actor: Id, name: &str) -> Result<()>;
     fn backup_to_server(&self, actor: Id, id: &str) -> Result<()>;
+    fn volume_capacity(&self) -> Option<(u64, u64)> { None }
     fn available_disk_bytes(&self) -> Option<u64> {
         None
     }
@@ -470,6 +468,11 @@ impl<S: Store> MailCore<S> {
             db.record_change(actor, AdminChange::RelayTestRequested(domain))?;
             Ok(name)
         })
+    }
+
+    pub fn local_volume_capacity(&self, session: &SessionToken) -> Result<Option<(u64, u64)>> {
+        require(self.is_server_admin(session)?)?;
+        Ok(self.0.volume_capacity())
     }
 
     pub fn prepared_storage(&self, session: &SessionToken) -> Result<Option<String>> {

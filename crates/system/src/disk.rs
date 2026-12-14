@@ -1,16 +1,19 @@
 use std::{io, path::Path};
 
-/// Free bytes available to the caller on the volume containing this directory.
-#[cfg(unix)]
 pub fn available_bytes(path: &Path) -> io::Result<u64> {
+    volume_capacity(path).map(|(_, available)| available)
+}
+
+/// Total and available bytes on the volume containing this directory.
+#[cfg(unix)]
+pub fn volume_capacity(path: &Path) -> io::Result<(u64, u64)> {
     let stat = rustix::fs::statvfs(path)?;
-    stat.f_frsize
-        .checked_mul(stat.f_bavail)
-        .ok_or_else(|| io::Error::other("Filesystem capacity overflow"))
+    let bytes = |blocks| stat.f_frsize.checked_mul(blocks).ok_or_else(|| io::Error::other("Filesystem capacity overflow"));
+    Ok((bytes(stat.f_blocks)?, bytes(stat.f_bavail)?))
 }
 
 #[cfg(windows)]
-pub fn available_bytes(path: &Path) -> io::Result<u64> {
+pub fn volume_capacity(path: &Path) -> io::Result<(u64, u64)> {
     use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
     let mut wide: Vec<_> = path.as_os_str().encode_wide().collect();
@@ -22,19 +25,20 @@ pub fn available_bytes(path: &Path) -> io::Result<u64> {
     }
     wide.push(0);
     let mut bytes = 0;
+    let mut total = 0;
     // The input is NUL-terminated and the output remains valid for this synchronous call.
     if unsafe {
         GetDiskFreeSpaceExW(
             wide.as_ptr(),
             &mut bytes,
-            std::ptr::null_mut(),
+            &mut total,
             std::ptr::null_mut(),
         )
     } == 0
     {
         return Err(io::Error::last_os_error());
     }
-    Ok(bytes)
+    Ok((total, bytes))
 }
 
 #[cfg(test)]

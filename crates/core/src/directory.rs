@@ -83,7 +83,7 @@ pub(super) fn validate(after: Id, limit: u16) -> Result<()> {
 }
 
 impl<S: Store> MailCore<S> {
-    /// Creates a sign-in for a visitor while the server accepts sign-up. The new tenant owns no
+    /// Creates a sign-in for a visitor after initial server setup. The new tenant owns no
     /// domain or mailbox yet: it adds its own domains afterwards and manages only those.
     /// The tenant is recorded as its own creator in the audit log.
     pub fn sign_up(&self, login: &str, password: &str) -> Result<Id> {
@@ -93,7 +93,7 @@ impl<S: Store> MailCore<S> {
         let login = super::normalize_local(login.trim())?;
         let verifier = super::password_hash(password)?;
         self.0.transaction(move |db| {
-            if !db.signup_open()? {
+            if db.setup_required()? {
                 return Err(Error::Denied);
             }
             let tenant = db.create_tenant(&login, &verifier)?;
@@ -101,21 +101,10 @@ impl<S: Store> MailCore<S> {
             Ok(tenant)
         })
     }
-    /// Whether the sign-in screen offers sign-up. Closed until a server administrator opens it.
-    pub fn signup_open(&self) -> Result<bool> {
-        self.0.transaction(|db| db.signup_open())
-    }
     pub fn registered_users(&self, token: &SessionToken) -> Result<Vec<String>> {
         self.authorized(token, |db, actor| {
             require(db.server_admin(actor)?)?;
             db.registered_users()
-        })
-    }
-    pub fn set_signup_open(&self, token: &SessionToken, open: bool) -> Result<()> {
-        self.authorized(token, move |db, actor| {
-            require(db.server_admin(actor)?)?;
-            db.set_signup_open(open)?;
-            db.record_change(actor, AdminChange::SignupChanged(open))
         })
     }
     pub fn domain_favicon(

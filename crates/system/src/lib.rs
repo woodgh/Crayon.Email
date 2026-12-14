@@ -3,7 +3,7 @@ mod cpu;
 pub use cpu::process_cpu_time;
 mod disk;
 mod memory;
-pub use disk::available_bytes;
+pub use disk::{available_bytes, volume_capacity};
 pub use memory::resident_memory_bytes;
 mod status;
 pub use status::{RunningServer, ServerStatus, server_status};

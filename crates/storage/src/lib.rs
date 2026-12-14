@@ -876,6 +876,9 @@ impl Store for LocalStore {
         })
     }
 
+    fn volume_capacity(&self) -> Option<(u64, u64)> {
+        rmail_system::volume_capacity(&self.0.directory.path).ok()
+    }
     fn available_disk_bytes(&self) -> Option<u64> {
         rmail_system::available_bytes(&self.0.directory.path).ok()
     }

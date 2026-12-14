@@ -1,11 +1,11 @@
 //! Self-service sign-up from the sign-in screen. A visitor becomes a tenant that adds and manages
-//! its own domains. Sign-up stays closed until a server administrator opens it.
+//! its own domains. Sign-up is available after initial setup.
 use super::{Api, ApiError, Payload, payload, token, work};
 use axum::{
     Json, Router,
     extract::{ConnectInfo, Path, State},
     http::{HeaderMap, StatusCode},
-    routing::{get, post, put},
+    routing::{get, post},
 };
 use rmail_core::{Error, MailCore, Store};
 use serde::Deserialize;
@@ -18,12 +18,6 @@ struct Signup {
     login: String,
     password: String,
 }
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Switch {
-    open: bool,
-}
-
 pub fn routes<S: Store>() -> Router<MailCore<S>> {
     Router::new()
         .route("/api/domains/{domain}/mailbox-invites", post(issue_invite::<S>))
@@ -31,10 +25,9 @@ pub fn routes<S: Store>() -> Router<MailCore<S>> {
         .route("/api/mailbox-invites/redeem", post(redeem_invite::<S>))
         .route("/api/signup", get(state::<S>).post(sign_up::<S>))
         .route("/api/system/users", get(users::<S>))
-        .route("/api/system/signup", put(switch::<S>))
 }
 async fn state<S: Store>(State(core): State<MailCore<S>>) -> Api<Json<Value>> {
-    work(move || Ok(Json(json!({ "open": core.signup_open()? })))).await
+    work(move || Ok(Json(json!({ "open": !core.setup_required()? })))).await
 }
 async fn sign_up<S: Store>(
     State(core): State<MailCore<S>>,
@@ -69,20 +62,6 @@ async fn users<S: Store>(
     let session = token(&headers)?;
     work(move || Ok(Json(core.registered_users(&session)?))).await
 }
-async fn switch<S: Store>(
-    State(core): State<MailCore<S>>,
-    headers: HeaderMap,
-    data: Payload<Switch>,
-) -> Api<StatusCode> {
-    let session = token(&headers)?;
-    let change = payload(data)?;
-    work(move || {
-        core.set_signup_open(&session, change.open)?;
-        Ok(StatusCode::NO_CONTENT)
-    })
-    .await
-}
-
 async fn issue_invite<S: Store>(
     State(core): State<MailCore<S>>, Path(domain): Path<i64>, headers: HeaderMap,
 ) -> Api<Json<Value>> {

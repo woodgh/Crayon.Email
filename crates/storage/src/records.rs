@@ -1037,10 +1037,6 @@ impl Records for Db<'_> {
             }
             AdminChange::DomainCreated(id) => ("domain_created", AuditTarget::Domain(id)),
             AdminChange::AccountCreated(id) => ("account_created", AuditTarget::Account(id)),
-            AdminChange::SignupChanged(open) => (
-                if open { "signup_opened" } else { "signup_closed" },
-                AuditTarget::Label(String::new()),
-            ),
             AdminChange::TenantCreated(login) => ("tenant_created", AuditTarget::Label(login)),
             AdminChange::SsoProviderAdded(name) => ("sso_provider_added", AuditTarget::Label(name)),
             AdminChange::SsoProviderRemoved(name) => {
@@ -1662,24 +1658,6 @@ impl Records for Db<'_> {
         } else {
             self.0.execute("DELETE FROM settings WHERE key='service_dns'", []).db()?;
         }
-        Ok(())
-    }
-    fn signup_open(&self) -> Result<bool> {
-        self.0
-            .query_row(
-                "SELECT EXISTS(SELECT 1 FROM settings WHERE key='signup_open' AND value='1')",
-                [],
-                |r| r.get(0),
-            )
-            .db()
-    }
-    fn set_signup_open(&self, open: bool) -> Result<()> {
-        let sql = if open {
-            "INSERT INTO settings(key,value) VALUES('signup_open','1') ON CONFLICT(key) DO UPDATE SET value='1'"
-        } else {
-            "DELETE FROM settings WHERE key='signup_open'"
-        };
-        self.0.execute(sql, []).db()?;
         Ok(())
     }
     fn registered_users(&self) -> Result<Vec<String>> {

@@ -5740,7 +5740,6 @@ fn local_submissions_follow_mailbox_rules_and_deduplicate_explicit_remote_recipi
 #[test]
 fn dashboard_metrics_isolate_registered_domains_and_personal_mailboxes() {
     let f = setup(0, 0);
-    f.core.set_signup_open(&f.admin, true).unwrap();
     f.core.sign_up("visitor", PASSWORD).unwrap();
     let visitor = f.core.login("visitor", PASSWORD).unwrap();
     let domain = f.core.create_domain(&visitor, "visitor.example", 0).unwrap();
@@ -6910,7 +6909,6 @@ fn admin_mailbox_filters_by_domain_and_folder() {
 #[test]
 fn tenant_reads_messages_only_in_its_own_domain() {
     let f = setup(0, 0);
-    f.core.set_signup_open(&f.admin, true).unwrap();
     f.core.sign_up("visitor", PASSWORD).unwrap();
     let tenant = f.core.login("visitor", PASSWORD).unwrap();
     let domain = f.core.create_domain(&tenant, "visitor.example", 0).unwrap();
@@ -6957,12 +6955,6 @@ fn admin_composition_uses_active_mailbox_and_charges_its_quota() {
 #[test]
 fn signed_up_tenants_manage_only_the_domains_they_add() {
     let f = setup(0, 0);
-    // Closed by default: sign-up is refused, and only server administrators can open it.
-    assert!(!f.core.signup_open().unwrap());
-    assert!(matches!(f.core.sign_up("visitor", PASSWORD), Err(Error::Denied)));
-    assert!(f.core.set_signup_open(&f.user, true).is_err());
-    f.core.set_signup_open(&f.admin, true).unwrap();
-    assert!(f.core.signup_open().unwrap());
     // Short passwords, bad names and taken names are refused.
     assert!(matches!(f.core.sign_up("visitor", "short"), Err(Error::Invalid)));
     assert!(matches!(f.core.sign_up("a@b", PASSWORD), Err(Error::Invalid)));
@@ -6996,11 +6988,8 @@ fn signed_up_tenants_manage_only_the_domains_they_add() {
     // It may delete only the domains it added.
     assert!(f.core.delete_domain(&visitor, f.domain, "example.com").is_err());
     let events = f.core.audit_events(&f.admin, 0, 20, rmail_core::AuditFilter::default()).unwrap();
-    assert!(events.items.iter().any(|e| e.action == "signup_opened"));
     assert!(events.items.iter().any(|e| e.action == "tenant_created" && e.actor == "visitor"));
-    // Closing again stops new sign-ups.
-    f.core.set_signup_open(&f.admin, false).unwrap();
-    assert!(matches!(f.core.sign_up("late", PASSWORD), Err(Error::Denied)));
+
 }
 
 #[test]

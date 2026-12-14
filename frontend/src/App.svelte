@@ -45,7 +45,7 @@
   import Limits, {type LimitsView,type Usage} from "./pages/Limits.svelte";
   import AdminMailbox, { adminFolders } from "./mailbox/AdminMailbox.svelte";
   import Mailbox from "./mailbox/Mailbox.svelte";
-  import { onMount, untrack } from "svelte";
+  import { onMount } from "svelte";
   import Button from "./design/DesignButton.svelte";
   import Field from "./design/DesignTextField.svelte";
   import Password from "./design/DesignPasswordField.svelte";
@@ -159,12 +159,6 @@
   const managesDomains = $derived(!!roles && (roles.server_admin || roles.domain_admin || roles.tenant));
   /** 도메인을 새로 추가할 수 있는 계정: 서버 관리자와 가입한 개인 계정. */
   const addsDomains = $derived(!!roles && (roles.server_admin || roles.tenant));
-  /** 로그인 화면에 가입 단추를 보일지. 서버 관리자가 가입을 허용했을 때만 켜진다. */
-  let signupOpen = $state(false);
-  $effect(() => {
-    if (screen !== "login") return;
-    untrack(() => void api<{ open: boolean }>("signup").then((r) => (signupOpen = r.open), () => (signupOpen = false)));
-  });
   async function loadDomains(more = false) {
     const page = await api<Page<DomainSummary>>(
       "domains" + (more ? "?after=" + next : ""),
@@ -894,9 +888,7 @@
         {#if screen === "login"}
           <Button type="submit" size="large" width="fill" disabled={busy}>{t(busy ? "loading" : "signIn")}</Button>
           <SsoButtons {t} {busy}/>
-          {#if signupOpen}
-            <p class="signup-prompt">{t("signupPrompt")} <button type="button" disabled={busy} onclick={() => { error = ""; screen = "signup"; }}>{t("signupLink")}</button></p>
-          {/if}
+          <p class="signup-prompt">{t("signupPrompt")} <button type="button" disabled={busy} onclick={() => { error = ""; screen = "signup"; }}>{t("signupLink")}</button></p>
         {:else if screen === "setup"}
           {#if error}<p class="error" role="alert">{t(error)}</p>{/if}
           <Button type="submit" size="large" width="fill" disabled={busy}>{t(busy ? "loading" : "createAdmin")}</Button>
@@ -1042,7 +1034,7 @@
         <PageTitle icon="accounts" title={t("users")}/>
         <RegisteredUsers {t}/>
       {:else if screen==="storage" && roles?.server_admin}
-        <DatabaseStorage {t}/>
+        <DatabaseStorage {t} {lang}/>
       {:else if screen==="applications" && roles?.server_admin}
         <h2><HeadingLabel icon="applications" text={t("applications")}/></h2>
         <div class="page">
