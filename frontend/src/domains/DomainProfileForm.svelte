@@ -17,26 +17,51 @@
   let name = $state(untrack(() => domain.name));
   let description = $state(untrack(() => domain.description));
   const normalized = $derived(name.trim().toLowerCase().replace(/\.+$/, ""));
-  const renaming = $derived(normalized !== domain.name);
-
-  async function save() {
-    if (renaming && !window.confirm(t("domainRenameImpact").replace("{domain}", normalized))) return;
-    await api("domains/" + domain.id, "PUT", {previous: domain.name, name: normalized, description});
+  type ProfileField = "name" | "description";
+  let confirmed = $state<Partial<Record<ProfileField, boolean>>>({});
+  function changed(field: ProfileField) {
+    return field === "name" ? normalized !== domain.name : description.trim() !== domain.description;
+  }
+  async function save(field: ProfileField) {
+    if (!changed(field) || (field === "name" && !normalized)) return;
+    if (field === "name" && !window.confirm(t("domainRenameImpact").replace("{domain}", normalized))) return;
+    const nextName = field === "name" ? normalized : domain.name;
+    const nextDescription = field === "description" ? description.trim() : domain.description;
+    await api("domains/" + domain.id, "PUT", {previous: domain.name, name: nextName, description: nextDescription});
+    if (field === "name") name = nextName;
+    else description = nextDescription;
+    confirmed[field] = true;
     await saved();
   }
 </script>
 
-<form onsubmit={event => { event.preventDefault(); void act(save); }}>
+{#snippet editor(field: ProfileField)}
+  <form onsubmit={event => { event.preventDefault(); if (!busy) void act(() => save(field)); }}>
+    <Field label={t(field === "name" ? "domainName" : "domainDescription")}
+      bind:value={() => field === "name" ? name : description, value => {
+        confirmed[field] = false;
+        if (field === "name") name = value;
+        else description = value;
+      }} required={field === "name"} disabled={busy}>
+      {#snippet suffix()}
+        {#if changed(field) || confirmed[field]}
+          <span class="confirm"><Button type="submit" variant="plain" size="small" icon="check"
+            label={t("saveDomainProfile")} disabled={busy || !changed(field)}/></span>
+        {/if}
+      {/snippet}
+    </Field>
+  </form>
+{/snippet}
   <table class="facts" aria-label={t("domainStatus")}>
       <tbody>
         <tr>
           <td colspan="2" class="editable">
-            <Field label={t("domainName")} bind:value={name} disabled={busy}/>
+            {@render editor("name")}
           </td>
         </tr>
         <tr>
           <td colspan="2" class="editable">
-            <Field label={t("domainDescription")} bind:value={description} required={false} disabled={busy}/>
+            {@render editor("description")}
           </td>
         </tr>
         <tr><th scope="row">{t("dnsHost")}</th><td class:missing={!domain.mail_hostname}>{domain.mail_hostname || t("clientHostMissing")}</td></tr>
@@ -48,12 +73,8 @@
         <tr><th scope="row">{t("limitsToday")}</th><td>{domain.sent_today.toLocaleString(lang)}</td></tr>
       </tbody>
     </table>
-  <div><Button type="submit" variant="plain" disabled={busy || !normalized || (!renaming && description.trim() === domain.description)}>{t("saveDomainProfile")}</Button></div>
-</form>
-
 <style>
-  form { display: grid; gap: var(--space-md);  }
-  form > div { justify-self: end; }
+  .confirm :global(.DesignButton) { color: var(--color-success); }
   .facts {
     width: 100%;
     table-layout: fixed;

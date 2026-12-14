@@ -64,13 +64,14 @@
     const address = observed[family];
     if (!address) {
       unavailableFamily = family;
-      return;
+      return false;
     }
     if (family === "ipv4") ipv4 = address;
     else {
       if (ipv6 !== address) confirmedFor = null;
       ipv6 = address;
     }
+    return true;
   }
   let provider = $state<Provider>("Generic");
   function previousChecks(current: Plan): CheckedRecord[] {
@@ -127,6 +128,9 @@
   }
   async function save() {
     notice = "";
+    const enteredAddress = selectedFamily === "ipv4" ? ipv4 : ipv6;
+    if ((serverAdmin || !plan.service_dns) && !enteredAddress.trim() && !(await detectAddresses())) return;
+    unavailableFamily = null;
     plan = await api<Plan>(endpoint, "PUT", {
       hostname: hostname.trim(),
       ipv4: ipv4.trim() || null,
@@ -222,9 +226,6 @@
         <Dropdown options={familyOptions} selected={selectedFamily} label={t("dnsIpFamily")}
           disabled={busy} variant="quiet" size="small" menuAlign="start"
           change={value => selectedFamily = value === "ipv6" ? "ipv6" : "ipv4"}/>
-      {/snippet}
-      {#snippet suffix()}
-        <Button variant="plain" size="small" disabled={busy} onclick={() => act(detectAddresses)}>{t("dnsLookup")}</Button>
       {/snippet}
     </Field>
     {#if unavailableFamily === selectedFamily}

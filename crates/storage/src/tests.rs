@@ -86,7 +86,15 @@ fn rename_domain_preserves_mailboxes_and_resets_dns_identity() {
     assert!(edit(&f.admin, "taken.example").is_err());
     edit(&f.admin, "example.com").unwrap();
     assert_eq!(old_proof.record.value, f.core.ownership_challenge(&f.admin, f.domain).unwrap().record.value);
+    let db = Connection::open(f.dir.path().join("database/mailserver.db")).unwrap();
+    db.execute("INSERT OR REPLACE INTO domain_dns(domain,hostname,ipv4,ipv6_confirmed)
+        VALUES(?, 'mail.example.com', '192.0.2.1', 0)", [f.domain]).unwrap();
     edit(&f.admin, "NEW.example").unwrap();
+    let settings: (String, String) = db.query_row(
+        "SELECT hostname,ipv4 FROM domain_dns WHERE domain=?", [f.domain],
+        |row| Ok((row.get(0)?, row.get(1)?)),
+    ).unwrap();
+    assert_eq!(settings, ("mail.new.example".into(), "192.0.2.1".into()));
     assert!(f.core.login("admin@example.com", PASSWORD).is_err());
     let login = f.core.login("admin@new.example", PASSWORD).unwrap();
     assert_eq!(f.core.mailbox_status(&login, f.mailbox).unwrap().messages, 1);

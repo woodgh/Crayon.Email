@@ -870,10 +870,15 @@ impl Records for Db<'_> {
             self.0.execute("UPDATE draft_senders SET address=substr(address,1,length(address)-length(?1))||?2
                 WHERE draft IN (SELECT w.id FROM web_drafts w JOIN accounts a ON a.id=w.account WHERE a.domain=?3)
                 AND substr(address,-length(?1)-1)='@'||?1", (old,name,domain)).db()?;
+            self.0.execute(
+                "UPDATE domain_dns SET hostname=CASE WHEN hostname=?1 THEN ?2
+                 ELSE substr(hostname,1,length(hostname)-length(?1))||?2 END
+                 WHERE domain=?3 AND (hostname=?1 OR substr(hostname,-length(?1)-1)='.'||?1)",
+                (old, name, domain),
+            ).db()?;
             for sql in [
                 "DELETE FROM domain_ownership WHERE domain=?",
                 "DELETE FROM dns_verification WHERE domain=?",
-                "DELETE FROM domain_dns WHERE domain=?",
                 "DELETE FROM domain_favicons WHERE domain=?",
                 "DELETE FROM mailbox_invites WHERE domain=?",
             ] {
