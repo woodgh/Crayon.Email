@@ -1,4 +1,5 @@
 <script lang="ts">
+  import AccountWithdrawal from "./auth/AccountWithdrawal.svelte";
   import RegisteredUsers from "./pages/RegisteredUsers.svelte";
   import ServiceDnsSettings from "./pages/ServiceDnsSettings.svelte";
   import DatabaseStorage from "./pages/DatabaseStorage.svelte";
@@ -689,11 +690,12 @@
   // 로그인한 뒤의 모든 기능 화면은 같은 너비를 써서 화면을 옮겨도 제목 자리가 움직이지 않는다.
   const wide = $derived(!!roles && !setupSteps);
   // 넓은 배치로 짠 화면만 내용이 그 너비를 다 쓴다. 나머지 화면은 같은 자리에서 좁은 폭으로 놓인다.
-  type AccountSetting = "appearance" | "language" | "security";
+  type AccountSetting = "appearance" | "language" | "security" | "accountSecurityMenu";
   let accountDialog = $state<Dialog>();
   let accountSetting = $state<AccountSetting>("appearance");
   function openAccountSetting(value: string) {
-    if (value === "appearance" || value === "language" || value === "security") {
+    if (value === "appearance" || value === "language" || value === "security" || value === "accountSecurityMenu") {
+      error = "";
       accountSetting = value;
       accountDialog?.open();
     }
@@ -703,7 +705,9 @@
 
 {#snippet passwordRule()}<PasswordRule value={password} text={t("passwordHint")}/>{/snippet}
 {#snippet accountControls(setting: AccountSetting)}
-  {#if setting === "security" && roles}
+  {#if setting === "accountSecurityMenu" && roles}
+    <AccountWithdrawal login={roles.login} {t} {busy} {act} {signedOut}/>
+  {:else if setting === "security" && roles}
     <AccountSecurity mailbox={roles.has_mailbox} {lang} {t} {busy} {act} signedOut={afterPasswordChange} signOut={()=>act(logout)}/>
   {:else}
     {@const appearance = setting === "appearance"}
@@ -817,15 +821,15 @@
           label={t("expandSidebar")} expanded={false} onclick={() => (sidebarOpen = true)} /></span>
         {/if}
           <Dropdown variant="quiet" icon="accounts" size="small" menuAlign="end"
-            options={["appearance", "language", "security"].map(value => ({value, name:t(value === "security" ? "securityMenu" : value)}))}
+            options={["appearance", "language", "security", "accountSecurityMenu"].map(value => ({value, name:t(value === "security" ? "securityMenu" : value)}))}
             selected="" displayValue={accountLabel} label={accountLabel} disabled={busy || composing}
             change={openAccountSetting}>
             {#snippet optionIcon(option)}
-              <DesignIcon name={option.value === "language" ? "domains" : option.value === "appearance" ? "appearance" : "security"}/>
+              <DesignIcon name={option.value === "accountSecurityMenu" ? "accounts" : option.value === "language" ? "domains" : option.value === "appearance" ? "appearance" : "security"}/>
             {/snippet}
           </Dropdown>
         </div>
-        <Dialog bind:this={accountDialog} headingIcon={accountSetting === "security" ? "security" : undefined} compact label={t(accountSetting === "security" ? "securityMenu" : accountSetting)} doneLabel={t("closeMenu")}>
+        <Dialog bind:this={accountDialog} headingIcon={accountSetting === "security" ? "security" : accountSetting === "accountSecurityMenu" ? "accounts" : undefined} compact label={t(accountSetting === "security" ? "securityMenu" : accountSetting)} doneLabel={t("closeMenu")}>
           {@render accountControls(accountSetting)}
           {#if error}<p role="alert">{t(error)}</p>{/if}
         </Dialog>

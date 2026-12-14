@@ -139,13 +139,15 @@
   async function save() {
     notice = "";
     const enteredAddress = selectedFamily === "ipv4" ? ipv4 : ipv6;
-    if ((serverAdmin || !plan.service_dns) && !enteredAddress.trim() && !(await detectAddresses())) return false;
+    if (serverAdmin && !enteredAddress.trim() && !(await detectAddresses())) return false;
     unavailableFamily = null;
     plan = await api<Plan>(endpoint, "PUT", {
       hostname: hostname.trim(),
-      ipv4: ipv4.trim() || null,
-      ipv6: ipv6.trim() || null,
-      ipv6_confirmed: !!ipv6.trim() && confirmedFor === ipv6.trim(),
+      ...(serverAdmin && {
+        ipv4: ipv4.trim() || null,
+        ipv6: ipv6.trim() || null,
+        ipv6_confirmed: !!ipv6.trim() && confirmedFor === ipv6.trim(),
+      }),
     });
     hostname = plan.settings!.hostname;
     ipv4 = plan.settings!.ipv4 ?? "";
@@ -177,7 +179,7 @@
     const request = ++policyRequests[kind];
     checkingPolicies[kind] = true;
     try {
-      const body = kind === "spf" ? {direct_senders: !plan.service_dns && directOnly ? addresses : []} : undefined;
+      const body = kind === "spf" ? {direct_senders: serverAdmin && !plan.service_dns && directOnly ? addresses : []} : undefined;
       const result = await api<Policy>(endpoint + "/" + kind, "POST", body);
       if (request !== policyRequests[kind]) return;
       if (kind === "spf") spf = result;
@@ -243,7 +245,7 @@
     }}
   >
     <Field label={t("dnsHost")} bind:value={hostname} disabled={busy} />
-    {#if serverAdmin || !plan.service_dns}
+    {#if serverAdmin}
     <Field label={t(selectedFamily === "ipv4" ? "dnsV4" : "dnsV6")}
       bind:value={() => selectedFamily === "ipv4" ? ipv4 : ipv6, value => {
         if (selectedFamily === "ipv4") ipv4 = value;
@@ -269,7 +271,7 @@
         {t("dnsConfirmV6")}</label
       >{/if}
     {/if}
-    {#if plan.delivery_mode !== "relay" && !plan.service_dns && addresses.length}
+    {#if serverAdmin && plan.delivery_mode !== "relay" && !plan.service_dns && addresses.length}
       <label>
         <input type="checkbox" checked={directOnly} disabled={busy}
           onchange={event => { confirmSenders(domainId, plan, event.currentTarget.checked); spf = null; }}/>

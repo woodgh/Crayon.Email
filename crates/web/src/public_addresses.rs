@@ -43,6 +43,7 @@ pub(super) async fn detect_for_domain<S: Store>(
     let session = token(&headers)?;
     let domain = super::request::id(&raw, "invalid_domain_id")?;
     work(move || {
+        rmail_core::require(core.is_server_admin(&session)?)?;
         core.dns_plan(&session, domain)?;
         Ok(())
     })

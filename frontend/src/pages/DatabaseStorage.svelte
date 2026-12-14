@@ -79,7 +79,7 @@
       usage = readUsage();
       result = target === "d1r2" ? "objectStoreReady" : "dbCheckPassed";
     } catch (error) {
-      const known = ["dbInvalidInput", "dbAccessDenied", "dbNotFound", "dbTimedOut", "dbSetupRejected", "pilotPrivateBucket", "pilotMailboxMissing", "network"];
+      const known = ["r2CheckFailed", "r2AccessDenied", "r2NotFound", "storageSaveFailed", "dbInvalidInput", "dbAccessDenied", "dbNotFound", "dbTimedOut", "dbSetupRejected", "pilotPrivateBucket", "pilotMailboxMissing", "network"];
       result = error instanceof ApiError && known.includes(error.code) ? error.code : "dbCheckFailed";
     } finally {
       checking = false;

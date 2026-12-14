@@ -65,6 +65,8 @@ impl From<Error> for ApiError {
             Error::Denied => (S::FORBIDDEN, "access_denied"),
             Error::DomainAccountsChanged => (S::CONFLICT, "domain_accounts_changed"),
             Error::DeletionConfirmation => (S::CONFLICT, "deletion_confirmation"),
+            Error::LastAdministrator => (S::CONFLICT, "withdrawLastAdmin"),
+            Error::WithdrawalDomains => (S::CONFLICT, "withdrawDomains"),
             Error::OutstandingDeliveries => (S::CONFLICT, "outstanding_deliveries"),
             Error::Conflict => (S::CONFLICT, "conflict"),
             Error::Missing => (S::NOT_FOUND, "not_found"),
@@ -390,6 +392,28 @@ async fn change_password<S: Store>(
     .await?;
     Ok(expire_session_cookie())
 }
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Withdrawal {
+    current_password: String,
+}
+
+async fn withdraw<S: Store>(
+    State(core): State<MailCore<S>>, ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap, data: Payload<Withdrawal>,
+) -> Api<Response> {
+    let session = token(&headers)?;
+    let input = payload(data)?;
+    work(move || {
+        rmail_net::password_attempt(peer.ip(), || core.withdraw(&session, &input.current_password))
+            .map_err(|error| match error {
+                rmail_net::PasswordAttemptError::Throttled => ApiError(StatusCode::TOO_MANY_REQUESTS, "login_throttled"),
+                rmail_net::PasswordAttemptError::Core(Error::Denied) => ApiError(StatusCode::FORBIDDEN, "incorrect_password"),
+                rmail_net::PasswordAttemptError::Core(other) => other.into(),
+            })
+    }).await?;
+    Ok(expire_session_cookie())
+}
 async fn logout<S: Store>(State(core): State<MailCore<S>>, headers: HeaderMap) -> Api<Response> {
     let token = token(&headers)?;
     work(move || {
@@ -460,6 +484,7 @@ pub async fn serve_configured<S: Store>(
             "/api/preferences/password",
             axum::routing::put(change_password::<S>),
         )
+        .route("/api/account", axum::routing::delete(withdraw::<S>))
         .route("/api/statistics/runtime", get(runtime_statistics::<S>))
         .route("/api/statistics", get(statistics::<S>))
         .route(

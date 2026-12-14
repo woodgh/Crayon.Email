@@ -210,6 +210,19 @@ impl<S: Store> MailCore<S> {
         })
     }
 
+    pub fn withdraw(&self, session: &SessionToken, current: &str) -> Result<()> {
+        let previous = self.authorized(session, |db, p| db.verifier(p))?;
+        if !rmail_auth::verify(current, &previous) {
+            return Err(Error::Denied);
+        }
+        self.authorized(session, move |db, p| {
+            if db.verifier(p)? != previous {
+                return Err(Error::Denied);
+            }
+            db.withdraw(p)
+        })
+    }
+
     pub fn change_password(
         &self,
         session: &SessionToken,

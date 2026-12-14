@@ -505,8 +505,13 @@ impl<S: Store> MailCore<S> {
         let hosted = self.schedules_ownership_checks();
         self.authorized(session, move |db, actor| {
             manage(db, actor, domain)?;
+            let (name, active, current) = db.dns_settings(domain)?;
+            if !db.server_admin(actor)? {
+                config.ipv4 = current.as_ref().and_then(|settings| settings.ipv4);
+                config.ipv6 = current.as_ref().and_then(|settings| settings.ipv6);
+                config.ipv6_confirmed = current.is_some_and(|settings| settings.ipv6_confirmed);
+            }
             config.normalize()?;
-            let (name, active, _) = db.dns_settings(domain)?;
             db.set_dns_settings(domain, &config)?;
             DnsPlan::new(
                 name,

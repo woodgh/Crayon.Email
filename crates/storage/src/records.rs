@@ -1660,6 +1660,24 @@ impl Records for Db<'_> {
         }
         Ok(())
     }
+    fn withdraw(&self, principal: Id) -> Result<()> {
+        if self.server_admin(principal)? && !self.0.query_row(
+            "SELECT EXISTS(SELECT 1 FROM principals WHERE server_admin=1 AND id<>?)",
+            [principal], |row| row.get::<_, bool>(0),
+        ).db()? {
+            return Err(Error::LastAdministrator);
+        }
+        if self.0.query_row("SELECT EXISTS(SELECT 1 FROM registered_domains WHERE principal=?)",
+            [principal], |row| row.get::<_, bool>(0)).db()? {
+            return Err(Error::WithdrawalDomains);
+        }
+        let mailbox_account = self.0.query_row("SELECT id FROM accounts WHERE owner=?", [principal],
+            |row| row.get::<_, Id>(0)).optional().db()?;
+        if let Some(account) = mailbox_account {
+            self.delete_account_with_queue(principal, account, false, true)?;
+        }
+        self.remove_principal(principal)
+    }
     fn registered_users(&self) -> Result<Vec<String>> {
         self.0.prepare("SELECT p.login FROM tenants t JOIN principals p ON p.id=t.principal ORDER BY p.login")
             .db()?
@@ -2216,6 +2234,19 @@ impl Records for Db<'_> {
 }
 
 impl Db<'_> {
+    fn remove_principal(&self, owner: Id) -> Result<()> {
+        self.0.execute("INSERT INTO settings(key,value) VALUES('deleted_principal_id',?)
+            ON CONFLICT(key) DO UPDATE SET value=max(CAST(value AS INTEGER),CAST(excluded.value AS INTEGER))",
+            [owner]).db()?;
+        for sql in [
+            "DELETE FROM sessions WHERE principal=?",
+            "DELETE FROM domain_admins WHERE principal=?",
+            "DELETE FROM principals WHERE id=?",
+        ] {
+            self.0.execute(sql, [owner]).db()?;
+        }
+        Ok(())
+    }
     fn delete_account_with_queue(
         &self,
         actor: Id,
@@ -2242,11 +2273,6 @@ impl Db<'_> {
         self.0.execute("INSERT INTO settings(key,value) VALUES('deleted_account_id',?)
             ON CONFLICT(key) DO UPDATE SET value=max(CAST(value AS INTEGER),CAST(excluded.value AS INTEGER))",
             [account]).db()?;
-        if !keep_principal {
-            self.0.execute("INSERT INTO settings(key,value) VALUES('deleted_principal_id',?)
-                ON CONFLICT(key) DO UPDATE SET value=max(CAST(value AS INTEGER),CAST(excluded.value AS INTEGER))",
-                [owner]).db()?;
-        }
         self.0
             .execute_batch(
                 "CREATE TEMP TRIGGER collect_deleted_queue_original
@@ -2281,13 +2307,7 @@ impl Db<'_> {
             .execute("DELETE FROM accounts WHERE id=?", [account])
             .db()?;
         if !keep_principal {
-            for sql in [
-                "DELETE FROM sessions WHERE principal=?",
-                "DELETE FROM domain_admins WHERE principal=?",
-                "DELETE FROM principals WHERE id=?",
-            ] {
-                self.0.execute(sql, [owner]).db()?;
-            }
+            self.remove_principal(owner)?;
         }
         self.0
             .execute_batch("DROP TRIGGER temp.collect_deleted_queue_original")

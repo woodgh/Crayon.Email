@@ -113,23 +113,32 @@ async fn check<S: Store>(
         Ok(())
     })
     .await?;
-    let target = payload(data)?;
+    let mut target = payload(data)?;
     if let Target::D1 {
         account,
         database,
         bucket,
         credential,
-    } = &target
+    } = &mut target
     {
         if !valid_d1_ids(account, database) || !valid_bucket(bucket) {
             return Err(ApiError(StatusCode::BAD_REQUEST, "dbInvalidInput"));
         }
+        database.make_ascii_lowercase();
+        account.make_ascii_lowercase();
         let (account, bucket, credential) = (
             account.clone(),
             bucket.clone(),
             credential.trim().to_owned(),
         );
-        work(move || super::storage_pilot::check_bucket(&account, &bucket, credential)).await?;
+        work(move || super::storage_pilot::check_bucket(&account, &bucket, credential))
+            .await
+            .map_err(|err| match err.1 {
+                "dbCheckFailed" => ApiError(err.0, "r2CheckFailed"),
+                "dbAccessDenied" => ApiError(err.0, "r2AccessDenied"),
+                "dbNotFound" => ApiError(err.0, "r2NotFound"),
+                _ => err,
+            })?;
     }
     let mut descriptor = match &target {
         Target::D1 {
@@ -146,7 +155,12 @@ async fn check<S: Store>(
     };
     descriptor["credential"] = Value::String(credential.trim().to_owned());
     let session = token(&headers)?;
-    work(move || Ok(core.set_prepared_storage(&session, descriptor.to_string())?)).await?;
+    work(move || Ok(core.set_prepared_storage(&session, descriptor.to_string())?))
+        .await
+        .map_err(|err| match err.0 {
+            StatusCode::INTERNAL_SERVER_ERROR => ApiError(err.0, "storageSaveFailed"),
+            _ => err,
+        })?;
     Ok(Json(true))
 }
 

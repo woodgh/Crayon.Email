@@ -89,6 +89,10 @@ pub enum Error {
     DeletionConfirmation,
     #[error("Domain account list changed")]
     DomainAccountsChanged,
+    #[error("The last server administrator cannot leave")]
+    LastAdministrator,
+    #[error("Registered domains must be removed before withdrawal")]
+    WithdrawalDomains,
     #[error("Outstanding deliveries prevent deletion")]
     OutstandingDeliveries,
     #[error("Not found")]
@@ -266,6 +270,7 @@ pub trait Records: MailboxRecords + DraftRecords + SpamRecords + DestinationReco
     fn grant(&self, actor: Id, principal: Id, domain: Id) -> Result<()>;
     fn cached_favicon(&self, domain: Id) -> Result<Option<Vec<u8>>>;
     /// The id of an active domain that accepts sign-up, by its lower-case name.
+    fn withdraw(&self, principal: Id) -> Result<()>;
     fn registered_users(&self) -> Result<Vec<String>>;
     /// Creates a sign-in that owns no mailbox and marks it as a tenant.
     fn create_tenant(&self, login: &str, verifier: &str) -> Result<Id>;

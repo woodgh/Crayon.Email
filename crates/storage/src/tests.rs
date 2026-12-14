@@ -7264,3 +7264,39 @@ fn choosing_object_storage_keeps_existing_originals_local() {
     let linked:i64 = db.query_row("SELECT count(*) FROM settings WHERE key GLOB 'original-target:*'",[],|r|r.get(0)).unwrap();
     assert_eq!(linked,0);
 }
+
+#[test]
+fn withdrawal_requires_own_password_and_revokes_every_session() {
+    let f = setup(0, 0);
+    assert!(matches!(f.core.withdraw(&f.admin, PASSWORD), Err(Error::LastAdministrator)));
+    f.core.sign_up("visitor", PASSWORD).unwrap();
+    let visitor = f.core.login("visitor", PASSWORD).unwrap();
+    let second = f.core.login("visitor", PASSWORD).unwrap();
+    assert!(matches!(f.core.withdraw(&visitor, "incorrect"), Err(Error::Denied)));
+    let domain = f.core.create_domain(&visitor, "visitor.example", 0).unwrap();
+    assert!(matches!(f.core.withdraw(&visitor, PASSWORD), Err(Error::WithdrawalDomains)));
+    f.core.delete_domain(&visitor, domain, "visitor.example").unwrap();
+    f.core.withdraw(&visitor, PASSWORD).unwrap();
+    assert!(f.core.admin_roles(&second).is_err());
+    assert!(f.core.login("visitor", PASSWORD).is_err());
+    assert!(f.core.registered_users(&f.admin).unwrap().is_empty());
+    f.core.withdraw(&f.user, PASSWORD).unwrap();
+    assert!(f.core.admin_roles(&f.user).is_err());
+}
+
+#[test]
+fn tenant_hostname_updates_preserve_admin_addresses() {
+    let f = setup(0, 0);
+    f.core.sign_up("visitor", PASSWORD).unwrap();
+    let visitor = f.core.login("visitor", PASSWORD).unwrap();
+    let domain = f.core.create_domain(&visitor, "visitor.example", 0).unwrap();
+    let db = Connection::open(f.dir.path().join("database/mailserver.db")).unwrap();
+    db.execute("INSERT OR REPLACE INTO domain_dns(domain,hostname,ipv4,ipv6_confirmed)
+        VALUES(?, 'mail.visitor.example', '8.8.8.8', 0)", [domain]).unwrap();
+    let settings = rmail_core::DnsSettings {
+        hostname: "smtp.visitor.example".into(), ipv4: None, ipv6: None, ipv6_confirmed: false,
+    };
+    let saved = f.core.set_dns_settings(&visitor, domain, settings).unwrap().settings.unwrap();
+    assert_eq!(saved.hostname, "smtp.visitor.example");
+    assert_eq!(saved.ipv4.unwrap().to_string(), "8.8.8.8");
+}
