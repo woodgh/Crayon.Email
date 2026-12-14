@@ -61,7 +61,7 @@ impl<S: Store> MailCore<S> {
         password: &str,
         source: SessionSource,
     ) -> Result<SessionToken> {
-        let login = login.trim().to_ascii_lowercase();
+        let login = super::normalize_recipient(login.trim()).map_err(|_| Error::Authentication)?.to_ascii_lowercase();
         let (principal, verifier) = self.0.transaction(move |db| db.credential(&login))?;
         let valid_password = rmail_auth::verify(password, &verifier);
         let mail_client = matches!(source, SessionSource::Imap | SessionSource::Smtp);
@@ -197,6 +197,12 @@ impl<S: Store> MailCore<S> {
             db.record_change(actor, super::AdminChange::PasswordReset(account))?;
             Ok(actor)
         })
+    }
+
+    pub fn migrate_login_email_offline(&self, login: &str, email: &str) -> Result<()> {
+        let login = login.trim().to_ascii_lowercase();
+        let email = super::registration_email(email)?;
+        self.0.transaction(move |db| db.migrate_login_email(&login, &email))
     }
 
     /// For local operators holding the exclusive data-directory lock.

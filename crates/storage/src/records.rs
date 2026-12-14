@@ -616,6 +616,10 @@ impl Records for Db<'_> {
             .db()
             .map_err(auth_error)
     }
+    fn migrate_login_email(&self, login: &str, email: &str) -> Result<()> {
+        changed(self.0.execute("UPDATE principals SET login=?2 WHERE login=?1 AND instr(login,'@')=0",
+            params![login, email]).db()?)
+    }
     fn recovery_principal(&self, login: &str) -> Result<Id> {
         self.0
             .query_row("SELECT id FROM principals WHERE login=?", [login], |r| {
@@ -1676,7 +1680,7 @@ impl Records for Db<'_> {
         self.remove_principal(principal)
     }
     fn registered_user_details(&self) -> Result<Vec<rmail_core::RegisteredUser>> {
-        self.0.prepare("SELECT p.id,p.login,a.local || '@' || d.name,s.principal IS NULL
+        self.0.prepare("SELECT p.id,p.login,CASE WHEN instr(p.login,'@')>0 THEN p.login ELSE a.local || '@' || d.name END,s.principal IS NULL
             FROM tenants t JOIN principals p ON p.id=t.principal
             LEFT JOIN accounts a ON a.owner=p.id LEFT JOIN domains d ON d.id=a.domain
             LEFT JOIN disabled_tenants s ON s.principal=p.id WHERE p.server_admin=0 ORDER BY p.login")

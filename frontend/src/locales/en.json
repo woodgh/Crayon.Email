@@ -813,6 +813,8 @@
   "acmeEnrollmentHelp": "Separate hostnames with commas. Forward public TCP port 80 to this listener. Let’s Encrypt receives these names. Staging certificates are for testing and are not publicly trusted.",
   "acmeConsent": "I agree to the Let’s Encrypt subscriber agreement.",
   "acmeAgreement": "Read the agreement",
+  "generalSettings": "General",
+  "currentEmail": "Current email",
   "accountMenu": "Account menu",
   "mailBackupTitle": "Mailbox backup",
   "mailBackupHelp": "Download original messages from mailboxes you created, organized by folder. Dates use your local time.",

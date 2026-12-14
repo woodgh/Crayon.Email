@@ -42,14 +42,14 @@
     <Table>
       <table aria-label={t("users")}>
         <thead><tr>
-          <th scope="col">{t("username")}</th><th scope="col">{t("contactEmail")}</th>
-          <th scope="col">{t("userSubscription")}</th><th scope="col"><span class="sr-only">{t("domainManage")}</span></th>
+          <th scope="col">{t("contactEmail")}</th>
+          <th scope="col" class="subscription">{t("userSubscription")}</th><th scope="col"><span class="sr-only">{t("domainManage")}</span></th>
         </tr></thead>
         <tbody>
           {#each rows as user (user.id)}
             <tr>
-              <th scope="row">{user.login} {#if !user.enabled}<Badge icon="pause">{t("inactive")}</Badge>{/if}</th>
-              <td>{user.email ?? "—"}</td><td><Badge>{t("userSubscriptionUnknown")}</Badge></td>
+              <th scope="row">{user.email ?? "—"} {#if !user.enabled}<Badge icon="pause">{t("inactive")}</Badge>{/if}</th>
+              <td class="subscription"><Badge>{t("userSubscriptionUnknown")}</Badge></td>
               <td><div class="actions">
                 <Button variant="plain" size="small" iconOnCompact showDesktopIcon icon={user.enabled ? "pause" : "play"}
                   label={user.login + " · " + t(user.enabled ? "actionDisable" : "actionEnable")} disabled={busy}
@@ -59,7 +59,7 @@
               </div></td>
             </tr>
           {:else}
-            <tr><td colspan="4" class="empty">{t("usersEmpty")}</td></tr>
+            <tr><td colspan="3" class="empty">{t("usersEmpty")}</td></tr>
           {/each}
         </tbody>
       </table>
@@ -80,6 +80,7 @@
 
 <style>
   th, td { padding: var(--space-sm) var(--space-md); }
+  table .subscription { text-align: center; }
   .actions { display: flex; justify-content: flex-end; gap: var(--space-xs); }
   .empty { text-align: center; padding: var(--space-lg); color: var(--color-text-secondary); }
 </style>

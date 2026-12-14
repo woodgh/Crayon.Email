@@ -99,7 +99,7 @@ try:
     public = inside("sed", "-n", "/^-----BEGIN CERTIFICATE-----$/,/^-----END CERTIFICATE-----$/p",
                     "data/certificates/dashboard-local.pem")
     context = ssl.create_default_context(cadata=public)
-    admin = {"login": "admin", "password": secrets.token_urlsafe(32)}
+    admin = {"login": "admin@operator.test", "password": secrets.token_urlsafe(32)}
     setup, _ = api("GET", "setup", 200)
     if previous and setup.get("setup_token_required"):
         admin_setup = dict(admin, setup_token=inside("cat", "data/keys/remote-setup.token"))

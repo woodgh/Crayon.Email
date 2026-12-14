@@ -98,7 +98,7 @@ impl<S: Store> MailCore<S> {
         if password.chars().count() < SIGNUP_PASSWORD_MIN {
             return Err(Error::Invalid);
         }
-        let login = super::normalize_local(login.trim())?;
+        let login = super::registration_email(login)?;
         let verifier = super::password_hash(password)?;
         self.0.transaction(move |db| {
             if db.setup_required()? {

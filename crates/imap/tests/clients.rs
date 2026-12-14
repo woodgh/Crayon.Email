@@ -55,8 +55,8 @@ async fn run_client(client: Client) {
     let certificate = rmail_tls::Certificate::load(&chain, &key).unwrap();
     let core = MailCore::new(LocalStore::start(dir.path()).unwrap());
     let password = "test-password";
-    core.bootstrap("root", password).unwrap();
-    let admin = core.login("root", password).unwrap();
+    core.bootstrap("root@operator.test", password).unwrap();
+    let admin = core.login("root@operator.test", password).unwrap();
     let domain = core.create_domain(&admin, "example.org", 0).unwrap();
     core.create_account(&admin, domain, "one", password, 64 * 1024 * 1024)
         .unwrap();

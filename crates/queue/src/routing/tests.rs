@@ -263,8 +263,8 @@ async fn direct_mx_retries_next_host_after_tls_name_mismatch() {
     let dns = authoritative_dns().await;
     let dir = tempfile::tempdir().unwrap();
     let core = MailCore::new(LocalStore::start(dir.path()).unwrap());
-    core.bootstrap("root", "password").unwrap();
-    let admin = core.login("root", "password").unwrap();
+    core.bootstrap("root@operator.test", "password").unwrap();
+    let admin = core.login("root@operator.test", "password").unwrap();
     let domain = core.create_domain(&admin, "target.example.org", 0).unwrap();
     let account = core
         .create_account(&admin, domain, "bob", "password", 0)

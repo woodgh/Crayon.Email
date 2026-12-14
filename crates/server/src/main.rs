@@ -216,6 +216,8 @@ enum Command {
     },
     /// Check whether the server is running for this data directory.
     Status,
+    /// Assign a sign-in email to an existing username with the server stopped.
+    SetLoginEmail { login: String, email: String },
     /// Reset a local account password with the server stopped.
     ResetPassword {
         login: String,
@@ -288,6 +290,14 @@ async fn execute(
             );
         }
         Command::Version => println!("Berry {}", env!("CARGO_PKG_VERSION")),
+        Command::SetLoginEmail { login, email } => {
+            if !cli.data_dir.join("database/mailserver.db").is_file() {
+                return Err("No mail database found in the selected data directory".into());
+            }
+            let core = rmail_core::MailCore::new(rmail_storage::LocalStore::start(&cli.data_dir)?);
+            core.migrate_login_email_offline(&login, &email)?;
+            println!("Sign-in email updated.");
+        }
         Command::ResetPassword {
             login,
             password_stdin,

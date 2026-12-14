@@ -24,7 +24,7 @@
     label: string;
     value?: string;
     type?: string;
-    autocomplete?: "off" | "username" | "current-password" | "new-password" | "one-time-code";
+    autocomplete?: "off" | "email" | "username" | "current-password" | "new-password" | "one-time-code";
     inputmode?: "numeric" | "text";
     prefix?: Snippet;
     suffix?: Snippet;

@@ -118,8 +118,13 @@ def main():
         for binary, directory in [(current, data), (old, restored), (current, migrated)]:
             if directory != data:
                 subprocess.run([binary, "--data-dir", directory, "restore", backup], check=True)
+            credentials = administrator
+            if binary == current:
+                credentials = dict(administrator, login="benchmark@operator.test")
+                subprocess.run([current, "--data-dir", directory, "set-login-email",
+                                administrator["login"], credentials["login"]], check=True)
             with running(binary, directory) as (opener, base, tls):
-                admin = session_cookie(opener, base, administrator)
+                admin = session_cookie(opener, base, credentials)
                 user = session_cookie(opener, base, account)
                 plan = read_settings(opener, base, dns_path, admin)
                 assert signing_identity(plan) == expected_identity

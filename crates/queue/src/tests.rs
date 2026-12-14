@@ -12,8 +12,8 @@ pub(super) fn account(
     domain: &str,
     local: &str,
 ) -> (rmail_core::SessionToken, i64) {
-    core.bootstrap("root", PASSWORD).unwrap();
-    let admin = core.login("root", PASSWORD).unwrap();
+    core.bootstrap("root@operator.test", PASSWORD).unwrap();
+    let admin = core.login("root@operator.test", PASSWORD).unwrap();
     let domain = core.create_domain(&admin, domain, 0).unwrap();
     let id = core
         .create_account(&admin, domain, local, PASSWORD, 0)
@@ -241,7 +241,7 @@ async fn restored_queue_resumes_only_unfinished_recipients_with_the_original_sig
         recovered.queue_entries(&admin, 0, 10),
         Err(Error::Authentication)
     ));
-    let admin = recovered.login("root", PASSWORD).unwrap();
+    let admin = recovered.login("root@operator.test", PASSWORD).unwrap();
     let rows = recovered.queue_entries(&admin, 0, 10).unwrap();
     assert_eq!(rows.len(), 3);
     for row in rows {

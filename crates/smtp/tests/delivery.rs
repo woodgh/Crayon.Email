@@ -38,8 +38,8 @@ async fn deliver_over_tcp_then_reopen_mailboxes() {
     let dir = tempfile::tempdir().unwrap();
     let core = MailCore::new(LocalStore::start(dir.path()).unwrap());
     let password = "test-password";
-    core.bootstrap("root", password).unwrap();
-    let root = core.login("root", password).unwrap();
+    core.bootstrap("root@operator.test", password).unwrap();
+    let root = core.login("root@operator.test", password).unwrap();
     let domain = core.create_domain(&root, "example.org", 0).unwrap();
     let mut owners = Vec::new();
     for (local, quota) in [("one", 0), ("two", 0), ("tiny", 10), ("boundary", 0)] {
@@ -252,8 +252,8 @@ async fn exhausted_forwarding_budget_defers_the_entire_smtp_transaction() {
     use rmail_core::{DeliveryOutcome, QuotaTarget};
     let dir = tempfile::tempdir().unwrap();
     let core = MailCore::new(LocalStore::start(dir.path()).unwrap());
-    core.bootstrap("root", "test-password").unwrap();
-    let admin = core.login("root", "test-password").unwrap();
+    core.bootstrap("root@operator.test", "test-password").unwrap();
+    let admin = core.login("root@operator.test", "test-password").unwrap();
     let domain = core.create_domain(&admin, "example.org", 0).unwrap();
     let account = core
         .create_account(&admin, domain, "one", "test-password", 0)

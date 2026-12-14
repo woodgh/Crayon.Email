@@ -813,6 +813,8 @@
   "acmeEnrollmentHelp": "호스트 이름은 쉼표로 구분합니다. 외부 TCP 80번 포트를 이 수신 주소로 연결해 주세요. 입력한 이름은 Let’s Encrypt에 전송됩니다. 테스트 환경 인증서는 일반 클라이언트에서 신뢰하지 않습니다.",
   "acmeConsent": "Let’s Encrypt 가입자 약관에 동의합니다.",
   "acmeAgreement": "약관 보기",
+  "generalSettings": "일반",
+  "currentEmail": "현재 이메일",
   "accountMenu": "계정 메뉴",
   "mailBackupTitle": "메일함 백업",
   "mailBackupHelp": "내가 만든 메일함의 원본 메일을 폴더별로 내려받습니다. 기간은 기기의 현지 날짜를 기준으로 합니다.",

@@ -813,6 +813,8 @@
   "acmeEnrollmentHelp": "主機名稱請以逗號分隔。請將公網 TCP 80 連接埠轉送到此監聽位址。主機名稱將傳送至 Let’s Encrypt。一般用戶端不會信任測試憑證。",
   "acmeConsent": "我同意 Let’s Encrypt 訂戶協議。",
   "acmeAgreement": "檢視協議",
+  "generalSettings": "一般",
+  "currentEmail": "目前的電子郵件",
   "accountMenu": "帳戶選單",
   "mailBackupTitle": "信箱備份",
   "mailBackupHelp": "依資料夾下載您建立的信箱中的原始郵件。日期以裝置的本地時間為準。",

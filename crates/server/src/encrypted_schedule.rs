@@ -126,7 +126,7 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let data = temp.path().join("data");
         let core = rmail_core::MailCore::new(rmail_storage::LocalStore::start(&data).unwrap());
-        core.bootstrap("operator", "fixture passphrase").unwrap();
+        core.bootstrap("operator@operator.test", "fixture passphrase").unwrap();
         let identity = Identity::generate();
         let key = identity.to_public();
         let old_key = Identity::generate().to_public();
@@ -179,6 +179,6 @@ mod tests {
         .unwrap();
         let recovered =
             rmail_core::MailCore::new(rmail_storage::LocalStore::start(&restored).unwrap());
-        assert!(recovered.login("operator", "fixture passphrase").is_ok());
+        assert!(recovered.login("operator@operator.test", "fixture passphrase").is_ok());
     }
 }

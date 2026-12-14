@@ -17,8 +17,8 @@ struct Fixture {
 fn setup(account_quota: i64, domain_quota: i64) -> Fixture {
     let dir = tempdir().unwrap();
     let core = MailCore::new(LocalStore::start(dir.path()).unwrap());
-    core.bootstrap("root", PASSWORD).unwrap();
-    let admin = core.login("root", PASSWORD).unwrap();
+    core.bootstrap("root@operator.test", PASSWORD).unwrap();
+    let admin = core.login("root@operator.test", PASSWORD).unwrap();
     let domain = core
         .create_domain(&admin, "example.com", domain_quota)
         .unwrap();
@@ -207,7 +207,7 @@ fn restart_preserves_content_identity_flags_and_sessions() {
     let f = setup(0, 0);
     assert!(LocalStore::start(f.dir.path()).is_err());
     assert!(matches!(
-        f.core.bootstrap("another", PASSWORD),
+        f.core.bootstrap("another@operator.test", PASSWORD),
         Err(Error::Conflict)
     ));
     let uid = f.core.append(&f.user, f.mailbox, MESSAGE).unwrap();
@@ -1714,14 +1714,14 @@ fn issuing_sessions_reclaims_expired_rows_in_bounded_batches() {
     let db = Connection::open(path).unwrap();
     db.execute_batch("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<35)
         INSERT INTO sessions(digest,principal,expires,source)
-        SELECT randomblob(32), (SELECT id FROM principals WHERE login='root'), unixepoch()-1,'unknown' FROM n;").unwrap();
+        SELECT randomblob(32), (SELECT id FROM principals WHERE login='root@operator.test'), unixepoch()-1,'unknown' FROM n;").unwrap();
     let core = MailCore::new(store);
     assert_eq!(
         core.active_sessions(&f.admin, 0, 200).unwrap().items.len(),
         1
     );
     for remaining in [3, 0] {
-        core.login("root", PASSWORD).unwrap();
+        core.login("root@operator.test", PASSWORD).unwrap();
         let expired: i64 = db
             .query_row(
                 "SELECT count(*) FROM sessions WHERE expires<=unixepoch()",
@@ -2990,7 +2990,7 @@ fn dashboard_backup_requires_a_committed_audit_record() {
         .audit_events(&f.admin, 0, 5, rmail_core::AuditFilter::default())
         .unwrap();
     assert_eq!(log.items[0].action, "backup_requested");
-    assert_eq!(log.items[0].actor, "root");
+    assert_eq!(log.items[0].actor, "root@operator.test");
     assert_eq!(log.items[0].subject, format!("manual-{id}"));
 }
 
@@ -4576,7 +4576,7 @@ fn conflicting_draft_copy_preserves_files_and_rolls_back_on_quota_failure() {
     assert_eq!(f.core.drafts(&f.user, 0, 10).unwrap().items.len(), 1);
     f.core.set_quota(&f.admin, target, Some(0), None).unwrap();
     f.core
-        .create_account(&f.admin, f.domain, "another", PASSWORD, 0)
+        .create_account(&f.admin, f.domain, "another@operator.test", PASSWORD, 0)
         .unwrap();
     let other = f.core.login("another@example.com", PASSWORD).unwrap();
     assert!(matches!(
@@ -5487,7 +5487,7 @@ fn restoring_an_inflight_forward_preserves_usage_without_counting_retries() {
     verify_backup(&snapshot).unwrap();
     restore(&snapshot, &restored).unwrap();
     let recovered = MailCore::new(LocalStore::start(&restored).unwrap());
-    let admin = recovered.login("root", PASSWORD).unwrap();
+    let admin = recovered.login("root@operator.test", PASSWORD).unwrap();
     let total = || {
         recovered
             .monthly_forwarding(&admin, f.domain)
@@ -5740,8 +5740,8 @@ fn local_submissions_follow_mailbox_rules_and_deduplicate_explicit_remote_recipi
 #[test]
 fn dashboard_metrics_isolate_registered_domains_and_personal_mailboxes() {
     let f = setup(0, 0);
-    f.core.sign_up("visitor", PASSWORD).unwrap();
-    let visitor = f.core.login("visitor", PASSWORD).unwrap();
+    f.core.sign_up("visitor@example.net", PASSWORD).unwrap();
+    let visitor = f.core.login("visitor@example.net", PASSWORD).unwrap();
     let domain = f.core.create_domain(&visitor, "visitor.example", 0).unwrap();
     f.core.create_account(&visitor, domain, "first", PASSWORD, 0).unwrap();
     f.core.create_account(&visitor, domain, "second", PASSWORD, 0).unwrap();
@@ -5766,13 +5766,13 @@ fn dashboard_metrics_isolate_registered_domains_and_personal_mailboxes() {
     assert_eq!(owner.queue.unwrap().pending, 1);
     assert_eq!(admin.queue.unwrap().pending, 0);
     assert_eq!(personal.queue.unwrap().pending, 1);
-    for (session, login, expected) in [(&f.admin,"root",0),(&visitor,"visitor",1),(&first,"first@visitor.example",1),(&second,"second@visitor.example",0)] {
+    for (session, login, expected) in [(&f.admin,"root@operator.test",0),(&visitor,"visitor@example.net",1),(&first,"first@visitor.example",1),(&second,"second@visitor.example",0)] {
         let (page,counts) = f.core.account_queue(session,0,10,None,None,None).unwrap();
         assert_eq!(page.items.len(), expected);
         assert_eq!(counts.pending, expected as i64);
         let mut archive = tar::Archive::new(f.core.account_mail_backup(session).unwrap());
         let files: Vec<_> = archive.entries().unwrap().map(|e| e.unwrap().path().unwrap().into_owned()).collect();
-        assert_eq!(files.iter().any(|p| p.extension().is_some_and(|ext| ext=="eml")), login == "visitor");
+        assert_eq!(files.iter().any(|p| p.extension().is_some_and(|ext| ext=="eml")), login == "visitor@example.net");
         let audit = f.core.account_audit_events(session,0,100,rmail_core::AuditFilter::default()).unwrap();
         assert!(audit.items.iter().all(|e| e.actor == login));
     }
@@ -5784,8 +5784,8 @@ fn dashboard_metrics_isolate_registered_domains_and_personal_mailboxes() {
 fn server_administrators_have_separate_account_views() {
     let f = setup(0, 0);
     let db = Connection::open(f.dir.path().join("database/mailserver.db")).unwrap();
-    db.execute("INSERT INTO principals(login,verifier,server_admin) SELECT 'second-admin',verifier,1 FROM principals WHERE login='root'", []).unwrap();
-    let second = f.core.login("second-admin", PASSWORD).unwrap();
+    db.execute("INSERT INTO principals(login,verifier,server_admin) SELECT 'second-admin@operator.test',verifier,1 FROM principals WHERE login='root@operator.test'", []).unwrap();
+    let second = f.core.login("second-admin@operator.test", PASSWORD).unwrap();
     let domain = f.core.create_domain(&second, "second.example", 0).unwrap();
     let listed = f.core.managed_domains(&second, 0, 10).unwrap();
     assert_eq!(listed.items.iter().map(|row| row.id).collect::<Vec<_>>(), [domain]);
@@ -5832,7 +5832,7 @@ fn administrator_activity_is_atomic_scoped_and_durable() {
     assert_eq!(events[1].action, "account_disabled");
     assert_eq!(events[1].subject, "admin@example.com");
     assert_eq!(events[2].action, "password_reset");
-    assert!(events.iter().all(|e| e.actor == "root" && e.occurred > 0));
+    assert!(events.iter().all(|e| e.actor == "root@operator.test" && e.occurred > 0));
 }
 
 #[test]
@@ -5871,7 +5871,7 @@ fn quota_audit_tracks_actual_changes_and_rolls_back_failed_records() {
     assert_eq!(
         changes,
         [
-            ("domain_limits_changed", "root", "example.com"),
+            ("domain_limits_changed", "root@operator.test", "example.com"),
             (
                 "account_limits_changed",
                 "admin@example.com",
@@ -5920,7 +5920,7 @@ fn delegated_administration_and_account_creation_are_attributed() {
     assert_eq!(events[0].action, "admin_revoked");
     assert_eq!(events[2].action, "admin_granted");
     for index in [0, 2] {
-        assert_eq!(events[index].actor, "root");
+        assert_eq!(events[index].actor, "root@operator.test");
         assert_eq!(events[index].subject, "admin@example.com → second.example");
     }
     assert_eq!(events[1].action, "account_created");
@@ -6909,8 +6909,8 @@ fn admin_mailbox_filters_by_domain_and_folder() {
 #[test]
 fn tenant_reads_messages_only_in_its_own_domain() {
     let f = setup(0, 0);
-    f.core.sign_up("visitor", PASSWORD).unwrap();
-    let tenant = f.core.login("visitor", PASSWORD).unwrap();
+    f.core.sign_up("visitor@example.net", PASSWORD).unwrap();
+    let tenant = f.core.login("visitor@example.net", PASSWORD).unwrap();
     let domain = f.core.create_domain(&tenant, "visitor.example", 0).unwrap();
     for local in ["team", "support"] {
         let account = f.core.create_account(&tenant, domain, local, PASSWORD, 0).unwrap();
@@ -6956,12 +6956,13 @@ fn admin_composition_uses_active_mailbox_and_charges_its_quota() {
 fn signed_up_tenants_manage_only_the_domains_they_add() {
     let f = setup(0, 0);
     // Short passwords, bad names and taken names are refused.
-    assert!(matches!(f.core.sign_up("visitor", "short"), Err(Error::Invalid)));
+    assert!(matches!(f.core.sign_up("visitor@example.net", "short"), Err(Error::Invalid)));
     assert!(matches!(f.core.sign_up("a@b", PASSWORD), Err(Error::Invalid)));
-    assert!(matches!(f.core.sign_up("root", PASSWORD), Err(Error::Conflict)));
-    f.core.sign_up(" Visitor ", PASSWORD).unwrap();
-    let visitor = f.core.login("visitor", PASSWORD).unwrap();
-    assert_eq!(f.core.registered_users(&f.admin).unwrap(), ["visitor"]);
+    assert!(matches!(f.core.sign_up("root", PASSWORD), Err(Error::Invalid)));
+    f.core.sign_up(" Visitor@Example.NET ", PASSWORD).unwrap();
+    assert!(matches!(f.core.sign_up("VISITOR@example.net", PASSWORD), Err(Error::Conflict)));
+    let visitor = f.core.login("Visitor@Example.NET", PASSWORD).unwrap();
+    assert_eq!(f.core.registered_users(&f.admin).unwrap(), ["visitor@example.net"]);
     assert!(matches!(f.core.registered_users(&visitor), Err(Error::Denied)));
     let roles = f.core.admin_roles(&visitor).unwrap();
     assert!(roles.tenant && !roles.server_admin && !roles.domain_admin && !roles.has_mailbox);
@@ -6988,7 +6989,7 @@ fn signed_up_tenants_manage_only_the_domains_they_add() {
     // It may delete only the domains it added.
     assert!(f.core.delete_domain(&visitor, f.domain, "example.com").is_err());
     let events = f.core.audit_events(&f.admin, 0, 20, rmail_core::AuditFilter::default()).unwrap();
-    assert!(events.items.iter().any(|e| e.action == "tenant_created" && e.actor == "visitor"));
+    assert!(events.items.iter().any(|e| e.action == "tenant_created" && e.actor == "visitor@example.net"));
 
 }
 
@@ -7097,7 +7098,7 @@ fn mailbox_invites_are_scoped_and_consumed_only_on_success() {
     assert_eq!(f.core.mailbox_invite_domain(&invite).unwrap(), "example.com");
     assert!(f.core.redeem_mailbox_invite(&invite, "admin", PASSWORD).is_err());
     assert_eq!(f.core.redeem_mailbox_invite(&invite, "invited", PASSWORD).unwrap(), "invited@example.com");
-    assert!(f.core.redeem_mailbox_invite(&invite, "another", PASSWORD).is_err());
+    assert!(f.core.redeem_mailbox_invite(&invite, "another@operator.test", PASSWORD).is_err());
     assert!(f.core.mailbox_invite_domain(&invite).is_err());
     let accounts = f.core.domain_accounts(&f.admin, f.domain, 0, 10).unwrap();
     assert_eq!(accounts.items.iter().filter(|a| a.invited).map(|a| a.address.as_str()).collect::<Vec<_>>(), ["invited@example.com"]);
@@ -7269,16 +7270,16 @@ fn choosing_object_storage_keeps_existing_originals_local() {
 fn withdrawal_requires_own_password_and_revokes_every_session() {
     let f = setup(0, 0);
     assert!(matches!(f.core.withdraw(&f.admin, PASSWORD), Err(Error::Denied)));
-    f.core.sign_up("visitor", PASSWORD).unwrap();
-    let visitor = f.core.login("visitor", PASSWORD).unwrap();
-    let second = f.core.login("visitor", PASSWORD).unwrap();
+    f.core.sign_up("visitor@example.net", PASSWORD).unwrap();
+    let visitor = f.core.login("visitor@example.net", PASSWORD).unwrap();
+    let second = f.core.login("visitor@example.net", PASSWORD).unwrap();
     assert!(matches!(f.core.withdraw(&visitor, "incorrect"), Err(Error::Denied)));
     let domain = f.core.create_domain(&visitor, "visitor.example", 0).unwrap();
     assert!(matches!(f.core.withdraw(&visitor, PASSWORD), Err(Error::WithdrawalDomains)));
     f.core.delete_domain(&visitor, domain, "visitor.example").unwrap();
     f.core.withdraw(&visitor, PASSWORD).unwrap();
     assert!(f.core.admin_roles(&second).is_err());
-    assert!(f.core.login("visitor", PASSWORD).is_err());
+    assert!(f.core.login("visitor@example.net", PASSWORD).is_err());
     assert!(f.core.registered_users(&f.admin).unwrap().is_empty());
     f.core.withdraw(&f.user, PASSWORD).unwrap();
     assert!(f.core.admin_roles(&f.user).is_err());
@@ -7287,8 +7288,8 @@ fn withdrawal_requires_own_password_and_revokes_every_session() {
 #[test]
 fn tenant_can_update_own_hostname_and_public_ipv4() {
     let f = setup(0, 0);
-    f.core.sign_up("visitor", PASSWORD).unwrap();
-    let visitor = f.core.login("visitor", PASSWORD).unwrap();
+    f.core.sign_up("visitor@example.net", PASSWORD).unwrap();
+    let visitor = f.core.login("visitor@example.net", PASSWORD).unwrap();
     let domain = f.core.create_domain(&visitor, "visitor.example", 0).unwrap();
     let db = Connection::open(f.dir.path().join("database/mailserver.db")).unwrap();
     db.execute("INSERT OR REPLACE INTO domain_dns(domain,hostname,ipv4,ipv6_confirmed)
@@ -7304,17 +7305,29 @@ fn tenant_can_update_own_hostname_and_public_ipv4() {
 #[test]
 fn administrators_can_suspend_restore_and_delete_registered_tenants() {
     let f = setup(0, 0);
-    let id = f.core.sign_up("visitor", PASSWORD).unwrap();
-    let visitor = f.core.login("visitor", PASSWORD).unwrap();
+    let id = f.core.sign_up("visitor@example.net", PASSWORD).unwrap();
+    let visitor = f.core.login("visitor@example.net", PASSWORD).unwrap();
     assert!(matches!(f.core.manage_registered_user(&visitor, id, None), Err(Error::Denied)));
     f.core.manage_registered_user(&f.admin, id, Some(false)).unwrap();
     let users = f.core.registered_user_details(&f.admin).unwrap();
-    assert_eq!(users[0].login, "visitor");
-    assert!(!users[0].enabled && users[0].email.is_none());
-    assert!(f.core.login("visitor", PASSWORD).is_err());
+    assert_eq!(users[0].login, "visitor@example.net");
+    assert!(!users[0].enabled && users[0].email.as_deref() == Some("visitor@example.net"));
+    assert!(f.core.login("visitor@example.net", PASSWORD).is_err());
     f.core.manage_registered_user(&f.admin, id, Some(true)).unwrap();
     assert!(f.core.admin_roles(&visitor).is_err());
-    assert!(f.core.login("visitor", PASSWORD).is_ok());
+    assert!(f.core.login("visitor@example.net", PASSWORD).is_ok());
     f.core.manage_registered_user(&f.admin, id, None).unwrap();
     assert!(f.core.registered_user_details(&f.admin).unwrap().is_empty());
+}
+
+#[test]
+fn legacy_login_requires_an_operator_assigned_email() {
+    let f = setup(0, 0);
+    let db = Connection::open(f.dir.path().join("database/mailserver.db")).unwrap();
+    db.execute("UPDATE principals SET login='old-admin' WHERE login='root@operator.test'", []).unwrap();
+    assert!(f.core.login("old-admin", PASSWORD).is_err());
+    assert!(f.core.migrate_login_email_offline("old-admin", "admin@example.com").is_err());
+    f.core.migrate_login_email_offline("old-admin", "Owner@Example.net").unwrap();
+    let owner = f.core.login("owner@example.net", PASSWORD).unwrap();
+    assert!(f.core.admin_roles(&owner).unwrap().server_admin);
 }

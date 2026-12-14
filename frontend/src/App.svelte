@@ -42,6 +42,7 @@
   import AllAccounts from "./domains/AllAccounts.svelte";
   import AccountTable from "./domains/AccountTable.svelte";
   import Dialog from "./design/DesignDialog.svelte";
+  import AccountPassword from "./pages/AccountPassword.svelte";
   import AccountSecurity from "./pages/AccountSecurity.svelte";
   import Limits, {type LimitsView,type Usage} from "./pages/Limits.svelte";
   import AdminMailbox, { adminFolders } from "./mailbox/AdminMailbox.svelte";
@@ -690,11 +691,18 @@
   // 로그인한 뒤의 모든 기능 화면은 같은 너비를 써서 화면을 옮겨도 제목 자리가 움직이지 않는다.
   const wide = $derived(!!roles && !setupSteps);
   // 넓은 배치로 짠 화면만 내용이 그 너비를 다 쓴다. 나머지 화면은 같은 자리에서 좁은 폭으로 놓인다.
-  type AccountSetting = "appearance" | "language" | "security" | "accountSecurityMenu";
+  type AccountSetting = "general" | "security" | "accountSecurityMenu";
+  const accountItems: {value: AccountSetting; icon: IconName; key: string}[] = [
+    {value: "general", icon: "settings", key: "generalSettings"},
+    {value: "security", icon: "security", key: "securityMenu"},
+    {value: "accountSecurityMenu", icon: "accounts", key: "accountSecurityMenu"},
+  ];
+  const accountOptions = $derived(accountItems
+    .map(item => ({...item, name: t(item.key)})));
   let accountDialog = $state<Dialog>();
-  let accountSetting = $state<AccountSetting>("appearance");
+  let accountSetting = $state<AccountSetting>("general");
   function openAccountSetting(value: string) {
-    if (value === "appearance" || value === "language" || value === "security" || value === "accountSecurityMenu") {
+    if (value === "general" || value === "security" || value === "accountSecurityMenu") {
       error = "";
       accountSetting = value;
       accountDialog?.open();
@@ -704,35 +712,35 @@
 </script>
 
 {#snippet passwordRule()}<PasswordRule value={password} text={t("passwordHint")}/>{/snippet}
-{#snippet accountControls(setting: AccountSetting)}
-  {#if setting === "accountSecurityMenu"}
-    {#if roles && !roles.server_admin}
-      <AccountWithdrawal login={roles.login} {t} {busy} {act} {signedOut}/>
-    {/if}
-  {:else if setting === "security" && roles}
-    <AccountSecurity mailbox={roles.has_mailbox} {lang} {t} {busy} {act} signedOut={afterPasswordChange} signOut={()=>act(logout)}/>
-  {:else}
-    {@const appearance = setting === "appearance"}
-    {@const options = appearance ? themes.map(value => ({value, name: t("theme_" + value)})) : [{value:"", name:t("automatic")}, ...names]}
-    <dl class="preference-settings">
-      {#if !appearance}
-        <dt>{t("currentLanguage")}</dt>
-        <dd>{names.find(option => option.value === lang)?.name ?? lang}</dd>
-      {/if}
-      <dt><label for={"account-" + setting + "-select"}>{t(appearance ? "changeAppearance" : "changeLanguage")}</label></dt>
+{#snippet accountPreference(setting: "language" | "appearance")}
+      <dt><label for={"account-" + setting + "-select"}>{t(setting === "appearance" ? "changeAppearance" : "changeLanguage")}</label></dt>
       <dd>
-        <select id={"account-" + setting + "-select"} value={appearance ? theme : pref ?? ""} disabled={busy}
+        <select id={"account-" + setting + "-select"} value={setting === "appearance" ? theme : pref ?? ""} disabled={busy}
           onchange={event => {
             const value = event.currentTarget.value;
-            if (appearance) theme = selectTheme(value);
+            if (setting === "appearance") theme = selectTheme(value);
             else void act(() => language(value));
           }}>
-          {#each options as option}
+          {#each (setting === "appearance" ? themes.map(value => ({value, name: t("theme_" + value)})) : [{value:"", name:t("automatic")}, ...names]) as option}
             <option value={option.value}>{option.name}</option>
           {/each}
         </select>
       </dd>
+{/snippet}
+{#snippet accountControls(setting: AccountSetting)}
+  {#if setting === "general"}
+    <dl class="preference-settings">
+      {@render accountPreference("language")}
+      {@render accountPreference("appearance")}
     </dl>
+  {:else if setting === "accountSecurityMenu" && roles}
+    <dl class="preference-settings"><dt>{t("currentEmail")}</dt><dd><bdi>{roles.login}</bdi></dd></dl>
+    <AccountPassword {t} {busy} {act} signedOut={afterPasswordChange}/>
+    {#if roles && !roles.server_admin}
+      <AccountWithdrawal login={roles.login} {t} {busy} {act} {signedOut}/>
+    {/if}
+  {:else if setting === "security" && roles}
+    <AccountSecurity mailbox={roles.has_mailbox} {lang} {t} {busy} {act} signOut={()=>act(logout)}/>
   {/if}
 {/snippet}
 {#snippet languageMenu(variant: "field" | "quiet", icon?: IconName, menuAlign: "end" | "start" | "center" = "end", label = t("language"))}
@@ -816,24 +824,34 @@
   <div class="panel">
     <div class="scroll" bind:this={scroller}>
       {#if roles}
-        {@const accountLabel = t("namedAccount").replace("{name}", () => roles!.login)}
+        {@const accountLabel = t("namedAccount").replace("{name}", () => roles!.login.split("@")[0])}
         <div class="account-bar">
         {#if !sidebarOpen}
         <span class="sidebar-launcher"><Button variant="plain" size="small" icon="sidebar"
           label={t("expandSidebar")} expanded={false} onclick={() => (sidebarOpen = true)} /></span>
         {/if}
           <Dropdown variant="quiet" icon="accounts" size="small" menuAlign="end"
-            options={["appearance", "language", "security", ...(roles.server_admin ? [] : ["accountSecurityMenu"])].map(value => ({value, name:t(value === "security" ? "securityMenu" : value)}))}
+            options={accountOptions}
             selected="" displayValue={accountLabel} label={accountLabel} disabled={busy || composing}
             change={openAccountSetting}>
             {#snippet optionIcon(option)}
-              <DesignIcon name={option.value === "accountSecurityMenu" ? "accounts" : option.value === "language" ? "domains" : option.value === "appearance" ? "appearance" : "security"}/>
+              <DesignIcon name={accountOptions.find(item => item.value === option.value)!.icon}/>
             {/snippet}
           </Dropdown>
         </div>
-        <Dialog bind:this={accountDialog} headingIcon={accountSetting === "security" ? "security" : accountSetting === "accountSecurityMenu" ? "accounts" : undefined} compact label={t(accountSetting === "security" ? "securityMenu" : accountSetting)} doneLabel={t("closeMenu")}>
-          {@render accountControls(accountSetting)}
-          {#if error}<p role="alert">{t(error)}</p>{/if}
+        <Dialog bind:this={accountDialog} compact wide headingIcon="accounts" label={accountLabel} doneLabel={t("closeMenu")}>
+          <div class="account-settings">
+            <nav aria-label={t("accountMenu")}>
+              {#each accountOptions as item (item.value)}
+                <Button variant="plain" icon={item.icon} label={item.name} pressed={accountSetting === item.value}
+                  onclick={() => { accountSetting = item.value; error = ""; }} disabled={busy}>{item.name}</Button>
+              {/each}
+            </nav>
+            <section aria-label={accountOptions.find(item => item.value === accountSetting)?.name}>
+              {@render accountControls(accountSetting)}
+              {#if error}<p role="alert">{t(error)}</p>{/if}
+            </section>
+          </div>
         </Dialog>
       {/if}
   {#if screen === "setup"}<div class="setup-bar">{@render languageMenu("field", "domains")}</div>{/if}
@@ -858,11 +876,11 @@
       >
         {#if screen === "login" || screen === "setup"}
           <Field
-            label={t("username")}
+            label={t("contactEmail")}
+            type="email"
             bind:value={login}
             autocomplete="username"
             disabled={busy}
-            hint={screen === "setup" ? t("setupUsernameHint") : undefined}
           />
           <Password
             label={t("password")}
@@ -1031,7 +1049,7 @@
       {:else if (screen==="appearance" || screen==="language") && roles}
         <PageTitle icon="settings" title={t(screen)}/>
         <Card icon="settings" title={t(screen)}>
-          {@render accountControls(screen)}
+          <dl class="preference-settings">{@render accountPreference(screen)}</dl>
         </Card>
       {:else if screen==="security" && roles}
         <PageTitle icon="security" title={t("securityMenu")}/>
@@ -1142,6 +1160,16 @@
 {/if}
 
 <style>
+  .account-bar { --dropdown-min-width: max-content; }
+  .account-settings { min-height: 0; grid-template-rows: minmax(0, 1fr); display: grid; grid-template-columns: 10rem minmax(0, 1fr); gap: var(--space-md); }
+  .account-settings nav { overflow-y: auto; display: grid; align-content: start; gap: var(--space-xs); border-inline-end: var(--size-border) solid var(--color-divider); padding-inline-end: var(--space-sm); }
+  .account-settings nav :global(button) { justify-content: flex-start; }
+  .account-settings nav :global([aria-pressed="true"]) { background: var(--color-selected); color: var(--color-text); }
+  .account-settings > section { min-width: 0; overflow-y: auto; overscroll-behavior: contain; }
+  @media (max-width: 600px) {
+    .account-settings { grid-template-columns: 3.5rem minmax(0, 1fr); }
+    .account-settings nav :global(.label) { display: none; }
+  }
   .preference-settings {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);

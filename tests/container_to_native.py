@@ -57,7 +57,7 @@ def main(image, binary):
                 if time.monotonic() >= deadline:
                     raise RuntimeError("Source HTTPS listener did not become ready")
                 time.sleep(0.2)
-            admin = {"login":"migration", "password":secrets.token_urlsafe(32)}
+            admin = {"login":"migration@operator.test", "password":secrets.token_urlsafe(32)}
             with opener.open(base + "setup") as response:
                 setup = json.load(response)
             credentials = dict(admin)

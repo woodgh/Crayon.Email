@@ -232,6 +232,7 @@ pub trait Records: MailboxRecords + DraftRecords + SpamRecords + DestinationReco
     fn setup_required(&self) -> Result<bool>;
     fn bootstrap(&self, login: &str, verifier: &str) -> Result<()>;
     fn credential(&self, login: &str) -> Result<(Id, String)>;
+    fn migrate_login_email(&self, login: &str, email: &str) -> Result<()>;
     fn recovery_principal(&self, login: &str) -> Result<Id>;
     fn verifier(&self, principal: Id) -> Result<String>;
     fn replace_password(&self, principal: Id, expected: &str, verifier: &str) -> Result<()>;
@@ -604,10 +605,7 @@ impl<S: Store> MailCore<S> {
         locale: Option<&str>,
     ) -> Result<()> {
         let locale = preferences::validate(locale)?;
-        let login = login.trim().to_ascii_lowercase();
-        if login.is_empty() || login.contains('@') {
-            return Err(Error::Invalid);
-        }
+        let login = registration_email(login)?;
         let verifier = password_hash(password)?;
         self.0.transaction(move |db| {
             db.bootstrap(&login, &verifier)?;
@@ -1091,6 +1089,15 @@ fn password_hash(password: &str) -> Result<String> {
         return Err(Error::Invalid);
     }
     rmail_auth::hash_password(password).ok_or(Error::Storage)
+}
+
+fn registration_email(input: &str) -> Result<String> {
+    let email = normalize_recipient(input.trim())?.to_ascii_lowercase();
+    let (_, domain) = email.rsplit_once('@').ok_or(Error::Invalid)?;
+    if !domain.contains('.') || !valid_hostname(domain) {
+        return Err(Error::Invalid);
+    }
+    Ok(email)
 }
 
 pub fn normalize_recipient(address: &str) -> Result<String> {

@@ -245,17 +245,21 @@
     }}
   >
     <Field label={t("dnsHost")} bind:value={hostname} disabled={busy} />
+    {#if serverAdmin}
     <Field label={t(selectedFamily === "ipv4" ? "dnsV4" : "dnsV6")}
       bind:value={() => selectedFamily === "ipv4" ? ipv4 : ipv6, value => {
         if (selectedFamily === "ipv4") ipv4 = value;
         else ipv6 = value;
       }} required={false} disabled={busy}>
       {#snippet prefix()}
-        {#if serverAdmin}<Dropdown options={familyOptions} selected={selectedFamily} label={t("dnsIpFamily")}
+        <Dropdown options={familyOptions} selected={selectedFamily} label={t("dnsIpFamily")}
           disabled={busy} variant="quiet" size="small" menuAlign="start"
-          change={value => selectedFamily = value === "ipv6" ? "ipv6" : "ipv4"}/>{/if}
+          change={value => selectedFamily = value === "ipv6" ? "ipv6" : "ipv4"}/>
       {/snippet}
     </Field>
+    {:else}
+      <Field label={t("dnsV4")} bind:value={ipv4} placeholder="IPv4 · 203.0.113.10" required={false} disabled={busy}/>
+    {/if}
     {#if unavailableFamily === selectedFamily}
       <p role="status">{t("dnsFamilyUnavailable").replace("{family}", selectedFamily === "ipv4" ? "IPv4" : "IPv6")}</p>
     {/if}

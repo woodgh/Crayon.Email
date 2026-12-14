@@ -176,7 +176,7 @@ with open(os.environ['RMAIL_HOOK_LOG'],'a') as f:
                         "Content-Type":"application/json","X-RMail-Request":"1","Cookie":cookie})
                     response = conn.getresponse()
                     return response.status,response.read(),response.getheader("Set-Cookie")
-            credentials = {"login":"operator","password":"pebble test operator password"}
+            credentials = {"login":"operator@operator.test","password":"pebble test operator password"}
             assert admin_api("POST","setup",credentials)[0]==201
             status,_,cookie = admin_api("POST","session",credentials)
             assert status==204

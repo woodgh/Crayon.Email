@@ -131,8 +131,10 @@ impl<S: Store> MailCore<S> {
         let digest = token.digest();
         self.0.transaction(move |db| {
             let (principal, verifier) = db.credential(&login)?;
-            db.owned_account(principal)
-                .map_err(|_| Error::Authentication)?;
+            let account = db.owned_account(principal).map_err(|_| Error::Authentication)?;
+            if !db.primary_address(account)?.eq_ignore_ascii_case(&login) {
+                return Err(Error::Authentication);
+            }
             db.issue(principal, &verifier, &digest, SessionSource::Web, None)?;
             db.record_login(principal, SessionSource::Web, true, None)
         })?;

@@ -1,9 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import Button from "../design/DesignButton.svelte";
-  import NewPasswordFields from "../design/Widgets/NewPasswordFields.svelte";
   import TextField from "../design/DesignTextField.svelte";
-  import Password from "../design/DesignPasswordField.svelte";
   import Card from "../design/DesignCard.svelte";
   import Icon from "../design/DesignIcon.svelte";
   import { api, ApiError, type Page } from "../services/api";
@@ -27,7 +25,6 @@
     t,
     busy,
     act,
-    signedOut,
     signOut,
     mailbox,
   }: {
@@ -36,16 +33,12 @@
     t: (key: string) => string;
     busy: boolean;
     act: (fn: () => Promise<void>) => Promise<void>;
-    signedOut: () => Promise<void>;
     /** 지금 이 브라우저의 세션을 끝낸다(로그아웃). */
     signOut: () => void;
   } = $props();
   let sessions = $state<Page<Session> | null>(null),
     history = $state<Page<Login> | null>(null),
     notice = $state("");
-  let current = $state(""),
-    replacement = $state(""),
-    confirmation = $state("");
   type Resource = "sessions" | "login-history";
   let cursors = $state<Record<Resource, (number | null)[]>>({sessions:[null], "login-history":[null]});
   function read<T>(resource: string, cursor: number | null = null) {
@@ -107,16 +100,6 @@
     await showPage("sessions",cursors.sessions);
     notice = "securityRevoked";
   }
-  async function change() {
-    if (replacement !== confirmation)
-      throw new ApiError("securityMismatch", 400);
-    await api("preferences/password", "PUT", {
-      current_password: current,
-      new_password: replacement,
-    });
-    current = replacement = confirmation = "";
-    await signedOut();
-  }
   function source(value: string) {
     return t(
       ["web", "imap", "smtp"].includes(value)
@@ -145,34 +128,6 @@
 
 <div class="page">
   {#if notice}<div role="status">{t(notice)}</div>{/if}
-  <div class="columns">
-    <div class="stack">
-      <Card borderless icon="admins" title={t("securityPassword")} subtitle={t("securityPasswordHelp")}>
-        <form
-          onsubmit={(e) => {
-            e.preventDefault();
-            void act(change);
-          }}
-        >
-          <Password
-            label={t("securityOld")}
-            show={t("showPassword")}
-            hide={t("hidePassword")}
-            bind:value={current}
-            autocomplete="current-password"
-            disabled={busy}
-          />
-          <NewPasswordFields {t} {busy} bind:replacement bind:confirmation />
-          <div class="actions end">
-            <Button
-              type="submit"
-              disabled={busy || !current || !replacement || !confirmation}
-              >{t("securityPassword")}</Button
-            >
-          </div>
-        </form>
-      </Card>
-    </div>
     <div class="stack">
       <Card borderless icon="monitor" title={t("securitySessions")} flush>
         {#each sessions?.items ?? [] as row (row.id)}
@@ -235,19 +190,10 @@
         </Card>
       {/if}
     </div>
-  </div>
 </div>
 
 <style>
-  .columns {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    align-items: start;
-    gap: var(--space-lg);
-  }
-  .columns > .stack {
-    gap: var(--space-lg);
-  }
+  .stack { gap: var(--space-lg); }
   .app-secret {
     overflow-wrap: anywhere;
     font-family: var(--font-family-mono);
@@ -264,9 +210,6 @@
     color: var(--color-text-secondary);
     font-size: var(--text-caption-size);
     line-height: var(--text-caption-line);
-  }
-  .end {
-    justify-content: flex-end;
   }
   .meta {
     display: flex;
@@ -336,11 +279,6 @@
   }
   .app + .app {
     border-top: var(--size-border) solid var(--color-divider);
-  }
-  @media (max-width: 1024px) {
-    .columns {
-      grid-template-columns: minmax(0, 1fr);
-    }
   }
   @media (max-width: 600px) {
     .item {

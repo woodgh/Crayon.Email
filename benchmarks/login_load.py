@@ -27,7 +27,7 @@ def provisioning_request(opener, base, route, data, status, cookie=None, method=
 
 
 def create_admin_session(opener, base):
-    credentials = {"login": "benchmark", "password": secrets.token_urlsafe(32)}
+    credentials = {"login": "benchmark@operator.test", "password": secrets.token_urlsafe(32)}
     provisioning_request(opener, base, "setup", credentials, 201)
     return session_cookie(opener, base, credentials)
 

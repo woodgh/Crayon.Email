@@ -162,8 +162,8 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let core =
             rmail_core::MailCore::new(rmail_storage::LocalStore::start(temp.path()).unwrap());
-        core.bootstrap("operator", "password").unwrap();
-        let admin = core.login("operator", "password").unwrap();
+        core.bootstrap("operator@operator.test", "password").unwrap();
+        let admin = core.login("operator@operator.test", "password").unwrap();
         let domain = core.create_domain(&admin, "example.test", 0).unwrap();
         core.create_account(&admin, domain, "user", "password", 0)
             .unwrap();
@@ -336,7 +336,7 @@ mod tests {
         let core = rmail_core::MailCore::new(store);
         let date = NaiveDate::from_ymd_opt(2026, 12, 5).unwrap();
         maintain(&data, date, None).unwrap();
-        core.bootstrap("operator", "password").unwrap();
+        core.bootstrap("operator@operator.test", "password").unwrap();
         maintain(&data, date, None).unwrap();
         let path = data.join("backups/daily-2026-12-05");
         let restored = temp.path().join("restored");

@@ -99,7 +99,7 @@
     top: calc(100% + var(--menu-offset));
     display: grid;
     gap: var(--space-xs);
-    min-width: max(100%, var(--menu-min-width));
+    min-width: var(--dropdown-min-width, max(100%, var(--menu-min-width)));
     max-width: calc(var(--space-xxxl) * 6);
     max-height: calc(var(--menu-medium-height) * var(--menu-max-visible-items) + var(--menu-padding) * 2);
     overflow-y: auto;

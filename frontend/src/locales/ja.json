@@ -813,6 +813,8 @@
   "acmeEnrollmentHelp": "ホスト名はコンマで区切ります。公開 TCP ポート 80 をこのアドレスに転送してください。ホスト名は Let’s Encrypt に送信されます。テスト証明書は一般のクライアントでは信頼されません。",
   "acmeConsent": "Let’s Encrypt の利用規約に同意します。",
   "acmeAgreement": "規約を読む",
+  "generalSettings": "一般",
+  "currentEmail": "現在のメールアドレス",
   "accountMenu": "アカウントメニュー",
   "mailBackupTitle": "メールボックスのバックアップ",
   "mailBackupHelp": "作成したメールボックスのメールをフォルダー別にダウンロードします。日付は端末の現地時間です。",

@@ -22,8 +22,8 @@ fn encrypted_backup_restores_original_mail_and_rejects_damaged_input() {
     let data = root.join("data");
     let core = MailCore::new(LocalStore::start(&data).unwrap());
     let password = "backup test passphrase";
-    core.bootstrap("admin", password).unwrap();
-    let admin = core.login("admin", password).unwrap();
+    core.bootstrap("admin@operator.test", password).unwrap();
+    let admin = core.login("admin@operator.test", password).unwrap();
     let domain = core.create_domain(&admin, "example.org", 0).unwrap();
     let account = core
         .create_account(&admin, domain, "recipient", password, 0)
@@ -168,8 +168,8 @@ fn scoped_cli_restores_only_selected_mail_credentials_and_signing_identity() {
     let root = temp.path();
     let data = root.join("data");
     let core = MailCore::new(LocalStore::start(&data).unwrap());
-    core.bootstrap("original-operator", "fixture-pass").unwrap();
-    let admin = core.login("original-operator", "fixture-pass").unwrap();
+    core.bootstrap("original-operator@operator.test", "fixture-pass").unwrap();
+    let admin = core.login("original-operator@operator.test", "fixture-pass").unwrap();
     let domain = core.create_domain(&admin, "selected.test", 0).unwrap();
     let other = core.create_domain(&admin, "outside.test", 0).unwrap();
     for id in [domain, other] {
@@ -273,7 +273,7 @@ fn scoped_cli_restores_only_selected_mail_credentials_and_signing_identity() {
             0
         );
         let db = fs::read(snapshot.join("database/mailserver.db")).unwrap();
-        for word in ["original-operator", "outsider", "unrelated secret"]
+        for word in ["original-operator@operator.test", "outsider", "unrelated secret"]
             .into_iter()
             .chain((!domain_scope).then_some("sibling secret"))
         {
@@ -289,13 +289,13 @@ fn scoped_cli_restores_only_selected_mail_credentials_and_signing_identity() {
         let recovered = MailCore::new(LocalStore::start(&root.join(target)).unwrap());
         assert!(recovered.setup_required().unwrap());
         recovered
-            .bootstrap("fresh-operator", "new-fixture-password")
+            .bootstrap("fresh-operator@operator.test", "new-fixture-password")
             .unwrap();
         assert!(!recovered.setup_required().unwrap());
-        assert!(recovered.bootstrap("again", "test").is_err());
+        assert!(recovered.bootstrap("again@operator.test", "test").is_err());
         assert!(
             recovered
-                .login("original-operator", "fixture-pass")
+                .login("original-operator@operator.test", "fixture-pass")
                 .is_err()
         );
         assert!(
@@ -318,7 +318,7 @@ fn scoped_cli_restores_only_selected_mail_credentials_and_signing_identity() {
         assert_eq!(saved.attachments[0].name, "sample.bin");
         assert_eq!(saved.attachments[0].bytes, 4);
         let operator = recovered
-            .login("fresh-operator", "new-fixture-password")
+            .login("fresh-operator@operator.test", "new-fixture-password")
             .unwrap();
         let queue = recovered.queue_entries(&operator, 0, 20).unwrap();
         assert_eq!(queue.len(), 1);

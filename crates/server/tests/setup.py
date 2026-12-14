@@ -24,7 +24,7 @@ binary, root = sys.argv[1], Path(sys.argv[2])
 ctx = ssl.create_default_context(cafile=str(root / "chain.pem"))
 cmd = [binary, "run", "--data-dir", str(root / "data"), "--tls-cert", str(root / "chain.pem"),
        "--tls-key", str(root / "key.pem"), "--smtp-listen", "127.0.0.1:0", "--imaps-listen", "127.0.0.1:0"]
-admin = {"login": "root", "password": "test administrator passphrase"}
+admin = {"login": "root@operator.test", "password": "test administrator passphrase"}
 user = {"login": "alice@example.org", "password": "test mailbox passphrase"}
 
 
