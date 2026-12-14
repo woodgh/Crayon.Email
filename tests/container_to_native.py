@@ -37,7 +37,7 @@ def main(image, binary):
             while time.monotonic() < deadline:
                 if command("inspect", "--format", "{{.State.Status}}", name) != "running":
                     raise RuntimeError("Source server exited during startup")
-                if subprocess.run(["docker", "exec", name, "test", "-s", "data/keys/remote-setup.token"]).returncode == 0:
+                if subprocess.run(["docker", "exec", name, "test", "-s", "data/certificates/dashboard-local.pem"]).returncode == 0:
                     break
                 time.sleep(0.2)
             else:
@@ -58,8 +58,12 @@ def main(image, binary):
                     raise RuntimeError("Source HTTPS listener did not become ready")
                 time.sleep(0.2)
             admin = {"login":"migration", "password":secrets.token_urlsafe(32)}
-            token = command("exec", name, "cat", "data/keys/remote-setup.token")
-            provisioning_request(opener, base, "setup", dict(admin, setup_token=token), 201)
+            with opener.open(base + "setup") as response:
+                setup = json.load(response)
+            credentials = dict(admin)
+            if setup.get("setup_token_required"):
+                credentials["setup_token"] = command("exec", name, "cat", "data/keys/remote-setup.token")
+            provisioning_request(opener, base, "setup", credentials, 201)
             cookie = session_cookie(opener, base, admin)
             domain = create_domain(opener, base, cookie)
             dns_path = f"domains/{domain}/dns"

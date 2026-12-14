@@ -128,17 +128,15 @@ For a published version, download its `compose.yaml` release asset into a dedica
 
 ```sh
 docker compose up -d --wait
-docker compose exec mailserver cat data/keys/remote-setup.token
 ```
 
 To build from a source checkout, run:
 
 ```sh
 docker compose up -d --build --wait
-docker compose exec mailserver cat data/keys/remote-setup.token
 ```
 
-Open `https://127.0.0.1:8444/dashboard` and paste the one-time token into the setup form. Compare the self-signed certificate fingerprint with `docker compose logs mailserver` before creating the administrator. Setup consumes the token. On later visits, open `https://127.0.0.1:8444/` and sign in.
+Open `https://127.0.0.1:8444/dashboard`. Compare the self-signed certificate fingerprint with `docker compose logs mailserver` before creating the administrator. On later visits, open `https://127.0.0.1:8444/` and sign in.
 
 Compose publishes the development endpoints on host loopback. SMTP uses 2525, submission uses 1587 (STARTTLS) or 1465 (implicit TLS), and IMAP uses 1143 (STARTTLS) or 1993 (implicit TLS). Use the port variables in compose.yaml to change these host ports. The image runs as UID 10001. The named volume at `/var/lib/rmail/data` holds mail, SQLite, settings and keys. Use `docker compose down` to stop the stack while retaining the volume. Rebuild and restart with `docker compose up -d --build --wait`. The `--volumes` option on `down` deletes the stored data.
 
@@ -260,7 +258,7 @@ cargo build --release --locked
 
 Open `https://127.0.0.1:8443/`. On Windows, run `target\release\mailserver.exe`. The first launch creates a private TLS identity under `data/certificates/` and prints its SHA-256 certificate fingerprint. The browser will flag the self-signed certificate. Compare the certificate’s SHA-256 fingerprint with the local terminal output before entering credentials, or supply an already trusted certificate as shown below.
 
-The server reuses the local identity on restart and replaces it on startup when it has 30 days or less remaining. The new fingerprint appears in the terminal. Keep `dashboard-local.pem` private because it contains the key. The generated identity covers localhost, 127.0.0.1 and ::1 and is used by the local web dashboard. The explicit `--local-tls` option also enables this identity for mail listeners and remote token-protected setup.
+The server reuses the local identity on restart and replaces it on startup when it has 30 days or less remaining. The new fingerprint appears in the terminal. Keep `dashboard-local.pem` private because it contains the key. The generated identity covers localhost, 127.0.0.1 and ::1 and is used by the local web dashboard. The explicit `--local-tls` option also enables this identity for mail listeners and remote setup.
 
 Use `run --data-dir /path/to/data` to select storage. To run the queue worker alone, use `run --no-dashboard`. An explicit mail listener enables only the requested listeners. Add `--https-listen 127.0.0.1:8443` to serve the dashboard alongside mail. If port 8443 is occupied, choose another loopback port with `--https-listen`.
 
@@ -304,7 +302,7 @@ For a VPS or container, enable remote access explicitly and supply a certificate
   --tls-cert /path/to/fullchain.pem --tls-key /path/to/privkey.pem
 ```
 
-On the server, read `data/keys/remote-setup.token` privately. Open `https://your-dashboard-host:8443/dashboard` and paste the token in the setup form. On a multi-user host, restrict access to the data directory to the server account. The dashboard removes the fragment from the current history entry and uses the token to create the first administrator over HTTPS. If you reload before submitting, reopen the setup link. Each restart before setup creates a new token. Successful setup consumes it and removes the token file. On subsequent visits use the ordinary dashboard URL and sign in.
+Open the dashboard and create the first administrator before exposing it publicly.
 
 ### Local administration
 
@@ -339,7 +337,7 @@ For the browser integration test, set `RMAIL_BROWSER` to a Chromium executable a
 | GET /api/preferences/login-history | Returns up to the latest 100 sign-in outcomes for this account, newest first |
 | PUT /api/accounts/{account}/password | Resets a managed mailbox password and revokes its sessions. In Accounts, choose Reset password next to the mailbox. Domain administrators can reset ordinary accounts in their assigned domains. A server administrator can also reset accounts with administrator privileges. |
 | PUT /api/preferences/password | Changes the signed-in principal’s password with `current_password` and `new_password`, then revokes all sessions for that principal |
-| GET /api/setup | Returns `setup_required` and `default_locale`, plus `setup_token_required: true` during remote bootstrap |
+| GET /api/setup | Returns `setup_required` and `default_locale` |
 | POST /api/setup | Creates the first administrator with `login`, `password` and optional server UI `locale` |
 | POST /api/session | Signs in with `login` and `password` and sets a secure session cookie |
 | GET /api/session | Returns `server_admin` and `domain_admin` for the current session |
@@ -395,7 +393,7 @@ Open **Domains → Server overview** to see current connections, resident proces
 
 Server administrators can open **Domains → Mail queue** to review recipients and manually retry or cancel eligible deliveries. Use **Delivery status** to list pending, sending, accepted, failed or cancelled recipient deliveries. Enter a full recipient address to find deliveries to that mailbox. Clear the field and search again to include all recipients. The optional `state` and `recipient` query parameters on `GET /api/queue` apply together before pagination. The address matches the SMTP envelope recipient exactly, ignoring case in the domain. Each item includes the envelope sender and recipient, state, attempt count, due time (Unix seconds), and last SMTP reply code when available. For deferred deliveries, the queue also shows the enhanced SMTP status supplied by the receiving server, such as `452 4.2.2` for a full mailbox. Retrying schedules a worker attempt. A remote SMTP acceptance updates delivery status but cannot confirm inbox placement.
 
-Send JSON request bodies with `Content-Type: application/json`. Include `X-RMail-Request: 1` for all mutations. Browsers must use the same origin. Local bootstrap is available until the first administrator is created. Remote bootstrap also requires the current `setup_token` in the JSON request. Authenticated requests use the `__Host-rmail` cookie.
+Send JSON request bodies with `Content-Type: application/json`. Include `X-RMail-Request: 1` for all mutations. Browsers must use the same origin. Bootstrap is available until the first administrator is created. Authenticated requests use the `__Host-rmail` cookie.
 
 The domain DNS configuration screen lists active inbound SMTP, IMAP and submission ports, identifies loopback-only listeners, and shows which client ports use STARTTLS or implicit TLS. For a custom inbound port, the dashboard and downloadable DNS guide show the public TCP port 25 and the configured listener port together. Internet reachability requires an external check.
 
@@ -471,5 +469,3 @@ cargo test --workspace --locked
 Use a private directory on a local filesystem. Keep the database, WAL, and message files together. The service identity needs exclusive write access. Newly created Unix data directories use mode 0700. On Windows, provision the data directory under a private ACL for the service account.
 
 [Architecture and recovery](docs/foundation.md) · [Development phases](docs/roadmap.md)
-
-For the first remote administrator, set `CRAYON_MAIL_SETUP_TOKEN` under `services.mailserver.environment` in Compose to the output of `openssl rand -hex 32`. Recreate the container and enter the value at `/dashboard`. An empty value generates a token at startup. After setup you can remove the value and sign in with your administrator account.

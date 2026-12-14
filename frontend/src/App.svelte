@@ -48,7 +48,6 @@
   import Limits, {type LimitsView,type Usage} from "./pages/Limits.svelte";
   import AdminMailbox, { adminFolders } from "./mailbox/AdminMailbox.svelte";
   import Mailbox from "./mailbox/Mailbox.svelte";
-  import { takeSetupToken } from "./services/setup-token";
   import { onMount, untrack } from "svelte";
   import Button from "./design/DesignButton.svelte";
   import Field from "./design/DesignTextField.svelte";
@@ -64,8 +63,6 @@
   let scopeDomainsLoaded = $state(false);
   let scopeDomains = $state<DomainSummary[]>([]);
   let passwordChanged=$state(false);
-  let setupToken = $state(takeSetupToken() ?? "");
-  let promptForToken = $state(false);
   const modules = import.meta.glob<Record<string, string>>("./locales/*.json", {
     eager: true,
     import: "default",
@@ -394,17 +391,14 @@
     if (ssoError) history.replaceState(null, "", location.pathname);
     const setup = await api<{
       setup_required: boolean;
-      setup_token_required?: boolean;
       default_locale: string;
     }>("setup");
     serverLang = setup.default_locale;
     lang = chooseLocale(tags, null, navigator.languages, serverLang);
     if (setup.setup_required) {
-      promptForToken = !!setup.setup_token_required && !setupToken;
       screen = "setup";
       return;
     }
-    setupToken = "";
     inviteToken = new URLSearchParams(location.hash.slice(1)).get("invite") ?? "";
     if (inviteToken) {
       const result = await api<{domain: string}>("mailbox-invites/domain", "POST", { token: inviteToken });
@@ -424,23 +418,14 @@
     }
   }
   onMount(() => {
-    function receiveSetupLink() {
-      const token = takeSetupToken();
-      if (!token || roles) return;
-      setupToken = token;
-      promptForToken = false;
-      error = "";
-    }
     function browserLanguageChanged() {
       if (roles ? pref !== null : chosenBeforeLogin) return;
       lang = chooseLocale(tags, null, navigator.languages, serverLang);
     }
     window.addEventListener("languagechange", browserLanguageChanged);
-    window.addEventListener("hashchange", receiveSetupLink);
     void act(initialize);
     return () => {
       window.removeEventListener("languagechange", browserLanguageChanged);
-      window.removeEventListener("hashchange", receiveSetupLink);
     };
   });
   async function submit() {
@@ -448,8 +433,7 @@
       const chosen = lang;
       if (screen === "setup") {
         try {
-          await api("setup", "POST", { login, password, locale: chosen, setup_token: setupToken.trim() || undefined });
-          setupToken = "";
+          await api("setup", "POST", { login, password, locale: chosen });
           serverLang = chosen;
         } catch (e) {
           if (e instanceof ApiError && e.status === 409) screen = "login";
@@ -887,9 +871,6 @@
         }}
       >
         {#if screen === "login" || screen === "setup"}
-          {#if screen === "setup" && promptForToken}<div class="setup-token">
-            <Field label={t("initialSetupToken")} type="password" autocomplete="off" bind:value={setupToken} disabled={busy} hint={t("setupTokenHint")}/>
-          </div>{/if}
           <Field
             label={t("username")}
             bind:value={login}

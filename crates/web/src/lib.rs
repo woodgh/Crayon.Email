@@ -178,7 +178,6 @@ struct Credentials {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Bootstrap {
-    setup_token: Option<String>,
     login: String,
     password: String,
     locale: Option<String>,
@@ -195,20 +194,14 @@ async fn health<S: Store>(State(core): State<MailCore<S>>) -> Api<Json<Value>> {
 }
 async fn status<S: Store>(
     State(core): State<MailCore<S>>,
-    axum::Extension(access): axum::Extension<SetupAccess>,
 ) -> Api<Json<Value>> {
     work(move || {
         let required = core.setup_required()?;
-        let mut status = json!({"setup_required":required,"default_locale":core.server_locale()?});
-        if required && access.is_remote() {
-            status["setup_token_required"] = Value::Bool(true);
-        }
-        Ok(Json(status))
+        Ok(Json(json!({"setup_required":required,"default_locale":core.server_locale()?})))
     })
     .await
 }
 async fn bootstrap<S: Store>(
-    axum::Extension(access): axum::Extension<SetupAccess>,
     State(core): State<MailCore<S>>,
     data: Payload<Bootstrap>,
 ) -> Api<StatusCode> {
@@ -217,13 +210,11 @@ async fn bootstrap<S: Store>(
         if !core.setup_required()? {
             return Err(ApiError(StatusCode::CONFLICT, "setup_complete"));
         }
-        access.authorize(creds.setup_token)?;
         if let Some(locale) = &creds.locale {
             language::supported(locale)?;
         }
 
         core.bootstrap_with_locale(&creds.login, &creds.password, creds.locale.as_deref())?;
-        access.completed();
         Ok(StatusCode::CREATED)
     })
     .await
@@ -515,7 +506,6 @@ pub async fn serve_configured<S: Store>(
         .method_not_allowed_fallback(|| async {
             ApiError(StatusCode::METHOD_NOT_ALLOWED, "method_not_allowed")
         })
-        .layer(axum::Extension(access))
         .layer(DefaultBodyLimit::max(8192))
         .layer(middleware::from_fn(guard))
         .with_state(core);

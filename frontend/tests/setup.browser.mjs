@@ -150,18 +150,12 @@ async function run() {
     assert.equal((await route.request().allHeaders()).referer, undefined);
     return route.fulfill({contentType:"image/png",body:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aP1sAAAAASUVORK5CYII=","base64")});
   });
-  const requests = [];
-  let token;
   if (remoteMode) {
     await stop();
     const remoteUrl = await start(true);
-    token = readFileSync(join(dir, "data", "keys", "remote-setup.token"), "utf8").trim();
-    page.on("request", request => requests.push(request.url()));
-    await page.goto(remoteUrl + "/dashboard/#setup-token=" + token);
-    await heading("Create administrator");
-    assert.equal(new URL(page.url()).hash, "");
     await page.goto(remoteUrl + "/dashboard");
-    await page.getByLabel("One-time setup token").fill(token);
+    await heading("Create administrator");
+    assert.equal(await page.getByLabel("One-time setup token").count(), 0);
   } else {
     if (process.argv.includes("--audit-pages")) {
       let release;
@@ -2299,7 +2293,6 @@ async function run() {
   await page.getByLabel("Password",{exact:true}).fill("replacement mailbox passphrase");
   await click("Sign in");
   await heading("Inbox");
-  if (remoteMode) assert.ok(requests.every(url => !url.includes(token)), "Token appeared in an HTTP URL");
   assert.deepEqual(errors, []);
   console.log(
     `Verified ${remoteMode ? "remote" : "local"} browser setup, language switching, login, domain and account creation, restart, SMTP delivery, mailbox preview, flags and folder transfer.`,

@@ -1,9 +1,6 @@
 services:
   mailserver:
     build: .
-    environment:
-      # Generate a first-setup token with openssl rand -hex 32.
-      CRAYON_MAIL_SETUP_TOKEN: "${CRAYON_MAIL_SETUP_TOKEN:-}"
     restart: unless-stopped
     stop_grace_period: 60s
     read_only: true

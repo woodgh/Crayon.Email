@@ -226,21 +226,13 @@ with server(remote=True) as (port, smtp, imaps, submission):
     for protocol, bound in [("https", port), ("smtp_starttls", smtp), ("imaps", imaps), ("submissions", submission)]:
         assert (protocol, f"127.0.0.1:{bound}") in endpoints
     assert len(endpoints) == 5
-    old_token = secret_path.read_text().strip()
-    assert re.fullmatch(r"[0-9a-f]{64}", old_token)
-    if sys.platform != "win32":
-        assert secret_path.stat().st_mode & 0o077 == 0
-    assert old_token not in (root / "service.log").read_text()
+    assert not secret_path.exists()
 
 with server(remote=True, require_domain_proof=True) as (port, smtp, imaps, submission):
-    setup_token = secret_path.read_text().strip()
-    assert setup_token != old_token
-    for token in [old_token, "0" * 64, None]:
-        assert api(port, "POST", "setup", [403], dict(admin,setup_token=token))[1]["error"] == "setup_token_required"
     assert cli_status() == (0, "Running")
     assert api(port, "GET", "health", [200])[1] == {"status":"ready"}
     api(port, "GET", "statistics/runtime", [401])
-    assert api(port, "GET", "setup", [200])[1] == {"setup_required":True,"default_locale":"en","setup_token_required":True}
+    assert api(port, "GET", "setup", [200])[1] == {"setup_required":True,"default_locale":"en"}
     for tag in ["en","ko","ja","zh-CN","zh-TW"]:
         conn=http.client.HTTPSConnection("localhost",port,context=ctx,timeout=5)
         try:
@@ -249,16 +241,15 @@ with server(remote=True, require_domain_proof=True) as (port, smtp, imaps, submi
             assert resp.status == 200 and json.loads(resp.read())["signIn"]
         finally:
             conn.close()
-    api(port,"POST","setup",[400],dict(admin,locale="unknown",setup_token=setup_token))
+    api(port,"POST","setup",[400],dict(admin,locale="unknown"))
 
     api(port, "POST", "setup", [403], admin, headers={"Origin": "https://other.test"})
     api(port, "POST", "setup", [403], admin, headers={"X-RMail-Request": ""})
     with concurrent.futures.ThreadPoolExecutor(2) as pool:
-        statuses = list(pool.map(lambda _: api(port, "POST", "setup", [201, 409], dict(admin,locale="ko",setup_token=setup_token))[0], range(2)))
+        statuses = list(pool.map(lambda _: api(port, "POST", "setup", [201, 409], dict(admin,locale="ko"))[0], range(2)))
     assert sorted(statuses) == [201, 409]
     assert not secret_path.exists()
-    assert setup_token not in (root / "service.log").read_text()
-    api(port, "POST", "setup", [409], dict(admin,setup_token=setup_token))
+    api(port, "POST", "setup", [409], dict(admin))
     api(port, "POST", "domains", [401], {"name": "example.org"})
     cookie = login(port, admin)
     assert api(port,"GET","setup",[200])[1]["default_locale"]=="ko"

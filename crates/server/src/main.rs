@@ -446,13 +446,7 @@ async fn run_server(
             }
         };
         let access = if cli.remote_dashboard {
-            let required = core.setup_required()?;
-            let keys = cli.data_dir.join("keys");
-            let access = rmail_web::SetupAccess::remote(&keys, required)?;
-            if required {
-                tracing::info!(file=%keys.join("remote-setup.token").display(),"Remote setup token available on server");
-            }
-            access
+            rmail_web::SetupAccess::Remote
         } else {
             rmail_web::SetupAccess::local()
         };
