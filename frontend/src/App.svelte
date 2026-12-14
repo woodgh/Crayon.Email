@@ -1,9 +1,12 @@
 <script lang="ts">
+  import RegisteredUsers from "./pages/RegisteredUsers.svelte";
+  import ServiceDnsSettings from "./pages/ServiceDnsSettings.svelte";
   import DatabaseStorage from "./pages/DatabaseStorage.svelte";
   import MailBackup from "./pages/MailBackup.svelte";
   import Contacts from "./pages/Contacts.svelte";
   import HeadingLabel from "./design/Widgets/HeadingLabel.svelte";
   import PageTitle from "./design/Widgets/PageTitle.svelte";
+  import { serviceSpf, policyKinds, policyRecord, hasServiceInclude } from "./domains/setupGuide";
   import DnsConfiguration from "./domains/DnsConfiguration.svelte";
   import Records from "./domains/WizardRecords.svelte";
   import {isConfirmed, spfConfirmations} from "./domains/spfConfirmation";
@@ -40,6 +43,7 @@
   import type { DomainTool } from "./domains/domain-tools";
   import AllAccounts from "./domains/AllAccounts.svelte";
   import AccountTable from "./domains/AccountTable.svelte";
+  import Dialog from "./design/DesignDialog.svelte";
   import AccountSecurity from "./pages/AccountSecurity.svelte";
   import Limits, {type LimitsView,type Usage} from "./pages/Limits.svelte";
   import AdminMailbox, { adminFolders } from "./mailbox/AdminMailbox.svelte";
@@ -59,7 +63,6 @@
   /** 사이드바 도메인 선택에 보이는 도메인(첫 페이지). */
   let scopeDomainsLoaded = $state(false);
   let scopeDomains = $state<DomainSummary[]>([]);
-  let loginCode = $state(""), showLoginCode = $state(false);
   let passwordChanged=$state(false);
   let setupToken = $state(takeSetupToken() ?? "");
   let promptForToken = $state(false);
@@ -88,9 +91,12 @@
     | "signup"
     | "invite"
     | "security"
+    | "appearance"
+    | "language"
     | "settings"
     | "limits"
     | "audit"
+    | "users"
     | "storage"
     | "applications"
     | "system"
@@ -117,7 +123,7 @@
     serverLang = "en",
     chosenBeforeLogin = false,
     pref = $state<string | null>(null);
-  let roles = $state<{ server_admin: boolean; domain_admin: boolean; has_mailbox: boolean; client_mail_only: boolean; tenant: boolean } | null>(
+  let roles = $state<{ login: string; server_admin: boolean; domain_admin: boolean; has_mailbox: boolean; client_mail_only: boolean; tenant: boolean } | null>(
     null,
   );
   let login = $state(""),
@@ -228,16 +234,20 @@
   async function loadDnsRecords(domainId: number) {
     const base = "domains/" + domainId + "/dns";
     const plan = await api<DnsPlan>(base);
-    const direct = isConfirmed($spfConfirmations, domainId, plan);
+    const direct = !plan.service_dns && isConfirmed($spfConfirmations, domainId, plan);
     const senders = direct ? plan.records.filter(r => r.kind === "A" || r.kind === "AAAA").map(r => r.value) : [];
-    const [spf, dmarc] = await Promise.all([
-      api<Policy>(base + "/spf", "POST", {direct_senders: senders}),
-      api<Policy>(base + "/dmarc", "POST")
-    ]);
+    function inspect(kind: typeof policyKinds[number]) {
+      return api<Policy>(base + "/" + kind, "POST", kind === "spf" ? {direct_senders: senders} : undefined);
+    }
+    const [spf, dmarc] = await Promise.all(policyKinds.map(inspect));
+    const policies = $state({spf, dmarc});
+    async function recheck(kind: typeof policyKinds[number]) {
+      policies[kind] = await inspect(kind);
+    }
     const snapshot = plan.verification;
     const checked = snapshot && snapshot.results.length === plan.records.length
       ? plan.records.map((record, i) => ({record, checked_at: snapshot.checked_at, ...snapshot.results[i]})) : [];
-    return {rows: [...plan.records, ...wizardPolicyRows(plan, {spf, dmarc})], checked};
+    return {plan, policies, recheck, include: serviceSpf(plan), checked};
   }
   let dnsPlan=$state<DnsPlan|null>(null);
   async function loadDns(domain:Domain) {
@@ -295,11 +305,12 @@
       return true;
     }
     if (target === "backups") { go(target); return true; }
-    if (target === "security" || target === "settings") { go("settings"); return true; }
+    if (target === "settings") { go("appearance"); return true; }
+    if (target === "appearance" || target === "language" || target === "security") { go(target); return true; }
     if (roles.server_admin) {
       if (target === "limits" && !page.domainId) { limitsView = null; go("limits"); return true; }
       if (target === "serverRules") { go("overview"); return true; }
-      if (target === "storage" || target === "applications" || target === "system") { go(target); return true; }
+      if (target === "users" || target === "storage" || target === "applications" || target === "system") { go(target); return true; }
     }
     if (target === "senderRules" && !page.domainId) { await openSpam(); return true; }
     if (!(roles.server_admin || roles.domain_admin || roles.tenant) || !(sectionScreens.domains.includes(target) || (target === "mailbox" && domainMail))) return false;
@@ -446,17 +457,7 @@
         }
         screen = "login";
       }
-      try {
-        await api("session", "POST", { login, password, code: showLoginCode ? loginCode : undefined });
-      } catch (e) {
-        if (e instanceof ApiError && e.code === "factor_required") {
-          showLoginCode = true;
-          return;
-        }
-        throw e;
-      }
-      loginCode = "";
-      showLoginCode = false;
+      await api("session", "POST", { login, password });
       passwordChanged=false;
       password = "";
       login = "";
@@ -523,7 +524,7 @@
     newPassword = "";
     screen = s;
   }
-  type Section = "contacts" | "spam" | "overview" | "domains" | "queue" | "audit" | "backups" | "storage" | "applications" | "system";
+  type Section = "contacts" | "spam" | "overview" | "domains" | "queue" | "audit" | "backups" | "users" | "storage" | "applications" | "system";
   const sectionScreens: Record<Section, Screen[]> = {
     overview: ["overview"],
     contacts: ["contacts"],
@@ -531,6 +532,7 @@
     queue: ["queue"],
     audit: ["audit"],
     backups: ["backups"],
+    users: ["users"],
     storage: ["storage"],
     applications: ["applications"],
     system: ["system"],
@@ -542,13 +544,13 @@
   const needsDomain = $derived(managesDomains && !scopeValue);
   const mailboxNeedsDomain = $derived(needsDomain && (domainMail || !roles?.has_mailbox));
   const navItems = $derived(
-    ((roles?.server_admin ? ["overview", "domainOverview", "accounts", "dns", "mailbox", "contacts", "spam", "queue", "audit", "storage", "applications", "system"]
+    ((roles?.server_admin ? ["overview", "domainOverview", "accounts", "dns", "mailbox", "contacts", "spam", "queue", "audit", "users", "storage", "applications", "system"]
       : roles?.tenant || roles?.domain_admin ? ["overview", "domainOverview", "accounts", "dns", "mailbox", "contacts", "spam", "queue", "audit"]
       : roles ? ["overview", "mailbox", "contacts", "spam", "queue", "audit"] : []) as (Section | "domainOverview" | "accounts" | "dns" | "limits" | "mailbox")[])
       .map((id) => ({
         id,
         dividerAfter: id === "audit" && !!roles?.server_admin,
-        icon: id === "storage" ? "limits" as const : id === "domainOverview" ? "overview" as const : id === "spam" ? "rules" as const : id === "system" ? "monitor" as const : id as IconName,
+        icon: id === "users" ? "accounts" as const : id === "storage" ? "limits" as const : id === "domainOverview" ? "overview" as const : id === "spam" ? "rules" as const : id === "system" ? "monitor" as const : id as IconName,
         text: t(
           id === "overview" ? "dashboardMenu"
             : id === "storage" ? "storageMenu"
@@ -586,7 +588,6 @@
   let userMailbox = $state<ReturnType<typeof Mailbox>>();
   const railActions = $derived(roles ? [
     ...(roles.has_mailbox ? [{ id: "rules", icon: "rules" as IconName, text: t("personalSenderRules") }] : []),
-    { id: "settings", icon: "settings" as IconName, text: t("settingsMenu") },
     { id: "signOut", icon: "signOut" as IconName, text: t("signOut") },
   ] : []);
   const section = $derived(
@@ -599,7 +600,6 @@
       : screen === "domainDetail" ? "domainOverview"
       : screen === "limits" && (!limitsView || limitsView.domain) ? "limits"
       : screen === "dns" ? "dns"
-      : screen === "settings" ? "settings"
       : screen === "senderRules" ? (!selected && personalRulesSelected ? "rules" : "spam")
       : section,
   );
@@ -623,7 +623,7 @@
     else if (id === "audit") void act(loadAudit);
     else if (id === "contacts") { if (selected) go("contacts"); }
     else if (id === "backups") go(id);
-    else if ((id === "storage" || id === "applications" || id === "system") && roles?.server_admin) go(id);
+    else if ((id === "users" || id === "storage" || id === "applications" || id === "system") && roles?.server_admin) go(id);
     else void act(() => loadDomains());
   }
   /** 관리자 개인 메일함을 고른 도메인에 만든다. 메일함 화면의 단추로만 부른다(말없이 만들지 않는다). */
@@ -652,10 +652,6 @@
     }
   }
   function openRail(id: string) {
-    if (id === "settings") {
-      go("settings");
-      return;
-    }
     if (id.startsWith("mailbox:")) {
       if (mailboxNeedsDomain) return;
       const view = id.slice("mailbox:".length);
@@ -733,24 +729,47 @@
   // 로그인한 뒤의 모든 기능 화면은 같은 너비를 써서 화면을 옮겨도 제목 자리가 움직이지 않는다.
   const wide = $derived(!!roles && !setupSteps);
   // 넓은 배치로 짠 화면만 내용이 그 너비를 다 쓴다. 나머지 화면은 같은 자리에서 좁은 폭으로 놓인다.
-  const full = $derived(domainHeader || ["mailbox", "contacts", "overview", "domains", "queue", "audit", "settings", "serverRules", "senderRules", "storage", "applications", "system"].includes(screen));
+  type AccountSetting = "appearance" | "language" | "security";
+  let accountDialog = $state<Dialog>();
+  let accountSetting = $state<AccountSetting>("appearance");
+  function openAccountSetting(value: string) {
+    if (value === "appearance" || value === "language" || value === "security") {
+      accountSetting = value;
+      accountDialog?.open();
+    }
+  }
+  const full = $derived(domainHeader || ["mailbox", "contacts", "overview", "domains", "queue", "audit", "appearance", "language", "security", "serverRules", "senderRules", "users", "storage", "applications", "system"].includes(screen));
 </script>
 
 {#snippet passwordRule()}<PasswordRule value={password} text={t("passwordHint")}/>{/snippet}
-{#snippet settingsMenu(variant: "field" | "quiet" = "quiet")}
-  {#if variant === "field"}<span class="setting-label">{t("theme")}</span>{/if}
-  <Dropdown
-    {variant}
-    --menu-medium-height="var(--tab-bar-surface-height)"
-    options={themes.map(value => ({ value, name: t("theme_" + value) }))}
-    selected={theme}
-    label={t("theme")}
-    change={(value) => theme = selectTheme(value)}
-  />
-  {#if variant === "field"}<span class="setting-label">{t("language")}</span>{/if}
-  {@render languageMenu(variant)}
+{#snippet accountControls(setting: AccountSetting)}
+  {#if setting === "security" && roles}
+    <AccountSecurity mailbox={roles.has_mailbox} {lang} {t} {busy} {act} signedOut={afterPasswordChange} signOut={()=>act(logout)}/>
+  {:else}
+    {@const appearance = setting === "appearance"}
+    {@const options = appearance ? themes.map(value => ({value, name: t("theme_" + value)})) : [{value:"", name:t("automatic")}, ...names]}
+    <dl class="preference-settings">
+      {#if !appearance}
+        <dt>{t("currentLanguage")}</dt>
+        <dd>{names.find(option => option.value === lang)?.name ?? lang}</dd>
+      {/if}
+      <dt><label for={"account-" + setting + "-select"}>{t(appearance ? "changeAppearance" : "changeLanguage")}</label></dt>
+      <dd>
+        <select id={"account-" + setting + "-select"} value={appearance ? theme : pref ?? ""} disabled={busy}
+          onchange={event => {
+            const value = event.currentTarget.value;
+            if (appearance) theme = selectTheme(value);
+            else void act(() => language(value));
+          }}>
+          {#each options as option}
+            <option value={option.value}>{option.name}</option>
+          {/each}
+        </select>
+      </dd>
+    </dl>
+  {/if}
 {/snippet}
-{#snippet languageMenu(variant: "field" | "quiet", icon?: IconName, menuAlign: "end" | "start" | "center" = "end")}
+{#snippet languageMenu(variant: "field" | "quiet", icon?: IconName, menuAlign: "end" | "start" | "center" = "end", label = t("language"))}
   <Dropdown
     {variant}
     {icon}
@@ -760,7 +779,7 @@
       ? [{ value: "", name: t("automatic") }, ...names]
       : names}
     selected={roles ? (pref ?? "") : lang}
-    label={t("language")}
+    {label}
     disabled={busy}
     change={(v) => act(() => language(v))}
   />
@@ -826,9 +845,26 @@
   {/if}
   <div class="panel">
     <div class="scroll" bind:this={scroller}>
-      {#if roles && !sidebarOpen}
+      {#if roles}
+        {@const accountLabel = t("namedAccount").replace("{name}", () => roles!.login)}
+        <div class="account-bar">
+        {#if !sidebarOpen}
         <span class="sidebar-launcher"><Button variant="plain" size="small" icon="sidebar"
           label={t("expandSidebar")} expanded={false} onclick={() => (sidebarOpen = true)} /></span>
+        {/if}
+          <Dropdown variant="quiet" icon="accounts" size="small" menuAlign="end"
+            options={["appearance", "language", "security"].map(value => ({value, name:t(value === "security" ? "securityMenu" : value)}))}
+            selected="" displayValue={accountLabel} label={accountLabel} disabled={busy || composing}
+            change={openAccountSetting}>
+            {#snippet optionIcon(option)}
+              <DesignIcon name={option.value === "language" ? "domains" : option.value === "appearance" ? "appearance" : "security"}/>
+            {/snippet}
+          </Dropdown>
+        </div>
+        <Dialog bind:this={accountDialog} headingIcon={accountSetting === "security" ? "security" : undefined} compact label={t(accountSetting === "security" ? "securityMenu" : accountSetting)} doneLabel={t("closeMenu")}>
+          {@render accountControls(accountSetting)}
+          {#if error}<p role="alert">{t(error)}</p>{/if}
+        </Dialog>
       {/if}
   {#if screen === "setup"}<div class="setup-bar">{@render languageMenu("field", "domains")}</div>{/if}
   {#if roles}
@@ -872,9 +908,6 @@
             disabled={busy}
             hint={screen === "setup" ? passwordRule : undefined}
           />
-          {#if screen === "login" && showLoginCode}
-            <Field label={t("factorCode")} inputmode="numeric" autocomplete="one-time-code" bind:value={loginCode} disabled={busy}/>
-          {/if}
         {:else if screen === "domain"}<DomainNameField label={t("domainName")} bind:value={name} disabled={busy}/>
         {:else}<Field
             label={t("localPart")}
@@ -995,7 +1028,8 @@
             {#key recordsRevision}
               <DomainSection id="dns-records" framed={false} load={()=>loadDnsRecords(domain.id)} {t}>
                 {#snippet children(data, refresh)}
-                  {#if data.rows.length}
+                  {@const rows = [...data.plan.records, ...wizardPolicyRows(data.plan, data.policies)]}
+                  {#if rows.length}
                     <Card title={t("dnsRecordsHeading")} icon="dns" wide>
                       {#snippet actions()}
                         <Button variant="plain" size="small" disabled={busy} onclick={() => act(async () => {
@@ -1003,9 +1037,24 @@
                           refresh();
                         })}>{t("refreshDnsRecords")}</Button>
                       {/snippet}
-                      <Records rows={data.rows} checked={data.checked} {t}/>
+                      <Records include={data.include} {rows} checked={data.checked} {t}/>
                     </Card>
                   {/if}
+                  <div class="policy-cards">
+                    {#each policyKinds as kind}
+                      {@const policy = data.policies[kind]}
+                      {@const proposed = policyRecord(data.plan, kind, policy)}
+                      <Card title={t(kind + "Title")} icon={kind === "spf" ? "rules" : "security"}>
+                        {#snippet actions()}
+                          <Button variant="plain" size="small" disabled={busy} onclick={() => act(() => data.recheck(kind))}>{t(kind + "Check")}</Button>
+                        {/snippet}
+                        <p role="status">{t(kind === "spf" && data.include && policy.state === "published" && !hasServiceInclude(policy.values[0], data.include)
+                          ? "dns_includeMissing" : kind + "_" + policy.state)}</p>
+                        {#each policy.values as value}<code>{value}</code>{/each}
+                        {#if proposed}<code>{proposed.value}</code>{/if}
+                      </Card>
+                    {/each}
+                  </div>
                 {/snippet}
               </DomainSection>
             {/key}
@@ -1047,17 +1096,23 @@
         <Administrators domain={selected} initial={adminPage} {t} {act} {busy} back={backToDomain}/>
       {:else if screen==="aliases" && selected && aliasDirectory}
         <Aliases domain={selected} initial={aliasDirectory} {t} {act} {busy} back={backToDomain}/>
-      {:else if screen==="settings" && roles}
-        <PageTitle icon="settings" title={t("settingsMenu")}/>
-        <Card icon="settings" title={t("settingsMenu")}>
-          <div class="settings-grid">{@render settingsMenu("field")}</div>
+      {:else if (screen==="appearance" || screen==="language") && roles}
+        <PageTitle icon="settings" title={t(screen)}/>
+        <Card icon="settings" title={t(screen)}>
+          {@render accountControls(screen)}
         </Card>
-        <AccountSecurity mailbox={roles.has_mailbox} {lang} {t} {busy} {act} signedOut={afterPasswordChange} signOut={()=>act(logout)}/>
+      {:else if screen==="security" && roles}
+        <PageTitle icon="security" title={t("securityMenu")}/>
+        {@render accountControls("security")}
+      {:else if screen==="users" && roles?.server_admin}
+        <PageTitle icon="accounts" title={t("users")}/>
+        <RegisteredUsers {t}/>
       {:else if screen==="storage" && roles?.server_admin}
         <DatabaseStorage {t}/>
       {:else if screen==="applications" && roles?.server_admin}
         <h2><HeadingLabel icon="applications" text={t("applications")}/></h2>
         <div class="page">
+          <ServiceDnsSettings {t} {busy} {act}/>
           <SsoSettings service="Google" {t} {busy} {act}/>
           <SsoSettings service="GitHub" {t} {busy} {act}/>
           <SsoSettings service="SSO" {t} {busy} {act}/>
@@ -1156,6 +1211,33 @@
 {/if}
 
 <style>
+  .preference-settings {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: baseline;
+    gap: var(--space-md);
+    margin: 0;
+  }
+  .preference-settings dd { margin: 0; }
+  .preference-settings select {
+    width: 100%;
+    min-width: 0;
+    height: var(--button-medium-height);
+    padding-inline: var(--space-sm);
+    border: var(--input-border-width) solid var(--input-border);
+    border-radius: var(--input-radius);
+    background-color: var(--input-background);
+    color: var(--color-text);
+    font: inherit;
+  }
+  .policy-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+    gap: var(--space-md);
+    margin-block-start: var(--space-md);
+  }
+  .policy-cards code { overflow-wrap: anywhere; }
+
   .signup-prompt { margin: 0; text-align: center; color: var(--color-text-secondary); }
   .signup-prompt button { padding: 0; border: 0; background: transparent; color: var(--color-text); font: inherit; text-decoration: underline; cursor: pointer; }
   .signup-prompt button:disabled { opacity: var(--state-disabled); cursor: default; }

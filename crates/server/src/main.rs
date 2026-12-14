@@ -222,9 +222,6 @@ enum Command {
         /// Read one UTF-8 password line from standard input.
         #[arg(long)]
         password_stdin: bool,
-        /// Clear a lost authenticator during local account recovery.
-        #[arg(long)]
-        clear_two_factor: bool,
     },
 }
 
@@ -294,8 +291,7 @@ async fn execute(
         Command::ResetPassword {
             login,
             password_stdin,
-            clear_two_factor,
-        } => recovery::reset(&cli.data_dir, &login, password_stdin, clear_two_factor)?,
+        } => recovery::reset(&cli.data_dir, &login, password_stdin)?,
         Command::BackupKeygen { identity_file } => encrypted_backup::keygen(&identity_file)?,
         Command::Backup {
             destination,

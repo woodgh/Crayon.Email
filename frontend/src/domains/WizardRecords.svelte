@@ -4,7 +4,7 @@
   import Button from "../design/DesignButton.svelte";
   import {copyText} from "../services/clipboard";
   import {recordResult, type CheckedRecord, type RecordRow} from "./setupGuide";
-  let {rows, checked, t}: {rows:(RecordRow & {status?:string})[]; checked:CheckedRecord[]; t:(key:string)=>string}=$props();
+  let {rows, checked, t, include}: {include?:string|null; rows:(RecordRow & {status?:string})[]; checked:CheckedRecord[]; t:(key:string)=>string}=$props();
   let copied=$state(""), notice=$state(""), timer:ReturnType<typeof setTimeout>;
   async function copy(key:string, value:string){
     const result=await copyText(value);
@@ -15,6 +15,7 @@
   }
   onDestroy(()=>clearTimeout(timer));
 </script>
+{#if include}<p>{t("serviceSpfHelp")} <code>{include}</code></p>{/if}
 <p>{t("wizardCopyHelp")}</p>
 <div class="dns-table">
   <table><thead><tr>{#each ["wizardType","dnsRelative","dnsValue","dnsPriority","wizardStatus"] as label}<th scope="col">{t(label)}</th>{/each}</tr></thead>

@@ -2700,13 +2700,10 @@ name = "rmail-auth"
 version = "0.1.4"
 dependencies = [
  "argon2",
- "data-encoding",
  "hex",
  "memmap2",
  "rand_core 0.6.4",
- "ring",
  "sha2 0.10.9",
- "subtle",
 ]
 
 [[package]]

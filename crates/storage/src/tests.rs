@@ -41,6 +41,19 @@ fn setup(account_quota: i64, domain_quota: i64) -> Fixture {
 }
 
 #[test]
+fn service_dns_is_shared_and_only_administrators_can_change_it() {
+    let f = setup(0, 0);
+    let config = rmail_core::ServiceDns { domain: "Operator.Example.".into(), mx: "mail.operator.example".into() };
+    assert!(f.core.service_dns(&f.user).unwrap().is_none());
+    assert!(matches!(f.core.configure_service_dns(&f.user, Some(config.clone())), Err(Error::Denied)));
+    f.core.configure_service_dns(&f.admin, Some(config)).unwrap();
+    assert_eq!(f.core.service_dns(&f.user).unwrap().unwrap().domain, "operator.example");
+    assert_eq!(f.core.dns_plan(&f.admin, f.domain).unwrap().service_dns.unwrap().mx, "mail.operator.example");
+    f.core.configure_service_dns(&f.admin, None).unwrap();
+    assert!(f.core.service_dns(&f.admin).unwrap().is_none());
+}
+
+#[test]
 fn wizard_registration_commits_domain_dns_and_account_together() {
     let f = setup(0, 0);
     let db = Connection::open(f.dir.path().join("database/mailserver.db")).unwrap();
@@ -5725,7 +5738,7 @@ fn dashboard_metrics_isolate_registered_domains_and_personal_mailboxes() {
     let domain = f.core.create_domain(&visitor, "visitor.example", 0).unwrap();
     f.core.create_account(&visitor, domain, "first", PASSWORD, 0).unwrap();
     f.core.create_account(&visitor, domain, "second", PASSWORD, 0).unwrap();
-    let first = f.core.login_with_code("first@visitor.example", PASSWORD, rmail_core::SessionSource::Imap, None).unwrap();
+    let first = f.core.login_from("first@visitor.example", PASSWORD, rmail_core::SessionSource::Imap).unwrap();
     let second = f.core.login("second@visitor.example", PASSWORD).unwrap();
     f.core.deliver_local(vec!["first@visitor.example".into()], MESSAGE).unwrap();
     f.core.submit(&first, "first@visitor.example", vec!["other@remote.test".into()],
@@ -6789,7 +6802,7 @@ fn restoring_backup_does_not_reactivate_a_revoked_device() {
 }
 
 #[test]
-fn two_factor_survives_restore_and_online_reset_but_allows_offline_recovery() {
+fn previously_enrolled_accounts_can_sign_in_with_password_after_upgrade_and_restore() {
     let f = setup(0, 0);
     let login = "admin@example.com";
     let db = Connection::open(f.dir.path().join("database/mailserver.db")).unwrap();
@@ -6803,29 +6816,17 @@ fn two_factor_survives_restore_and_online_reset_but_allows_offline_recovery() {
     f.core
         .reset_account_password(&f.admin, f.account, "new managed passphrase")
         .unwrap();
-    assert!(f.core.login(login, "new managed passphrase").is_err());
+    for source in [rmail_core::SessionSource::Web, rmail_core::SessionSource::Imap, rmail_core::SessionSource::Smtp] {
+        f.core.login_from(login, "new managed passphrase", source).unwrap();
+        assert!(f.core.login_from(login, "wrong password", source).is_err());
+    }
     let work = tempdir().unwrap();
     let snapshot = work.path().join("snapshot");
     let restored = work.path().join("restored");
     backup(f.dir.path(), &snapshot).unwrap();
     restore(&snapshot, &restored).unwrap();
-    let db = Connection::open(restored.join("database/mailserver.db")).unwrap();
-    let counter: i64 = db
-        .query_row("SELECT last_counter FROM two_factor", [], |row| row.get(0))
-        .unwrap();
-    assert!(counter > 1);
-    drop(db);
     let recovered = MailCore::new(LocalStore::start(&restored).unwrap());
-    assert!(recovered.login(login, "new managed passphrase").is_err());
-    recovered
-        .reset_password_offline(login, "new offline passphrase")
-        .unwrap();
-    assert!(recovered.login(login, "new offline passphrase").is_err());
-    recovered
-        .recover_authenticator_offline(login, "new recovery passphrase")
-        .unwrap();
-    let session = recovered.login(login, "new recovery passphrase").unwrap();
-    assert!(!recovered.two_factor_enabled(&session).unwrap());
+    recovered.login(login, "new managed passphrase").unwrap();
 }
 
 #[test]
@@ -6960,6 +6961,8 @@ fn signed_up_tenants_manage_only_the_domains_they_add() {
     assert!(matches!(f.core.sign_up("root", PASSWORD), Err(Error::Conflict)));
     f.core.sign_up(" Visitor ", PASSWORD).unwrap();
     let visitor = f.core.login("visitor", PASSWORD).unwrap();
+    assert_eq!(f.core.registered_users(&f.admin).unwrap(), ["visitor"]);
+    assert!(matches!(f.core.registered_users(&visitor), Err(Error::Denied)));
     let roles = f.core.admin_roles(&visitor).unwrap();
     assert!(roles.tenant && !roles.server_admin && !roles.domain_admin && !roles.has_mailbox);
     // A tenant starts with no domains and cannot see anyone else's.
@@ -7110,9 +7113,9 @@ fn mailbox_invites_are_scoped_and_consumed_only_on_success() {
     let inbox = f.core.mailboxes(&session, invited.id).unwrap().into_iter().find(|m| m.name == "Inbox").unwrap();
     let uid = f.core.append(&session, inbox.id, MESSAGE).unwrap();
     assert_eq!(f.core.mailbox_status(&session, inbox.id).unwrap().messages, 1);
-    let imap = f.core.login_with_code("invited@example.com", PASSWORD, rmail_core::SessionSource::Imap, None).unwrap();
+    let imap = f.core.login_from("invited@example.com", PASSWORD, rmail_core::SessionSource::Imap).unwrap();
     assert_eq!(f.core.mailbox_status(&imap, inbox.id).unwrap().messages, 1);
-    let smtp = f.core.login_with_code("invited@example.com", PASSWORD, rmail_core::SessionSource::Smtp, None).unwrap();
+    let smtp = f.core.login_from("invited@example.com", PASSWORD, rmail_core::SessionSource::Smtp).unwrap();
     f.core.check_sender(&smtp, "invited@example.com").unwrap();
     assert!(matches!(f.core.admin_remove_message(&f.admin, inbox.id, uid, false), Err(Error::Denied)));
     let mut archive = tar::Archive::new(f.core.account_mail_backup(&f.admin).unwrap());

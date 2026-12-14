@@ -125,7 +125,7 @@
     min-height: var(--size-hit-touch);
   }
   .head > :global(.DesignButton) {
-    --size-icon: var(--text-headline-size);
+    --size-icon: var(--size-icon-large);
   }
   .brand-icon {
     width: var(--size-icon-large);

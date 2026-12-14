@@ -370,7 +370,6 @@ async fn callback<S: Store>(
             }
             response
         }
-        Err(ApiError(_, "factor_required")) => fail("sso_factor"),
         Err(_) => fail("sso_no_account"),
     }
 }

@@ -17,7 +17,6 @@ use std::net::SocketAddr;
 struct TestMail {
     address: String,
     password: String,
-    code: Option<String>,
     recipient: String,
     // A supplied marker checks for a reply. Only the server generates new markers.
     marker: Option<String>,
@@ -55,16 +54,14 @@ async fn run<S: Store>(
         }
         let mut guard = Login::new(&core, None);
         guard
-            .sign_in_with_code(
+            .sign_in_from(
                 &address,
                 &input.password,
                 peer.ip(),
                 SessionSource::Web,
-                input.code.as_deref(),
             )
             .map_err(|e| match e {
                 SignInError::Invalid => ApiError(StatusCode::FORBIDDEN, "invalid_credentials"),
-                SignInError::FactorRequired => Error::FactorRequired.into(),
                 SignInError::Busy => ApiError(StatusCode::TOO_MANY_REQUESTS, "login_throttled"),
             })?;
         let session = guard.token.as_ref().ok_or(Error::Denied)?;

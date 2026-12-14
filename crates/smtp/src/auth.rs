@@ -41,7 +41,7 @@ pub(crate) fn authenticate<S: Store>(
     Ok(
         match login.sign_in_from(username, password, peer, rmail_core::SessionSource::Smtp) {
             Ok(()) => "235 Authentication successful",
-            Err(SignInError::Invalid | SignInError::FactorRequired) => "535 Authentication failed",
+            Err(SignInError::Invalid) => "535 Authentication failed",
             Err(SignInError::Busy) => "454 Authentication temporarily unavailable",
         },
     )

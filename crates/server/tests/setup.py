@@ -1280,14 +1280,7 @@ with server(remote=True) as (port, smtp, imaps, submission):
 
 assert reset("").returncode != 0
 assert reset("x" * 1025).returncode != 0
-# Simulate a lost authenticator in the stopped, disposable mail store.
-with contextlib.closing(sqlite3.connect(root / "data/database/mailserver.db")) as db, db:
-    db.execute("INSERT INTO two_factor SELECT id,?,1 FROM principals WHERE login=?",
-               ("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", user["login"]))
-assert reset(recovered).returncode == 0
-with contextlib.closing(sqlite3.connect(root / "data/database/mailserver.db")) as db:
-    assert db.execute("SELECT count(*) FROM two_factor").fetchone() == (1,)
-result = reset(recovered + "\n", "--clear-two-factor")
+result = reset(recovered + "\n")
 assert result.returncode == 0 and recovered not in result.stdout + result.stderr
 
 with server() as (port, smtp, imaps, submission):
@@ -1902,45 +1895,7 @@ with server() as (port, smtp, imaps, submission):
     assert all(s.get("app_label") != "Phone" for s in own_sessions)
     admin_events = api(port,"GET","preferences/login-history?limit=100",[200],cookie=cookie)[1]["items"]
     assert all(e.get("app_label") != "Phone" for e in admin_events)
-    factor_path = "preferences/two-factor"
-    assert api(port, "GET", factor_path, [200], cookie=uc)[1] is False
-    seed = api(port, "POST", factor_path, [200], cookie=uc)[1]
-    def authenticator_code(counter):
-        digest = hmac.digest(base64.b32decode(seed), counter.to_bytes(8, "big"), "sha1")
-        offset = digest[-1] & 15
-        return f"{(int.from_bytes(digest[offset:offset+4], 'big') & 0x7fffffff) % 1000000:06}"
-    if time.time() % 30 > 27:
-        time.sleep(3)
-    counter = int(time.time()) // 30
-    token_code = authenticator_code(counter)
-    app = api(port, "POST", app_path, [201], {"label":"Authenticator test"}, uc)[1]
-    previous_session = login(port, {"login":user["login"],"password":recovered})
-    api(port, "PUT", factor_path, [204], {"password":recovered,"secret":seed,"code":authenticator_code(counter-1)}, uc)
-    guide = api(port, "GET", client_path, [200], cookie=uc)[1]
-    assert guide["app_password_required"] is True
-    [endpoint] = guide["imap"]
-    with imaplib.IMAP4_SSL(endpoint["hostname"], endpoint["port"], ssl_context=ctx, timeout=5) as guided:
-        assert guided.login(guide["email"], app["password"])[0] == "OK"
-    assert api(port, "GET", factor_path, [200], cookie=uc)[1] is True
-    api(port, "GET", "session", [401], cookie=previous_session)
-    web_login = {"login":user["login"], "password":recovered}
-    assert api(port, "POST", "session", [401], web_login)[1]["error"] == "factor_required"
-    with submission_client(submission) as submit:
-        try:
-            submit.login(user["login"], recovered)
-            raise AssertionError("Submission accepted the primary password")
-        except smtplib.SMTPAuthenticationError:
-            pass
-        submit.login(user["login"], app["password"])
-    assert api(port, "POST", "session", [401], {**web_login,"code":"12"})[1]["error"] == "invalid_credentials"
-    web_login["code"] = token_code
-    new_session = login(port, web_login)
-    api(port, "POST", "session", [401], web_login)
-    api(port, "PUT", factor_path, [403], {"password":recovered,"code":token_code}, uc)
-    api(port, "PUT", factor_path, [204], {"password":recovered,"code":authenticator_code(counter+1)}, uc)
-    api(port, "GET", "session", [401], cookie=new_session)
-    api(port, "DELETE", f"{app_path}/{app['id']}", [204], cookie=uc)
-    assert api(port, "GET", factor_path, [200], cookie=uc)[1] is False
+    api(port, "GET", "preferences/two-factor", [404], cookie=uc)
     assert api(port, "GET", client_path, [200], cookie=uc)[1]["app_password_required"] is False
     # The resolver treats .invalid as nonexistent locally. Verify the complete
     # inspection -> checked export workflow using this disposable domain.

@@ -136,3 +136,13 @@ test("wizard distinguishes missing SPF suggestions from published TXT records", 
   assert.equal(rows(published)[0].value,published.values[0]);
   assert.deepEqual(rows({...published,state:"duplicate"}),[]);
 });
+
+test("hosted SPF guidance distinguishes published records from an active service include", () => {
+  const plan = {domain:"tenant.example", service_dns:{domain:"operator.example",mx:"mail.operator.example"}};
+  const rows = value => wizardPolicyRows(plan, {spf:{owner:"tenant.example.",state:"published",values:[value]}, dmarc:null});
+  for (const value of ["v=spf1 -all", "v=spf1 -include:_spf.operator.example -all", "v=spf1 -all include:_spf.operator.example"]) {
+    assert.equal(rows(value)[0].status, "includeMissing");
+    assert.equal(rows(value)[0].value, value);
+  }
+  assert.equal(rows("v=spf1 +include:_SPF.Operator.Example ~all")[0].status, "published");
+});

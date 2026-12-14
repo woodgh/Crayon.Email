@@ -15,7 +15,7 @@
   import HeadingLabel from "../design/Widgets/HeadingLabel.svelte";
   import PageTitle from "../design/Widgets/PageTitle.svelte";
   import {spfConfirmations,isConfirmed,confirmSenders} from "./spfConfirmation";
-  import { guides, recordResult, inboundGuidance, publishedMxResult, policyKinds, policyRecord, providerRecord, setupGuide, type Provider } from "./setupGuide";
+  import { serviceSpf, hasServiceInclude, guides, recordResult, inboundGuidance, publishedMxResult, policyKinds, policyRecord, providerRecord, setupGuide, type Provider } from "./setupGuide";
   import { verificationHelp } from "./verification";
   import { copyText } from "../services/clipboard";
   import { untrack } from "svelte";
@@ -157,7 +157,7 @@
       spf = null;
       notice = "";
       spf = await api<Policy>(endpoint + "/spf", "POST", {
-        direct_senders: directOnly ? addresses : [],
+        direct_senders: !plan.service_dns && directOnly ? addresses : [],
       });
       return;
     }
@@ -203,6 +203,7 @@
     }}
   >
     <Field label={t("dnsHost")} bind:value={hostname} disabled={busy} />
+    {#if serverAdmin || !plan.service_dns}
     <Field label={t(selectedFamily === "ipv4" ? "dnsV4" : "dnsV6")}
       bind:value={() => selectedFamily === "ipv4" ? ipv4 : ipv6, value => {
         if (selectedFamily === "ipv4") ipv4 = value;
@@ -230,6 +231,7 @@
         />
         {t("dnsConfirmV6")}</label
       >{/if}
+    {/if}
     <div class="actions form-actions">
       <Button type="submit" disabled={busy}>{t("dnsGenerateRecords")}</Button>
     </div>
@@ -392,6 +394,8 @@
       <h2><HeadingLabel icon={kind === "spf" ? "rules" : "security"} text={t(kind + "Title")}/></h2>
       {#if kind === "spf" && plan.delivery_mode === "relay"}
         <p>{t("spfRelay")}</p>
+      {:else if kind === "spf" && serviceSpf(plan)}
+        <p>{t("serviceSpfHelp")} <Button variant="plain" icon="copy" onclick={() => copy(serviceSpf(plan)!)}>{serviceSpf(plan)}</Button></p>
       {:else if kind === "spf" && addresses.length}
         <label
           ><input
@@ -413,7 +417,7 @@
         >{t(kind + "Check")}</Button
       >
       {#if inspection}
-        <div role="status">{t(kind + "_" + inspection.state)}</div>
+        <div role="status">{t(kind === "spf" && serviceSpf(plan) && inspection.state === "published" && !hasServiceInclude(inspection.values[0],serviceSpf(plan)!) ? "dns_includeMissing" : kind + "_" + inspection.state)}</div>
         <DnsResultTable label={t(kind + "Title")} headers={[t("wizardType"), t("dnsFullName"), t("dnsValue")]}
           rows={(inspection.values.length ? inspection.values : ["—"]).map(value => ["TXT", inspection.owner, value])}/>
         {#if proposed}

@@ -61,18 +61,6 @@ impl<S: Store> MailCore<S> {
         password: &str,
         source: SessionSource,
     ) -> Result<SessionToken> {
-        self.login_with_code(login, password, source, None)
-    }
-
-    pub fn login_with_code(
-        &self,
-        login: &str,
-        password: &str,
-        source: SessionSource,
-        code: Option<&str>,
-    ) -> Result<SessionToken> {
-        let needs_prompt = code.is_none();
-        let code = code.filter(|c| c.len() == 6).map(str::to_owned);
         let login = login.trim().to_ascii_lowercase();
         let (principal, verifier) = self.0.transaction(move |db| db.credential(&login))?;
         let valid_password = rmail_auth::verify(password, &verifier);
@@ -91,22 +79,6 @@ impl<S: Store> MailCore<S> {
                 None => None,
             };
             let mut granted = valid_password || app.is_some();
-            if valid_password && let Some((secret, last)) = db.two_factor(principal)? {
-                if matches!(source, SessionSource::Web) && needs_prompt {
-                    return Err(Error::FactorRequired);
-                }
-                let counter = match (source, code.as_deref()) {
-                    (SessionSource::Web, Some(code)) => {
-                        rmail_auth::totp::verify(&secret, code, unix_time()?, Some(last))
-                    }
-                    _ => None,
-                };
-                if let Some(counter) = counter {
-                    db.consume_factor(principal, counter)?;
-                } else {
-                    granted = false;
-                }
-            }
             if granted && mail_client {
                 match db.owned_account(principal) {
                     Ok(_) => {}
@@ -125,51 +97,6 @@ impl<S: Store> MailCore<S> {
         } else {
             Err(Error::Authentication)
         }
-    }
-
-    pub fn two_factor_enabled(&self, session: &SessionToken) -> Result<bool> {
-        self.authorized(session, |db, p| Ok(db.two_factor(p)?.is_some()))
-    }
-
-    pub fn new_factor_secret(&self, session: &SessionToken) -> Result<String> {
-        if self.two_factor_enabled(session)? {
-            return Err(Error::Conflict);
-        }
-        Ok(rmail_auth::totp::generate_secret())
-    }
-
-    /// Activate the supplied authenticator seed or disable the registered factor.
-    pub fn configure_two_factor(
-        &self,
-        session: &SessionToken,
-        password: &str,
-        seed: Option<String>,
-        code: String,
-    ) -> Result<()> {
-        let expected = self.authorized(session, |db, p| db.verifier(p))?;
-        if !rmail_auth::verify(password, &expected) {
-            return Err(Error::Denied);
-        }
-        let current = session.digest();
-        self.authorized(session, move |db, p| {
-            if db.verifier(p)? != expected {
-                return Err(Error::Denied);
-            }
-            match (seed, db.two_factor(p)?) {
-                (Some(secret), None) => {
-                    let counter = rmail_auth::totp::verify(&secret, &code, unix_time()?, None)
-                        .ok_or(Error::Denied)?;
-                    db.set_factor(p, &secret, counter)?;
-                }
-                (None, Some((secret, last))) => {
-                    rmail_auth::totp::verify(&secret, &code, unix_time()?, Some(last))
-                        .ok_or(Error::Denied)?;
-                    db.remove_factor(p)?;
-                }
-                _ => return Err(Error::Conflict),
-            }
-            db.revoke_other_sessions(p, &current)
-        })
     }
 
     pub fn create_app_password(&self, session: &SessionToken, label: &str) -> Result<(Id, String)> {
@@ -274,27 +201,11 @@ impl<S: Store> MailCore<S> {
 
     /// For local operators holding the exclusive data-directory lock.
     pub fn reset_password_offline(&self, login: &str, replacement: &str) -> Result<()> {
-        self.reset_credentials_offline(login, replacement, false)
-    }
-
-    pub fn recover_authenticator_offline(&self, login: &str, replacement: &str) -> Result<()> {
-        self.reset_credentials_offline(login, replacement, true)
-    }
-
-    fn reset_credentials_offline(
-        &self,
-        login: &str,
-        replacement: &str,
-        clear_factor: bool,
-    ) -> Result<()> {
         let next = password_hash(replacement)?;
         let login = login.trim().to_ascii_lowercase();
         self.0.transaction(move |db| {
             let principal = db.recovery_principal(&login)?;
             let previous = db.verifier(principal)?;
-            if clear_factor {
-                db.remove_factor(principal)?;
-            }
             db.replace_password(principal, &previous, &next)
         })
     }
@@ -314,11 +225,4 @@ impl<S: Store> MailCore<S> {
             db.replace_password(p, &previous, &next)
         })
     }
-}
-
-fn unix_time() -> Result<u64> {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .map_err(|_| Error::Storage)
 }

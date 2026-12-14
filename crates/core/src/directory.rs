@@ -4,6 +4,7 @@ use serde::Serialize;
 
 #[derive(Serialize)]
 pub struct AdminRoles {
+    pub login: String,
     pub server_admin: bool,
     pub domain_admin: bool,
     pub has_mailbox: bool,
@@ -104,6 +105,12 @@ impl<S: Store> MailCore<S> {
     pub fn signup_open(&self) -> Result<bool> {
         self.0.transaction(|db| db.signup_open())
     }
+    pub fn registered_users(&self, token: &SessionToken) -> Result<Vec<String>> {
+        self.authorized(token, |db, actor| {
+            require(db.server_admin(actor)?)?;
+            db.registered_users()
+        })
+    }
     pub fn set_signup_open(&self, token: &SessionToken, open: bool) -> Result<()> {
         self.authorized(token, move |db, actor| {
             require(db.server_admin(actor)?)?;
@@ -171,6 +178,7 @@ impl<S: Store> MailCore<S> {
                 Err(other) => return Err(other),
             };
             Ok(AdminRoles {
+                login: db.principal_login(actor)?,
                 server_admin: db.server_admin(actor)?,
                 domain_admin: db.has_domain_grant(actor)?,
                 has_mailbox,

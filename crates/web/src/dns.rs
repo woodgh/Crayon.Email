@@ -12,6 +12,7 @@ pub(super) const RELAY_TEST_PATH: &str = "/api/domains/{domain}/relay-test";
 
 pub fn routes<S: Store>() -> Router<MailCore<S>> {
     Router::new()
+        .route("/api/system/service-dns", get(service_dns::<S>).put(configure_service_dns::<S>))
         .route(
             "/api/system/public-addresses",
             post(super::public_addresses::detect::<S>),
@@ -37,6 +38,20 @@ pub fn routes<S: Store>() -> Router<MailCore<S>> {
             get(export::<S>).post(export_checked::<S>),
         )
 }
+async fn service_dns<S: Store>(State(core): State<MailCore<S>>, headers: HeaderMap) -> Api<Json<Option<rmail_core::ServiceDns>>> {
+    let session = token(&headers)?;
+    work(move || Ok(Json(core.service_dns(&session)?))).await
+}
+
+async fn configure_service_dns<S: Store>(State(core): State<MailCore<S>>, headers: HeaderMap, data: Payload<Option<rmail_core::ServiceDns>>) -> Api<axum::http::StatusCode> {
+    let session = token(&headers)?;
+    let config = payload(data)?;
+    work(move || {
+        core.configure_service_dns(&session, config)?;
+        Ok(axum::http::StatusCode::NO_CONTENT)
+    }).await
+}
+
 async fn test_relay<S: Store>(
     State(core): State<MailCore<S>>,
     Path(raw): Path<String>,
@@ -280,7 +295,7 @@ async fn export_checked<S: Store>(
     let settings = plan.settings.as_ref().ok_or(rmail_core::Error::Missing)?;
     let addresses: Vec<_> = settings.published_addresses().collect();
     if expected.spf.is_some()
-        && (addresses.is_empty()
+        && ((plan.service_dns.is_none() && addresses.is_empty())
             || listeners.delivery.for_domain(&plan.domain) == rmail_core::DeliveryMode::Relay)
     {
         return Err(ApiError(
@@ -294,7 +309,7 @@ async fn export_checked<S: Store>(
             let Some(expected) = expected.spf else {
                 return Ok(None);
             };
-            let inspection = rmail_dns::check_spf(resolver, &plan.domain, &addresses).await;
+            let inspection = inspect_spf(resolver, &plan, &addresses).await;
             export_policy(&expected, &format!("{}.", plan.domain), "@", inspection).map(Some)
         },
         async {
@@ -313,7 +328,7 @@ async fn export_checked<S: Store>(
     )?;
     work(move || {
         let mut current = core.dns_plan(&session, domain)?;
-        if current.records != plan.records || current.domain != plan.domain {
+        if current.service_dns != plan.service_dns || current.records != plan.records || current.domain != plan.domain {
             return Err(ApiError(
                 axum::http::StatusCode::CONFLICT,
                 "zone_policy_changed",
@@ -442,6 +457,16 @@ fn checked_direct_senders(
     Ok(published)
 }
 
+async fn inspect_spf(resolver: Option<&MailDns>, plan: &DnsPlan, addresses: &[std::net::IpAddr]) -> rmail_dns::PolicyInspection {
+    let mut result = rmail_dns::check_spf(resolver, &plan.domain, addresses).await;
+    if let Some(config) = &plan.service_dns {
+        if result.state == rmail_dns::PolicyState::Missing {
+            result.suggestion = Some(format!("v=spf1 include:_spf.{} -all", config.domain));
+        }
+    }
+    result
+}
+
 async fn spf<S: Store>(
     State(core): State<MailCore<S>>,
     Path(raw): Path<String>,
@@ -456,16 +481,19 @@ async fn spf<S: Store>(
     let senders = if requested.is_empty() {
         requested
     } else {
-        let settings = plan.settings.ok_or(rmail_core::Error::Invalid)?;
+        let settings = plan.settings.as_ref().ok_or(rmail_core::Error::Invalid)?;
         if listeners.delivery.for_domain(&plan.domain) == rmail_core::DeliveryMode::Relay {
             return Err(rmail_core::Error::Invalid.into());
         }
-        checked_direct_senders(&settings, &requested)?
+        checked_direct_senders(settings, &requested)?
     };
     let (_permit, resolver) = verification_resolver().await?;
-    Ok(Json(
-        rmail_dns::check_spf(resolver, &plan.domain, &senders).await,
-    ))
+    let inspection = if listeners.delivery.for_domain(&plan.domain) == rmail_core::DeliveryMode::Relay {
+        rmail_dns::check_spf(resolver, &plan.domain, &[]).await
+    } else {
+        inspect_spf(resolver, &plan, &senders).await
+    };
+    Ok(Json(inspection))
 }
 
 #[cfg(test)]
@@ -506,6 +534,7 @@ mod export_tests {
     #[test]
     fn checked_export_serializes_missing_policies_in_the_domain_zone() {
         let mut plan = DnsPlan {
+            service_dns: None,
             active: true,
             domain: "example.test".into(),
             settings: Some(DnsSettings {

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn, execFileSync } from "node:child_process";
 import { copyFileSync, mkdtempSync, rmSync, readFileSync, writeFileSync, existsSync } from "node:fs";
-import { createHmac, createHash, X509Certificate } from "node:crypto";
+import { createHash, X509Certificate } from "node:crypto";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -2299,39 +2299,6 @@ async function run() {
   await page.getByLabel("Password",{exact:true}).fill("replacement mailbox passphrase");
   await click("Sign in");
   await heading("Inbox");
-  await click("Account");
-  const factor = page.getByRole("region", {name:"Two-factor authentication"});
-  await factor.getByRole("button", {name:"Set up"}).click();
-  const setupKey = await factor.locator("code").innerText();
-  assert.match(setupKey, /^[A-Z2-7]{32}$/);
-  const bits = Array.from(setupKey, c => "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(c).toString(2).padStart(5, "0")).join("");
-  const key = Buffer.from(bits.match(/.{8}/g).map(byte => parseInt(byte, 2)));
-  function totp(step) {
-    const data = Buffer.alloc(8);
-    data.writeBigUInt64BE(BigInt(step));
-    const mac = createHmac("sha1", key).update(data).digest();
-    return ((mac.readUInt32BE(mac[19] & 15) & 0x7fffffff) % 1000000).toString().padStart(6, "0");
-  }
-  await factor.getByLabel("Confirm your account password").fill("replacement mailbox passphrase");
-  const enrolledStep = Math.floor(Date.now() / 30000);
-  await factor.getByLabel("Authenticator code").fill(totp(enrolledStep));
-  await factor.getByRole("button", {name:"Enable two-factor authentication"}).click();
-  await factor.getByRole("button", {name:"Turn off"}).waitFor();
-  await click("Sign out");
-  await heading("Sign in");
-  await page.getByLabel("Username",{exact:true}).fill("alice@browser.example");
-  await page.getByLabel("Password",{exact:true}).fill("replacement mailbox passphrase");
-  await click("Sign in");
-  await page.getByLabel("Authenticator code").fill(totp(Math.max(enrolledStep+1, Math.floor(Date.now()/30000))));
-  await click("Sign in");
-  await heading("Inbox");
-  await click("Mail client settings");
-  const appAuth = "Use your full email address and an app password for IMAP and SMTP. Create an app password in Account security.";
-  await page.getByText(appAuth,{exact:true}).waitFor();
-  await click("Copy settings");
-  const securedConfig = await page.evaluate(()=>navigator.clipboard.readText());
-  assert.ok(securedConfig.includes(appAuth));
-  assert.ok(!securedConfig.includes("mailbox password"));
   if (remoteMode) assert.ok(requests.every(url => !url.includes(token)), "Token appeared in an HTTP URL");
   assert.deepEqual(errors, []);
   console.log(

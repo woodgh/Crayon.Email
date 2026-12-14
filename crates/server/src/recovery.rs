@@ -9,7 +9,6 @@ pub fn reset(
     directory: &Path,
     login: &str,
     from_stdin: bool,
-    clear_two_factor: bool,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     if !directory.join("database/mailserver.db").is_file() {
         return Err("No mail database found in the selected data directory".into());
@@ -38,12 +37,7 @@ pub fn reset(
         }
         password
     };
-    if clear_two_factor {
-        core.recover_authenticator_offline(login, &password)?;
-        println!("Two-factor authentication cleared.");
-    } else {
-        core.reset_password_offline(login, &password)?;
-    }
+    core.reset_password_offline(login, &password)?;
     println!("Password reset. All sessions for this account have been revoked.");
     Ok(())
 }

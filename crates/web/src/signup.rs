@@ -30,6 +30,7 @@ pub fn routes<S: Store>() -> Router<MailCore<S>> {
         .route("/api/mailbox-invites/domain", post(invite_domain::<S>))
         .route("/api/mailbox-invites/redeem", post(redeem_invite::<S>))
         .route("/api/signup", get(state::<S>).post(sign_up::<S>))
+        .route("/api/system/users", get(users::<S>))
         .route("/api/system/signup", put(switch::<S>))
 }
 async fn state<S: Store>(State(core): State<MailCore<S>>) -> Api<Json<Value>> {
@@ -60,6 +61,13 @@ async fn sign_up<S: Store>(
         Ok((StatusCode::CREATED, Json(json!({ "id": tenant }))))
     })
     .await
+}
+async fn users<S: Store>(
+    State(core): State<MailCore<S>>,
+    headers: HeaderMap,
+) -> Api<Json<Vec<String>>> {
+    let session = token(&headers)?;
+    work(move || Ok(Json(core.registered_users(&session)?))).await
 }
 async fn switch<S: Store>(
     State(core): State<MailCore<S>>,

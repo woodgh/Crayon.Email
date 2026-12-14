@@ -32,7 +32,7 @@ mod aliases;
 pub use aliases::{AliasSummary, InboxLookup, SenderIdentities};
 mod dns;
 pub use dns::{
-    DnsCheckLease, DnsPlan, DnsRecord, DnsSettings, DnsVerification, ForwardingOwnership,
+    DnsCheckLease, DnsPlan, DnsRecord, DnsSettings, ServiceDns, DnsVerification, ForwardingOwnership,
     OwnershipChallenge, OwnershipRecheck, RecordCheck, RecordConflict, VerificationStatus,
     public_mail_address,
 };
@@ -81,8 +81,6 @@ pub enum Error {
     MissingConfirmedIpv6,
     #[error("Authentication failed")]
     Authentication,
-    #[error("Authenticator code required")]
-    FactorRequired,
     #[error("Access denied")]
     Denied,
     #[error("Already exists")]
@@ -250,11 +248,6 @@ pub trait Records: MailboxRecords + DraftRecords + SpamRecords + DestinationReco
         limit: u16,
     ) -> Result<Vec<SessionSummary>>;
     fn revoke_session(&self, principal: Id, id: Id) -> Result<()>;
-    fn two_factor(&self, principal: Id) -> Result<Option<(String, i64)>>;
-    fn set_factor(&self, principal: Id, secret: &str, counter: i64) -> Result<()>;
-    fn consume_factor(&self, principal: Id, counter: i64) -> Result<()>;
-    fn remove_factor(&self, principal: Id) -> Result<()>;
-    fn revoke_other_sessions(&self, principal: Id, current: &[u8]) -> Result<()>;
     fn app_password_id(&self, principal: Id, digest: &[u8]) -> Result<Option<Id>>;
     fn create_app_password(&self, principal: Id, label: &str, digest: &[u8]) -> Result<Id>;
     fn app_passwords(&self, principal: Id) -> Result<Vec<AppPassword>>;
@@ -276,6 +269,7 @@ pub trait Records: MailboxRecords + DraftRecords + SpamRecords + DestinationReco
     /// The id of an active domain that accepts sign-up, by its lower-case name.
     fn signup_open(&self) -> Result<bool>;
     fn set_signup_open(&self, open: bool) -> Result<()>;
+    fn registered_users(&self) -> Result<Vec<String>>;
     /// Creates a sign-in that owns no mailbox and marks it as a tenant.
     fn create_tenant(&self, login: &str, verifier: &str) -> Result<Id>;
     fn tenant(&self, principal: Id) -> Result<bool>;
@@ -368,6 +362,8 @@ pub trait Records: MailboxRecords + DraftRecords + SpamRecords + DestinationReco
     fn save_inbound_spf(&self, original: &str, check: &SpfCheck) -> Result<()>;
     fn inbound_dkim(&self, original: &str) -> Result<Option<Vec<SignatureCheck>>>;
     fn save_inbound_dkim(&self, original: &str, checks: &[SignatureCheck]) -> Result<()>;
+    fn service_dns(&self) -> Result<Option<ServiceDns>>;
+    fn set_service_dns(&self, service: Option<&ServiceDns>) -> Result<()>;
     fn dns_settings(&self, domain: Id) -> Result<(String, bool, Option<DnsSettings>)>;
     fn set_dns_settings(&self, domain: Id, settings: &DnsSettings) -> Result<()>;
     fn catch_all(&self, domain: Id) -> Result<Option<Id>>;

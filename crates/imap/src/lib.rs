@@ -660,7 +660,7 @@ fn folder_write_failure(error: Error) -> Failure {
 
 fn signin_failure(error: SignInError) -> Failure {
     match error {
-        SignInError::Invalid | SignInError::FactorRequired => {
+        SignInError::Invalid => {
             Failure::No("[AUTHENTICATIONFAILED] Invalid credentials")
         }
         SignInError::Busy => Failure::No("[UNAVAILABLE] Authentication busy"),

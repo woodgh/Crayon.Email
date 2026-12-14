@@ -20,7 +20,9 @@ export function recordResult(results: CheckedRecord[], record: RecordRow): Check
 }
 type BoundListener = { port: number; loopback: boolean };
 type ClientListener = BoundListener & { implicit_tls: boolean };
+export type ServiceDns = {domain: string; mx: string};
 export type Plan = {
+  service_dns?: ServiceDns | null;
   active: boolean;
   inbound_smtp: BoundListener | null;
   client_listeners: { imap: ClientListener[]; submission: ClientListener[] };
@@ -108,6 +110,18 @@ export function policyRecord(plan: Plan, kind: "spf" | "dmarc", policy: Policy |
   return {kind: "TXT", fqdn: owner, relative_name: relative, value: policy.suggestion, priority: null};
 }
 
+export function serviceSpf(plan: Plan): string | null {
+  return plan.service_dns && plan.delivery_mode !== "relay" ? "include:_spf." + plan.service_dns.domain : null;
+}
+
+export function hasServiceInclude(value: string, mechanism: string): boolean {
+  for (const term of value.toLowerCase().split(/ +/)) {
+    if (/^[+?~-]?all$/.test(term)) break;
+    if (term.replace(/^\+/, "").replace(/\.$/, "") === mechanism.toLowerCase()) return true;
+  }
+  return false;
+}
+
 export function wizardPolicyRows(plan: Plan, policies: Policies): (RecordRow & {status: string})[] {
   return policyKinds.flatMap(kind => {
     const policy = policies[kind];
@@ -116,7 +130,8 @@ export function wizardPolicyRows(plan: Plan, policies: Policies): (RecordRow & {
     const owner = (kind === "spf" ? "" : "_dmarc.") + plan.domain + ".";
     if (policy?.state !== "published" || policy.owner !== owner || policy.values.length !== 1) return [];
     return [{kind: "TXT", fqdn: owner, relative_name: kind === "spf" ? "@" : "_dmarc",
-      value: policy.values[0], priority: null, status: "published"}];
+      value: policy.values[0], priority: null, status: kind === "spf" && serviceSpf(plan)
+        && !hasServiceInclude(policy.values[0], serviceSpf(plan)!) ? "includeMissing" : "published"}];
   });
 }
 
@@ -182,6 +197,7 @@ export function setupGuide(
   for (const kind of policyKinds) {
     const policy = policies[kind];
     lines.push("", t(kind + "Title"), policy ? t(kind + "_" + policy.state) : t("dns_pending"));
+    if (kind === "spf" && serviceSpf(plan)) lines.push(t("serviceSpfHelp"), serviceSpf(plan)!);
     if (kind === "spf" && plan.delivery_mode === "relay") lines.push(t("spfRelay"));
     if (policy) {
       lines.push(t("dnsFullName") + " · " + policy.owner);

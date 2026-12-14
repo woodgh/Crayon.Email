@@ -185,10 +185,18 @@ pub enum OwnershipRecheck {
     Scheduled { at: i64 },
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ServiceDns {
+    pub domain: String,
+    pub mx: String,
+}
+
 #[derive(Serialize)]
 pub struct DnsPlan {
     /// Suggested publication TTL for the generated mail records.
     pub ttl_seconds: u32,
+    pub service_dns: Option<ServiceDns>,
     pub domain: String,
     pub active: bool,
     pub settings: Option<DnsSettings>,
@@ -249,6 +257,7 @@ impl DnsPlan {
         records.extend(dkim);
         Self {
             ttl_seconds: 3600,
+            service_dns: None,
             domain,
             active,
             settings,
@@ -264,6 +273,7 @@ impl DnsPlan {
         domain: Id,
         hosted: bool,
     ) -> Result<Self> {
+        self.service_dns = db.service_dns()?;
         if hosted {
             self.forwarding_ownership = Some(db.forwarding_ownership(domain)?);
         }
@@ -347,6 +357,27 @@ fn save_results(
 }
 
 impl<S: Store> MailCore<S> {
+    pub fn service_dns(&self, session: &SessionToken) -> Result<Option<ServiceDns>> {
+        self.authorized(session, |db, _| db.service_dns())
+    }
+
+    pub fn configure_service_dns(&self, session: &SessionToken, mut service: Option<ServiceDns>) -> Result<()> {
+        self.authorized(session, move |db, actor| {
+            super::require(db.server_admin(actor)?)?;
+            if let Some(config) = &mut service {
+                for host in [&mut config.domain, &mut config.mx] {
+                    let mut settings = DnsSettings { hostname: host.clone(), ipv4: None, ipv6: None, ipv6_confirmed: false };
+                    settings.normalize()?;
+                    *host = settings.hostname;
+                }
+                if config.domain.len() > 248 {
+                    return Err(Error::InvalidMailHostname);
+                }
+            }
+            db.set_service_dns(service.as_ref())
+        })
+    }
+
     pub fn next_dns_check(&self) -> Result<Option<(DnsCheckLease, Vec<DnsRecord>)>> {
         // Commit the lease before loading keys so a damaged domain cannot starve its peers.
         let Some(lease) = self.0.transaction(|db| db.claim_dns_check())? else {

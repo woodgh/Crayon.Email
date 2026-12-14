@@ -452,11 +452,7 @@ fn snapshot(source: &Path, destination: &Path, kind: SnapshotKind<'_>) -> Startu
             tx.execute("UPDATE ownership_rechecks SET due_at=0,lease=NULL", [])?;
         }
         if schema >= 44 {
-            // A code may have been consumed on the original server after this snapshot.
-            tx.execute(
-                "UPDATE two_factor SET last_counter=max(last_counter,unixepoch()/30+1)",
-                [],
-            )?;
+            tx.execute("DELETE FROM two_factor", [])?;
         }
         if schema >= 43 {
             tx.execute("DELETE FROM app_passwords", [])?;

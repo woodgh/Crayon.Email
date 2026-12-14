@@ -88,7 +88,15 @@ body {
 .shell:not(.bare) .scroll > main {
   padding-top: var(--space-lg);
 }
+.account-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: var(--space-xs) var(--space-md);
+}
+.account-bar .sidebar-launcher { margin-inline-end: auto; }
 .sidebar-launcher {
+  --size-icon: var(--size-icon-large);
   display: inline-flex;
   margin-block-start: calc(var(--space-xs) + env(safe-area-inset-top, 0px));
   margin-inline-start: var(--space-sm);

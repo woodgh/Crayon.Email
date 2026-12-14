@@ -4,7 +4,6 @@
   import NewPasswordFields from "../design/Widgets/NewPasswordFields.svelte";
   import TextField from "../design/DesignTextField.svelte";
   import Password from "../design/DesignPasswordField.svelte";
-  import Badge from "../design/DesignBadge.svelte";
   import Card from "../design/DesignCard.svelte";
   import Icon from "../design/DesignIcon.svelte";
   import { api, ApiError, type Page } from "../services/api";
@@ -57,22 +56,6 @@
         (cursor === null ? "" : "&after=" + cursor),
     );
   }
-  const factorPath = "preferences/two-factor";
-  let factorEnabled = $state<boolean | null>(null);
-  let editingFactor = $state(false), factorSecret = $state(""), factorPassword = $state(""), factorCode = $state("");
-  function closeFactor() {
-    editingFactor = false;
-    factorSecret = factorPassword = factorCode = "";
-  }
-  async function startFactor() {
-    if (!factorEnabled) factorSecret = await api<string>(factorPath, "POST");
-    editingFactor = true;
-  }
-  async function saveFactor() {
-    await api(factorPath, "PUT", { password: factorPassword, secret: factorSecret || null, code: factorCode });
-    closeFactor();
-    await refresh();
-  }
   const appPath = "preferences/app-passwords";
   let apps = $state<{ id: number; label: string; created: number }[]>([]);
   let label = $state(""), secret = $state("");
@@ -92,13 +75,11 @@
     await refresh();
   }
   async function refresh() {
-    const [s, h, enabled] = await Promise.all([
+    const [s, h] = await Promise.all([
       read<Session>("sessions"),
       read<Login>("login-history"),
-      api<boolean>(factorPath),
       mailbox ? readApps() : Promise.resolve(),
     ]);
-    factorEnabled = enabled;
     cursors = {sessions:[null], "login-history":[null]};
     sessions = s;
     history = h;
@@ -144,7 +125,6 @@
     );
   }
   const date = (unix: number) => new Date(unix * 1000).toLocaleString(lang, { dateStyle: "short", timeStyle: "short" });
-  const factorId = $props.id();
   onMount(() => {
     void act(refresh);
   });
@@ -164,11 +144,10 @@
 
 
 <div class="page">
-  <h2>{t("accountSecurity")}</h2>
   {#if notice}<div role="status">{t(notice)}</div>{/if}
   <div class="columns">
     <div class="stack">
-      <Card icon="security" title={t("securityPassword")} subtitle={t("securityPasswordHelp")}>
+      <Card borderless icon="admins" title={t("securityPassword")} subtitle={t("securityPasswordHelp")}>
         <form
           onsubmit={(e) => {
             e.preventDefault();
@@ -193,39 +172,9 @@
           </div>
         </form>
       </Card>
-      <Card>
-        <section class="factor" aria-labelledby={factorId}>
-          <div class="factor-row">
-            <span class="tile"><Icon name="security" large /></span>
-            <div class="text">
-              <h2 id={factorId}>{t("factorTitle")}</h2>
-              <span class="secondary">{t(factorEnabled ? "factorOn" : "factorSummary")}</span>
-            </div>
-            {#if factorEnabled !== null}
-              <Badge tone={factorEnabled ? "success" : "warning"}>{t(factorEnabled ? "factorBadgeOn" : "factorBadgeOff")}</Badge>
-              {#if !editingFactor}
-                <Button variant={factorEnabled ? "secondary" : "primary"} onclick={() => act(startFactor)} disabled={busy}>{t(factorEnabled ? "factorTurnOff" : "factorSetUp")}</Button>
-              {/if}
-            {/if}
-          </div>
-          {#if editingFactor}
-            {#if factorSecret}
-              <p class="note">{t("factorSetup")}</p><code class="app-secret">{factorSecret}</code>
-            {/if}
-            <form onsubmit={(event) => { event.preventDefault(); void act(saveFactor); }}>
-              <Password label={t("factorPassword")} show={t("showPassword")} hide={t("hidePassword")} bind:value={factorPassword} autocomplete="current-password" disabled={busy}/>
-              <TextField label={t("factorCode")} inputmode="numeric" autocomplete="one-time-code" bind:value={factorCode} disabled={busy}/>
-              <div class="actions end">
-                <Button variant="plain" onclick={closeFactor} disabled={busy}>{t("cancelEdit")}</Button>
-                <Button type="submit" disabled={busy || !factorPassword || !/^[0-9]{6}$/.test(factorCode)}>{t(factorEnabled ? "factorDisable" : "factorEnable")}</Button>
-              </div>
-            </form>
-          {/if}
-        </section>
-      </Card>
     </div>
     <div class="stack">
-      <Card icon="monitor" title={t("securitySessions")} flush>
+      <Card borderless icon="monitor" title={t("securitySessions")} flush>
         {#each sessions?.items ?? [] as row (row.id)}
           <div class="row item">
             <span class="device"><Icon name="monitor" large /></span>
@@ -243,7 +192,7 @@
         {/each}
         {#if sessions}{@render pager("sessions",sessions.next)}{/if}
       </Card>
-      <Card icon="clock" title={t("securityHistory")} flush>
+      <Card borderless icon="clock" title={t("securityHistory")} flush>
         {#if history && !history.items.length}<p class="empty">{t("securityNoHistory")}</p>{/if}
         {#each history?.items ?? [] as event (event.id)}
           <div class="row item event">
@@ -258,7 +207,7 @@
         {#if history}{@render pager("login-history",history.next)}{/if}
       </Card>
       {#if mailbox}
-        <Card icon="admins" title={t("appPasswords")}>
+        <Card borderless icon="admins" title={t("appPasswords")}>
           <form class="inline" onsubmit={(event) => { event.preventDefault(); void act(generate); }}>
             <TextField label={t("appLabel")} bind:value={label} disabled={busy}/>
             <Button type="submit" disabled={busy || !label.trim() || !!secret}>{t("appGenerate")}</Button>
@@ -310,38 +259,6 @@
   }
   .empty {
     padding: var(--space-lg) var(--space-xl);
-  }
-  .factor {
-    display: grid;
-    gap: var(--space-lg);
-  }
-  /* 2단계 인증은 한 줄: [아이콘][이름·설명][상태][동작]. */
-  .factor-row {
-    display: flex;
-    align-items: center;
-    gap: var(--space-lg);
-  }
-  .tile {
-    display: grid;
-    flex: none;
-    place-items: center;
-    width: calc(var(--space-xxl) + var(--space-sm));
-    height: calc(var(--space-xxl) + var(--space-sm));
-    border: var(--size-rim) solid transparent;
-    border-radius: var(--radius-lg);
-    background: var(--tint-berry);
-    box-shadow: var(--glass-shadow-flat);
-    color: var(--color-berry-ink);
-  }
-  h2 {
-    margin: 0;
-    font-size: var(--text-callout-size);
-    line-height: var(--text-callout-line);
-    font-weight: var(--text-overline-weight);
-  }
-  .secondary {
-    color: var(--color-text-secondary);
-    word-break: keep-all;
   }
   .sub {
     color: var(--color-text-secondary);
@@ -426,12 +343,6 @@
     }
   }
   @media (max-width: 600px) {
-    .factor-row {
-      flex-wrap: wrap;
-    }
-    .factor-row .text {
-      flex-basis: calc(100% - var(--space-xxl) - var(--space-sm) - var(--space-lg));
-    }
     .item {
       padding-inline: var(--space-lg);
     }

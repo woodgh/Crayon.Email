@@ -731,51 +731,6 @@ impl Records for Db<'_> {
                 .db()?,
         )
     }
-    fn two_factor(&self, p: Id) -> Result<Option<(String, i64)>> {
-        self.0
-            .query_row(
-                "SELECT secret,last_counter FROM two_factor WHERE principal=?",
-                [p],
-                |row| Ok((row.get(0)?, row.get(1)?)),
-            )
-            .optional()
-            .db()
-    }
-    fn set_factor(&self, p: Id, secret: &str, counter: i64) -> Result<()> {
-        self.0
-            .execute(
-                "INSERT INTO two_factor(principal,secret,last_counter) VALUES(?,?,?)",
-                params![p, secret, counter],
-            )
-            .db()?;
-        Ok(())
-    }
-    fn consume_factor(&self, p: Id, counter: i64) -> Result<()> {
-        changed(
-            self.0
-                .execute(
-                    "UPDATE two_factor SET last_counter=?2 WHERE principal=?1 AND last_counter<?2",
-                    params![p, counter],
-                )
-                .db()?,
-        )
-        .map_err(auth_error)
-    }
-    fn remove_factor(&self, p: Id) -> Result<()> {
-        self.0
-            .execute("DELETE FROM two_factor WHERE principal=?", [p])
-            .db()?;
-        Ok(())
-    }
-    fn revoke_other_sessions(&self, p: Id, current: &[u8]) -> Result<()> {
-        self.0
-            .execute(
-                "DELETE FROM sessions WHERE principal=? AND digest<>?",
-                params![p, current],
-            )
-            .db()?;
-        Ok(())
-    }
     fn app_password_id(&self, p: Id, digest: &[u8]) -> Result<Option<Id>> {
         self.0
             .query_row(
@@ -1687,6 +1642,19 @@ impl Records for Db<'_> {
     fn cached_favicon(&self, domain: Id) -> Result<Option<Vec<u8>>> {
         self.0.query_row("SELECT image FROM domain_favicons WHERE domain=? AND (length(image)>0 OR checked_at>unixepoch()-3600)", [domain], |row| row.get(0)).optional().db()
     }
+    fn service_dns(&self) -> Result<Option<rmail_core::ServiceDns>> {
+        let json: Option<String> = self.0.query_row("SELECT value FROM settings WHERE key='service_dns'", [], |r| r.get(0)).optional().db()?;
+        json.map(|s| serde_json::from_str(&s).map_err(|_| Error::Integrity)).transpose()
+    }
+    fn set_service_dns(&self, service: Option<&rmail_core::ServiceDns>) -> Result<()> {
+        if let Some(config) = service {
+            let json = serde_json::to_string(config).map_err(|_| Error::Integrity)?;
+            self.0.execute("INSERT INTO settings(key,value) VALUES('service_dns',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", [json]).db()?;
+        } else {
+            self.0.execute("DELETE FROM settings WHERE key='service_dns'", []).db()?;
+        }
+        Ok(())
+    }
     fn signup_open(&self) -> Result<bool> {
         self.0
             .query_row(
@@ -1704,6 +1672,12 @@ impl Records for Db<'_> {
         };
         self.0.execute(sql, []).db()?;
         Ok(())
+    }
+    fn registered_users(&self) -> Result<Vec<String>> {
+        self.0.prepare("SELECT p.login FROM tenants t JOIN principals p ON p.id=t.principal ORDER BY p.login")
+            .db()?
+            .query_map([], |row| row.get(0)).db()?
+            .collect::<rusqlite::Result<Vec<_>>>().db()
     }
     fn create_tenant(&self, login: &str, verifier: &str) -> Result<Id> {
         self.0

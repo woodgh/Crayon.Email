@@ -30,11 +30,12 @@
   <table class="facts" aria-label={t("domainStatus")}>
       <tbody>
         <tr>
-          <th scope="row">{t("domainName")}</th>
-          <td class="editable domain-name"><Field compact hideLabel label={t("domainName")} bind:value={name} disabled={busy}/></td>
+          <td colspan="2" class="editable">
+            <Field compact label={t("domainName")} bind:value={name} disabled={busy}/>
+          </td>
         </tr>
         <tr>
-          <td colspan="2" class="editable description">
+          <td colspan="2" class="editable">
             <Field compact label={t("domainDescription")} bind:value={description} required={false} disabled={busy}/>
           </td>
         </tr>
@@ -81,21 +82,15 @@
   .facts td.editable {
     --control-height: var(--input-small-height);
     --input-border-width: 0px;
-    padding-block: 0;
+    padding-block: var(--space-sm);
   }
-  .facts td.description { padding-block: var(--space-sm); }
-  .description :global(label) {
+  .editable :global(label) {
     text-align: start;
     color: var(--color-text-secondary);
     font-weight: inherit;
   }
-  .domain-name :global(.field) {
-    max-inline-size: 24ch;
-    margin-inline-start: auto;
-  }
-  .domain-name :global(input) { text-align: center; }
-  .description :global(.input-control),
-  .description :global(input) { padding-inline-start: 0; }
-  .description :global(input) { text-align: start; }
+  .editable :global(.input-control),
+  .editable :global(input) { padding-inline-start: 0; }
+  .editable :global(input) { text-align: start; }
   .missing { color: var(--color-warning); }
 </style>

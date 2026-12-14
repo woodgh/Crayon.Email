@@ -31,6 +31,5 @@ INSERT INTO main.inbound_dmarc SELECT * FROM live.inbound_dmarc WHERE original I
 INSERT INTO main.search_documents SELECT * FROM live.search_documents WHERE original IN (SELECT id FROM main.originals);
 INSERT INTO main.search_addresses SELECT * FROM live.search_addresses WHERE original IN (SELECT id FROM main.originals);
 INSERT INTO main.ui_preferences SELECT * FROM live.ui_preferences WHERE principal IN (SELECT id FROM main.principals);
-INSERT INTO main.two_factor SELECT * FROM live.two_factor WHERE principal IN (SELECT id FROM main.principals);
 INSERT INTO main.login_history SELECT * FROM live.login_history WHERE principal IN (SELECT id FROM main.principals);
 INSERT INTO main.settings VALUES('scoped_restore_setup','1');

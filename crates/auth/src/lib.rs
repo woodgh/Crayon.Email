@@ -1,6 +1,5 @@
 //! Password verifiers and opaque bearer credentials.
 mod password;
-pub mod totp;
 use argon2::{PasswordHash, PasswordHasher, PasswordVerifier, password_hash::SaltString};
 use password::MappedArgon2;
 use rand_core::{OsRng, RngCore};

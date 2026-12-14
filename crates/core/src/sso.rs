@@ -121,8 +121,7 @@ impl<S: Store> MailCore<S> {
         })
     }
     /// Opens a web session for the mail account whose address the provider verified.
-    /// Accounts are never created here. Accounts with an authenticator code must sign in
-    /// with their password, so SSO cannot skip that second step.
+    /// Accounts are never created here.
     pub fn sso_login(&self, email: &str) -> Result<SessionToken> {
         let login = email.trim().to_ascii_lowercase();
         if login.is_empty() || login.len() > 320 || !login.contains('@') {
@@ -134,9 +133,6 @@ impl<S: Store> MailCore<S> {
             let (principal, verifier) = db.credential(&login)?;
             db.owned_account(principal)
                 .map_err(|_| Error::Authentication)?;
-            if db.two_factor(principal)?.is_some() {
-                return Err(Error::FactorRequired);
-            }
             db.issue(principal, &verifier, &digest, SessionSource::Web, None)?;
             db.record_login(principal, SessionSource::Web, true, None)
         })?;

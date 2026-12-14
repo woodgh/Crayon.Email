@@ -171,7 +171,6 @@ pub(super) async fn settings<S: Store>(
     work(move || {
         let (email, hostname) = core.client_identity(&session)?;
         let quota = core.mailbox_quota(&session)?;
-        let app_password_required = core.two_factor_enabled(&session)?;
         let endpoints = |rows: Vec<Listener>| {
             rows.into_iter()
                 .map(|listener| {
@@ -179,7 +178,7 @@ pub(super) async fn settings<S: Store>(
                 })
                 .collect::<Vec<_>>()
         };
-        Ok(Json(serde_json::json!({"email":email,"hostname":hostname, "app_password_required":app_password_required,
+        Ok(Json(serde_json::json!({"email":email,"hostname":hostname, "app_password_required":false,
             "storage":{"used":quota.used.to_string(),"limit":quota.limit.map(|n| n.to_string())},
             "imap":endpoints(listeners.imap),"submission":endpoints(listeners.submission)})))
     })

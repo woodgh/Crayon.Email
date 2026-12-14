@@ -69,7 +69,6 @@ impl<S: Store> Drop for Login<'_, S> {
 
 #[derive(Debug)]
 pub enum SignInError {
-    FactorRequired,
     Invalid,
     Busy,
 }
@@ -134,22 +133,11 @@ impl<S: Store> Login<'_, S> {
         peer: IpAddr,
         source: rmail_core::SessionSource,
     ) -> Result<(), SignInError> {
-        self.sign_in_with_code(username, password, peer, source, None)
-    }
-
-    pub fn sign_in_with_code(
-        &mut self,
-        username: &str,
-        password: &str,
-        peer: IpAddr,
-        source: rmail_core::SessionSource,
-        code: Option<&str>,
-    ) -> Result<(), SignInError> {
         if username.is_empty() || password.len() > 1024 {
             return Err(SignInError::Invalid);
         }
         match password_attempt(peer, || {
-            self.core.login_with_code(username, password, source, code)
+            self.core.login_from(username, password, source)
         }) {
             Ok(token) => {
                 if self
@@ -163,9 +151,6 @@ impl<S: Store> Login<'_, S> {
                 self.deadline.take();
                 self.token = Some(token);
                 Ok(())
-            }
-            Err(PasswordAttemptError::Core(Error::FactorRequired)) => {
-                Err(SignInError::FactorRequired)
             }
             Err(PasswordAttemptError::Core(Error::Authentication)) => Err(SignInError::Invalid),
             Err(_) => Err(SignInError::Busy),

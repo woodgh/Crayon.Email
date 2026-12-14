@@ -26,6 +26,7 @@ async fn dashboard() -> Response {
 pub fn routes<S: Clone + Send + Sync + 'static>() -> Router<S> {
     Router::new()
         .route("/", get(dashboard))
+        .route("/favicon.ico", get(|| async { asset("favicon.ico", "image/x-icon") }))
         .route("/dashboard", get(dashboard))
         .route("/dashboard/", get(dashboard))
         .route(

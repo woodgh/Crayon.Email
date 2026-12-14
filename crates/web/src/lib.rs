@@ -60,7 +60,6 @@ impl From<Error> for ApiError {
             Error::InvalidPublicIpv4 => (S::BAD_REQUEST, "invalid_public_ipv4"),
             Error::InvalidPublicIpv6 => (S::BAD_REQUEST, "invalid_public_ipv6"),
             Error::MissingConfirmedIpv6 => (S::BAD_REQUEST, "missing_confirmed_ipv6"),
-            Error::FactorRequired => (S::UNAUTHORIZED, "factor_required"),
             Error::Authentication => (S::UNAUTHORIZED, "authentication_required"),
             Error::Denied => (S::FORBIDDEN, "access_denied"),
             Error::DomainAccountsChanged => (S::CONFLICT, "domain_accounts_changed"),
@@ -173,7 +172,6 @@ async fn guard(req: Request, next: Next) -> Response {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Credentials {
-    code: Option<String>,
     login: String,
     password: String,
 }
@@ -239,15 +237,13 @@ async fn login<S: Store>(
     let session = work(move || {
         let mut guard = Login::new(&core, None);
         guard
-            .sign_in_with_code(
+            .sign_in_from(
                 &creds.login,
                 &creds.password,
                 peer.ip(),
                 rmail_core::SessionSource::Web,
-                creds.code.as_deref(),
             )
             .map_err(|e| match e {
-                SignInError::FactorRequired => Error::FactorRequired.into(),
                 SignInError::Invalid => ApiError(StatusCode::UNAUTHORIZED, "invalid_credentials"),
                 SignInError::Busy => ApiError(StatusCode::TOO_MANY_REQUESTS, "login_throttled"),
             })?;

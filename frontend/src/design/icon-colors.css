@@ -1,4 +1,4 @@
-:is(.SideBar .item, .heading-label) > .DesignIcon {
+:is(.SideBar .item, .heading-label, .account-bar .lead, .account-bar [role="menuitemradio"]) > .DesignIcon {
   --icon-ink: var(--color-primary);
   color: var(--icon-ink);
   color: light-dark(
@@ -9,7 +9,7 @@
 :is(.SideBar .item, .heading-label) > :is([data-icon="dns"], [data-icon="send"], [data-icon="backups"], [data-icon="compose"]) {
   --icon-ink: var(--color-leaf-ink);
 }
-:is(.SideBar .item, .heading-label) > :is([data-icon="accounts"], [data-icon="security"], [data-icon="settings"], [data-icon="applications"], [data-icon="monitor"]) {
+:is(.SideBar .item, .heading-label, .account-bar .lead, .account-bar [role="menuitemradio"]) > :is([data-icon="accounts"], [data-icon="security"], [data-icon="settings"], [data-icon="applications"], [data-icon="monitor"]) {
   --icon-ink: var(--color-plum-ink);
 }
 :is(.SideBar .item, .heading-label) > :is([data-icon="queue"], [data-icon="rules"], [data-icon="clock"]) {
