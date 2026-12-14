@@ -307,6 +307,35 @@ fn append_restored<W: Write>(
         .map_err(|_| failed())
 }
 
+pub(super) fn check_bucket(account: &str, bucket: &str, credential: String) -> Api<()> {
+    let store = Destination {
+        client: Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
+            .timeout(Duration::from_secs(30))
+            .build()
+            .map_err(|_| failed())?,
+        database: String::new(),
+        bucket: format!(
+            "https://api.cloudflare.com/client/v4/accounts/{account}/r2/buckets/{bucket}"
+        ),
+        credential,
+    };
+    store.check_private()?;
+    let key = format!(
+        "crayon/v1/check/{}",
+        rmail_core::SessionToken::generate().bearer()
+    );
+    let result = store.write_verified(&key, b"crayon".to_vec(), "application/octet-stream");
+    let cleanup = store.send(
+        store
+            .client
+            .delete(format!("{}/objects/{key}", store.bucket)),
+    );
+    result?;
+    cleanup?;
+    Ok(())
+}
+
 pub(super) async fn run<S: Store>(
     State(core): State<MailCore<S>>,
     headers: HeaderMap,
@@ -329,10 +358,14 @@ pub(super) async fn run<S: Store>(
         {
             return Err(invalid());
         }
-        let source = core.storage_pilot_snapshot(&session, &cfg.address).map_err(|error| match error {
-            rmail_core::Error::Missing => ApiError(StatusCode::NOT_FOUND, "pilotMailboxMissing"),
-            other => ApiError::from(other),
-        })?;
+        let source = core
+            .storage_pilot_snapshot(&session, &cfg.address)
+            .map_err(|error| match error {
+                rmail_core::Error::Missing => {
+                    ApiError(StatusCode::NOT_FOUND, "pilotMailboxMissing")
+                }
+                other => ApiError::from(other),
+            })?;
         let base = format!(
             "https://api.cloudflare.com/client/v4/accounts/{}",
             cfg.account

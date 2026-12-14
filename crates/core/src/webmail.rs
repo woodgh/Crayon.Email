@@ -44,6 +44,26 @@ pub struct MessageSummary {
     pub from_address: Option<String>,
 }
 
+#[derive(Clone, Default, serde::Deserialize, Serialize)]
+pub struct MailEnvelope {
+    pub subject: Option<String>,
+    pub from_name: Option<String>,
+    pub from_address: Option<String>,
+}
+
+impl MailEnvelope {
+    pub fn read(file: File) -> Result<Self> {
+        let headers = read_header_block(file).map_err(|_| Error::Storage)?;
+        let message = headers.as_deref().and_then(|raw| MessageParser::default().parse_headers(raw));
+        let sender = message.as_ref().and_then(|m| m.from()?.first());
+        Ok(Self {
+            subject: message.as_ref().and_then(|m| m.subject()).map(caption),
+            from_name: sender.and_then(|s| s.name.as_deref()).map(caption),
+            from_address: sender.and_then(|s| s.address.as_deref()).map(caption),
+        })
+    }
+}
+
 /// Search boundaries apply to the folder entry's internal date in Unix seconds.
 #[derive(Default, PartialEq, serde::Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -133,7 +153,7 @@ pub struct InboundChecks {
     pub dmarc: Option<DmarcCheck>,
 }
 
-#[derive(Default, Serialize)]
+#[derive(Default, serde::Deserialize, Serialize)]
 pub struct MessagePreview {
     pub has_external_images: bool,
     pub link_warnings: Vec<(String, String)>,
@@ -182,11 +202,13 @@ impl<S: Store> MailCore<S> {
             let dmarc = db.inbound_dmarc(&id)?;
             Ok((id, checks, spf, dmarc))
         })?;
-        let mut preview =
-            match extract_preview(self.0.open_original(&original)?, PreviewMode::Blocked) {
+        let mut preview = match self.0.stored_preview(&original)? {
+            Some(preview) => preview,
+            None => match extract_preview(self.0.open_original(&original)?, PreviewMode::Blocked) {
                 Err(Error::Invalid | Error::Size) => MessagePreview::default(),
                 result => result?,
-            };
+            },
+        };
         preview.dkim = dkim;
         preview.spf = spf;
         preview.dmarc = dmarc;
@@ -269,41 +291,23 @@ impl<S: Store> MailCore<S> {
         if !(1..=100).contains(&limit) {
             return Err(Error::Invalid);
         }
-        let entries = self.authorized(session, move |db, actor| {
+        self.authorized(session, move |db, actor| {
             require(db.mailbox_owner(mailbox)? == actor)?;
-            let before = if after == 0 {
-                i64::from(u32::MAX) + 1
+            let before = if after == 0 { i64::from(u32::MAX) + 1 } else { i64::from(after) };
+            let entries = if search == MessageSearch::default() {
+                db.entries_before(mailbox, before, limit + 1)?
             } else {
-                i64::from(after)
+                db.search_entries(mailbox, before, limit + 1, &search)?
             };
-            if search == MessageSearch::default() {
-                db.entries_before(mailbox, before, limit + 1)
-            } else {
-                db.search_entries(mailbox, before, limit + 1, &search)
-            }
-        })?;
-        let page = directory::page(entries, limit, |e| e.uid);
-        let mut items = Vec::with_capacity(page.items.len());
-        for entry in page.items {
-            let file = match self.open(session, mailbox, entry.uid) {
-                Err(Error::Missing) => continue, // Concurrent IMAP expunge.
-                other => other?,
-            };
-            let raw = read_header_block(file).map_err(|_| Error::Storage)?;
-            let message = raw
-                .as_deref()
-                .and_then(|bytes| MessageParser::default().parse_headers(bytes));
-            let sender = message.as_ref().and_then(|m| m.from()?.first());
-            items.push(MessageSummary {
-                entry,
-                subject: message.as_ref().and_then(|m| m.subject()).map(caption),
-                from_name: sender.and_then(|s| s.name.as_deref()).map(caption),
-                from_address: sender.and_then(|s| s.address.as_deref()).map(caption),
-            });
-        }
-        Ok(DirectoryPage {
-            items,
-            next: page.next,
+            let page = directory::page(entries, limit, |e| e.uid);
+            let ids = page.items.iter().map(|e|db.original(mailbox,e.uid)).collect::<Result<Vec<_>>>()?;
+            let envelopes = db.mail_envelopes(&ids)?;
+            let items = page.items.into_iter().zip(ids).map(|(entry,id)| {
+                let envelope = envelopes.get(&id).ok_or(Error::Integrity)?;
+                Ok(MessageSummary { entry, subject: envelope.subject.clone(),
+                    from_name: envelope.from_name.clone(), from_address: envelope.from_address.clone() })
+            }).collect::<Result<Vec<_>>>()?;
+            Ok(DirectoryPage { items, next: page.next })
         })
     }
 }

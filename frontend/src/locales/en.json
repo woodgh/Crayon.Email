@@ -14,6 +14,8 @@
   "dbSetupRejected": "The database provider rejected the request.",
   "dbCheckFailed": "Database schema preparation failed.",
   "dbLocal": "Local",
+  "objectStoreHelp": "New mail originals, attachments and display bodies are stored in private R2. Original metadata is recorded in D1. Existing messages stay in place.",
+  "objectStoreReady": "D1 + R2 is ready for new messages.",
   "pilotTitle": "D1 + R2 trial migration",
   "pilotHelp": "Copy folders and UIDs to D1 and original messages and display bodies to private R2. Live storage stays active. The token needs D1 write, R2 object read/write and permission to inspect bucket public access.",
   "pilotMailboxMissing": "Check the address of the email account you created.",

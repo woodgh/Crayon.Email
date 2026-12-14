@@ -410,7 +410,7 @@ fn snapshot(source: &Path, destination: &Path, kind: SnapshotKind<'_>) -> Startu
         // A restored copy owns its own files; deleting a restored message must
         // never remove the live server's remote original.
         Connection::open(&database)?.execute(
-            "DELETE FROM settings WHERE key GLOB 'original-target:*' OR key GLOB 'original-store:*'", [],
+            "DELETE FROM settings WHERE key GLOB 'original-target:*' OR key GLOB 'original-store:*' OR key GLOB 'body-sha256:*'", [],
         )?;
         OpenOptions::new().write(true).open(&database)?.sync_all()?;
         stream(&database, None, DATABASE, &mut sum)?;
@@ -469,7 +469,7 @@ fn snapshot(source: &Path, destination: &Path, kind: SnapshotKind<'_>) -> Startu
         // A restored copy owns its own files; deleting a restored message must
         // never remove the live server's remote original.
         Connection::open(&database)?.execute(
-            "DELETE FROM settings WHERE key GLOB 'original-target:*' OR key GLOB 'original-store:*'", [],
+            "DELETE FROM settings WHERE key GLOB 'original-target:*' OR key GLOB 'original-store:*' OR key GLOB 'body-sha256:*'", [],
         )?;
         OpenOptions::new().write(true).open(&database)?.sync_all()?;
         for name in ["queue", "logs", "temporary", "backups"] {

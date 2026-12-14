@@ -7253,3 +7253,17 @@ fn storage_pilot_exports_one_created_account_at_original_uids() {
     assert_eq!((folders, messages), (6, 1));
     assert!(f.core.prepared_storage(&f.admin).unwrap().is_none());
 }
+
+#[test]
+fn choosing_object_storage_keeps_existing_originals_local() {
+    let f = setup(0, 0);
+    let uid = f.core.append(&f.user, f.mailbox, MESSAGE).unwrap();
+    let descriptor = r#"{"provider":"d1","account":"00000000000000000000000000000000","database":"a6da6df4-7648-43d9-9c42-e5b79c2ad2ba","bucket":"test-bucket","credential":"fixture"}"#;
+    f.core.set_prepared_storage(&f.admin,descriptor.into()).unwrap();
+    let mut read = Vec::new();
+    f.core.open(&f.user,f.mailbox,uid).unwrap().read_to_end(&mut read).unwrap();
+    assert_eq!(read, MESSAGE);
+    let db = Connection::open(f.dir.path().join("database/mailserver.db")).unwrap();
+    let linked:i64 = db.query_row("SELECT count(*) FROM settings WHERE key GLOB 'original-target:*'",[],|r|r.get(0)).unwrap();
+    assert_eq!(linked,0);
+}

@@ -955,7 +955,9 @@ impl Store for LocalStore {
             search::insert(&tx, &id, &document)?;
             search::insert_addresses(&tx, &id, &addresses)?;
             if let Some(remote) = remote {
-                remote.upload(&id, &mut file.reopen().map_err(io_error)?, bytes, digest.as_ref())?;
+                if let Some(body_hash) = remote.upload(&id, &mut file.reopen().map_err(io_error)?, bytes, digest.as_ref())? {
+                    tx.execute("INSERT INTO settings(key,value) VALUES(?,?)", [format!("body-sha256:{id}"),body_hash]).db()?;
+                }
             }
             publish_file(file, &folder, &id).map_err(io_error)?;
             #[cfg(test)]
@@ -983,6 +985,12 @@ impl Store for LocalStore {
         verify_original_file(&mut file, size, hash.as_deref())?;
         Ok(file)
     }
+    fn stored_preview(&self, id: &str) -> Result<Option<rmail_core::MessagePreview>> {
+        let root = self.0.directory.path.clone();
+        let id = id.to_owned();
+        self.dispatch(move |db| remote_original::preview(db, &root, &id))
+    }
+
     fn open_original(&self, id: &str) -> Result<File> {
         if !original_name(id) {
             return Err(Error::Integrity);

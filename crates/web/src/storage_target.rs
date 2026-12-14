@@ -21,15 +21,31 @@ enum Target {
     D1 {
         account: String,
         database: String,
+        bucket: Option<String>,
         credential: String,
     },
 }
 
 pub(super) fn valid_d1_ids(account: &str, database: &str) -> bool {
-    account.len() == 32 && account.bytes().all(|b| b.is_ascii_hexdigit())
-        && database.len() == 36 && database.bytes().enumerate().all(|(i, b)| {
-            if matches!(i, 8 | 13 | 18 | 23) { b == b'-' } else { b.is_ascii_hexdigit() }
+    account.len() == 32
+        && account.bytes().all(|b| b.is_ascii_hexdigit())
+        && database.len() == 36
+        && database.bytes().enumerate().all(|(i, b)| {
+            if matches!(i, 8 | 13 | 18 | 23) {
+                b == b'-'
+            } else {
+                b.is_ascii_hexdigit()
+            }
         })
+}
+
+pub(super) fn valid_bucket(bucket: &str) -> bool {
+    (3..=63).contains(&bucket.len())
+        && !bucket.starts_with('-')
+        && !bucket.ends_with('-')
+        && bucket
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
 }
 
 impl Target {
@@ -57,6 +73,7 @@ impl Target {
                 account,
                 database,
                 credential,
+                ..
             } => {
                 if !valid_d1_ids(account, database) {
                     return Err(invalid());
@@ -97,13 +114,48 @@ async fn check<S: Store>(
     })
     .await?;
     let target = payload(data)?;
+    if let Target::D1 {
+        account,
+        database,
+        bucket: Some(bucket),
+        credential,
+    } = &target
+    {
+        if !valid_d1_ids(account, database) || !valid_bucket(bucket) {
+            return Err(ApiError(StatusCode::BAD_REQUEST, "dbInvalidInput"));
+        }
+        let (account, bucket, credential) = (
+            account.clone(),
+            bucket.clone(),
+            credential.trim().to_owned(),
+        );
+        work(move || super::storage_pilot::check_bucket(&account, &bucket, credential)).await?;
+    }
     let mut descriptor = match &target {
         Target::D1 {
-            account, database, ..
-        } => json!({"provider":"d1","account":account,"database":database}),
+            account,
+            database,
+            bucket,
+            ..
+        } => json!({"provider":"d1","account":account,"database":database,"bucket":bucket}),
         Target::Postgres { project, .. } => json!({"provider":"postgres","project":project}),
     };
     verify(&target).await?;
+    if matches!(
+        target,
+        Target::D1 {
+            bucket: Some(_),
+            ..
+        }
+    ) {
+        let client = super::sso::https_client().ok_or_else(failed)?;
+        query(
+            &client,
+            &target,
+            include_str!("storage_schema/d1_envelopes.sql"),
+        )
+        .await?;
+    }
     let credential = match target {
         Target::D1 { credential, .. } | Target::Postgres { credential, .. } => credential,
     };
@@ -243,6 +295,9 @@ pub(super) fn routes<S: Store>() -> Router<MailCore<S>> {
             "/api/system/storage/prepared",
             axum::routing::get(prepared::<S>).delete(use_local::<S>),
         )
-        .route("/api/system/storage/pilot", post(super::storage_pilot::run::<S>))
+        .route(
+            "/api/system/storage/pilot",
+            post(super::storage_pilot::run::<S>),
+        )
         .route("/api/system/storage/initialize", post(check::<S>))
 }

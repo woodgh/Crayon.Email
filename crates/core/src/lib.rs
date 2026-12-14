@@ -14,7 +14,7 @@ pub mod mime;
 pub use attachments::Attachment;
 mod webmail;
 pub use webmail::{
-    DmarcCheck, DmarcStatus, FolderSummary, InboundChecks, MessagePreview, MessageSearch,
+    DmarcCheck, DmarcStatus, FolderSummary, InboundChecks, MessagePreview, MessageSearch, MailEnvelope,
     MessageSummary, SignatureCheck, SignatureStatus, SpfCheck, SpfIdentity, SpfStatus,
     read_header_block, storage_presentation,
 };
@@ -398,6 +398,7 @@ pub trait Records: MailboxRecords + DraftRecords + SpamRecords + DestinationReco
     fn entries_before(&self, mailbox: Id, before: i64, limit: u16) -> Result<Vec<Entry>>;
     fn entries(&self, mailbox: Id, after: u32, limit: u16) -> Result<Vec<Entry>>;
     fn original(&self, mailbox: Id, uid: u32) -> Result<String>;
+    fn mail_envelopes(&self, ids: &[String]) -> Result<std::collections::HashMap<String, MailEnvelope>>;
 }
 
 pub trait Store: Clone + Send + Sync + 'static {
@@ -424,6 +425,7 @@ pub trait Store: Clone + Send + Sync + 'static {
     ) -> Result<T>;
     fn sign_delivery(&self, domain: &str, file: &mut File) -> Result<String>;
     fn open_original(&self, id: &str) -> Result<File>;
+    fn stored_preview(&self, id: &str) -> Result<Option<MessagePreview>>;
     fn open_verified_original(&self, id: &str) -> Result<File>;
 }
 

@@ -26,6 +26,7 @@ pub(super) struct Remote {
     url: String,
     token: String,
     d1: bool,
+    bucket: Option<String>,
 }
 
 impl Remote {
@@ -60,7 +61,24 @@ impl Remote {
             }
             format!("https://api.supabase.com/v1/projects/{project}/database/query")
         };
+        let bucket = if let Some(name) = config["bucket"].as_str() {
+            if !d1
+                || !(3..=63).contains(&name.len())
+                || !name
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+            {
+                return Err(Error::Invalid);
+            }
+            Some(format!(
+                "https://api.cloudflare.com/client/v4/accounts/{}/r2/buckets/{name}/objects",
+                string("account")?
+            ))
+        } else {
+            None
+        };
         Ok(Some(Self {
+            bucket,
             url,
             token: token.to_owned(),
             d1,
@@ -68,8 +86,12 @@ impl Remote {
     }
 
     fn sql(&self, sql: String) -> Result<Value> {
+        self.query(sql, json!([]))
+    }
+
+    fn query(&self, sql: String, params: Value) -> Result<Value> {
         let body = if self.d1 {
-            json!({"sql":sql})
+            json!({"sql":sql,"params":params})
         } else {
             json!({"query":sql})
         };
@@ -83,7 +105,7 @@ impl Remote {
             .and_then(|r| r.error_for_status())
             .map_err(|_| Error::Storage)?;
         let value: Value =
-            serde_json::from_reader(reply.take(512 * 1024)).map_err(|_| Error::Storage)?;
+            serde_json::from_reader(reply.take(2 * 1024 * 1024)).map_err(|_| Error::Storage)?;
         if !self.d1 {
             return Ok(value);
         }
@@ -106,7 +128,12 @@ impl Remote {
             "original-store:{}",
             hex::encode(ring::digest::digest(
                 &ring::digest::SHA256,
-                self.url.as_bytes()
+                self.bucket
+                    .as_ref()
+                    .map(|b| format!("{}:{b}", self.url))
+                    .as_deref()
+                    .unwrap_or(&self.url)
+                    .as_bytes()
             ))
         )
     }
@@ -120,13 +147,51 @@ impl Remote {
         }
     }
 
-    fn write(&self, id: &str, file: &mut File, size: i64, hash: &[u8]) -> Result<()> {
+    fn write(&self, id: &str, file: &mut File, size: i64, hash: &[u8]) -> Result<Option<String>> {
         let originals = self.table("originals");
         let chunks = self.table("berry_original_chunks");
         let hash_sql = self.blob(hash);
         self.sql(format!(
             "INSERT INTO {originals}(id,bytes,sha256) VALUES('{id}',{size},{hash_sql}) ON CONFLICT(id) DO NOTHING"
         ))?;
+        if let Some(bucket) = &self.bucket {
+            let raw = file.try_clone().map_err(io_error)?;
+            let client = HTTP.as_ref().ok_or(Error::Storage)?;
+            client
+                .put(format!("{bucket}/crayon/v1/{id}/raw.eml"))
+                .bearer_auth(&self.token)
+                .header("Content-Type", "message/rfc822")
+                .body(reqwest::blocking::Body::sized(raw, size as u64))
+                .send()
+                .and_then(|r| r.error_for_status())
+                .map_err(|_| Error::Storage)?;
+            file.rewind().map_err(io_error)?;
+            let envelope = rmail_core::MailEnvelope::read(file.try_clone().map_err(io_error)?)?;
+            file.rewind().map_err(io_error)?;
+            self.query(
+                "INSERT OR REPLACE INTO crayon_mail_envelopes(original,summary) VALUES(?,?)".into(),
+                json!([
+                    id,
+                    serde_json::to_string(&envelope).map_err(|_| Error::Integrity)?
+                ]),
+            )?;
+            let preview =
+                match rmail_core::storage_presentation(file.try_clone().map_err(io_error)?) {
+                    Err(Error::Invalid | Error::Size) => rmail_core::MessagePreview::default(),
+                    result => result?,
+                };
+            let body = serde_json::to_vec(&preview).map_err(|_| Error::Integrity)?;
+            let digest = hex::encode(ring::digest::digest(&ring::digest::SHA256, &body));
+            client
+                .put(format!("{bucket}/crayon/v1/{id}/body.json"))
+                .bearer_auth(&self.token)
+                .header("Content-Type", "application/json")
+                .body(body)
+                .send()
+                .and_then(|r| r.error_for_status())
+                .map_err(|_| Error::Storage)?;
+            return Ok(Some(digest));
+        }
         let mut remaining = usize::try_from(size).map_err(|_| Error::Integrity)?;
         let mut part = 0;
         let mut buf = vec![0; PART];
@@ -140,17 +205,37 @@ impl Remote {
             remaining -= n;
             part += 1;
         }
-        Ok(())
+        Ok(None)
     }
 
-    pub(super) fn upload(&self, id: &str, file: &mut File, size: i64, hash: &[u8]) -> Result<()> {
-        self.write(id, file, size, hash)?;
+    pub(super) fn upload(
+        &self,
+        id: &str,
+        file: &mut File,
+        size: i64,
+        hash: &[u8],
+    ) -> Result<Option<String>> {
+        let body_hash = self.write(id, file, size, hash)?;
         self.read(id, size, hash)?;
-        Ok(())
+        Ok(body_hash)
     }
 
     fn read(&self, id: &str, size: i64, hash: &[u8]) -> Result<File> {
         let mut file = tempfile::tempfile().map_err(io_error)?;
+        if let Some(bucket) = &self.bucket {
+            let response = HTTP
+                .as_ref()
+                .ok_or(Error::Storage)?
+                .get(format!("{bucket}/crayon/v1/{id}/raw.eml"))
+                .bearer_auth(&self.token)
+                .send()
+                .and_then(|r| r.error_for_status())
+                .map_err(|_| Error::Storage)?;
+            std::io::copy(&mut response.take(size as u64 + 1), &mut file).map_err(io_error)?;
+            file.rewind().map_err(io_error)?;
+            verify_original_file(&mut file, size, Some(hash))?;
+            return Ok(file);
+        }
         let encode = if self.d1 {
             "hex(content)"
         } else {
@@ -186,6 +271,12 @@ pub(super) fn migrate(db: &Connection, root: &Path, descriptor: &str) -> Result<
     let Some(remote) = Remote::parse(descriptor)? else {
         return Ok(());
     };
+    if remote.bucket.is_some() {
+        // Activating object storage affects future originals only.
+        let key = remote.settings_key();
+        db.execute("INSERT OR REPLACE INTO settings(key,value) SELECT ?,value FROM settings WHERE key='prepared_storage'", [&key]).db()?;
+        return Ok(());
+    }
     let key = remote.settings_key();
     let mut query = db.prepare("SELECT o.id,o.bytes,o.sha256 FROM originals o
         LEFT JOIN settings s ON s.key='original-target:'||o.id WHERE s.value IS NOT ? ORDER BY o.id").db()?;
@@ -260,6 +351,84 @@ pub(super) fn reserve(db: &mut Connection, root: &Path, id: &str) -> Result<Opti
     Ok(Some(remote))
 }
 
+pub(super) fn envelopes(
+    db: &Connection,
+    root: &Path,
+    ids: &[String],
+) -> Result<std::collections::HashMap<String, rmail_core::MailEnvelope>> {
+    use std::collections::HashMap;
+    let mut envelopes = HashMap::new();
+    let mut groups: HashMap<String, (Remote, Vec<&String>)> = HashMap::new();
+    for id in ids {
+        if let Some(remote) = location(db, root, id)?.filter(|r| r.bucket.is_some()) {
+            groups
+                .entry(remote.settings_key())
+                .or_insert_with(|| (remote, Vec::new()))
+                .1
+                .push(id);
+        } else {
+            let file = File::open(root.join("messages").join(id)).map_err(io_error)?;
+            envelopes.insert(id.clone(), rmail_core::MailEnvelope::read(file)?);
+        }
+    }
+    for (remote, keys) in groups.into_values() {
+        let rows = remote.query("SELECT original,summary FROM crayon_mail_envelopes WHERE original IN (SELECT value FROM json_each(?))".into(),json!([serde_json::to_string(&keys).map_err(|_|Error::Invalid)?]))?;
+        for row in rows.as_array().ok_or(Error::Integrity)? {
+            let id = row["original"].as_str().ok_or(Error::Integrity)?;
+            let summary = serde_json::from_str(row["summary"].as_str().ok_or(Error::Integrity)?)
+                .map_err(|_| Error::Integrity)?;
+            envelopes.insert(id.to_owned(), summary);
+        }
+    }
+    Ok(envelopes)
+}
+
+pub(super) fn preview(
+    db: &Connection,
+    root: &Path,
+    id: &str,
+) -> Result<Option<rmail_core::MessagePreview>> {
+    let expected: Option<String> = db
+        .query_row(
+            "SELECT value FROM settings WHERE key=?",
+            [format!("body-sha256:{id}")],
+            |r| r.get(0),
+        )
+        .optional()
+        .db()?;
+    let Some(expected) = expected else {
+        return Ok(None);
+    };
+    let remote = location(db, root, id)?.ok_or(Error::Integrity)?;
+    let Some(bucket) = remote.bucket else {
+        return Ok(None);
+    };
+    let response = HTTP
+        .as_ref()
+        .ok_or(Error::Storage)?
+        .get(format!("{bucket}/crayon/v1/{id}/body.json"))
+        .bearer_auth(&remote.token)
+        .send()
+        .map_err(|_| Error::Storage)?;
+    if response.status() == reqwest::StatusCode::NOT_FOUND {
+        return Ok(None);
+    }
+    let mut bytes = Vec::new();
+    response
+        .error_for_status()
+        .map_err(|_| Error::Storage)?
+        .take(rmail_system::MESSAGE_LIMIT + 1)
+        .read_to_end(&mut bytes)
+        .map_err(io_error)?;
+    let actual = hex::encode(ring::digest::digest(&ring::digest::SHA256, &bytes));
+    if actual != expected {
+        return Err(Error::Integrity);
+    }
+    serde_json::from_slice(&bytes)
+        .map(Some)
+        .map_err(|_| Error::Integrity)
+}
+
 pub(super) fn open(db: &Connection, root: &Path, id: &str) -> Result<File> {
     if let Some(remote) = location(db, root, id)? {
         let (size, hash): (i64, Vec<u8>) = db
@@ -303,6 +472,27 @@ pub(super) fn restore_cache(
 
 pub(super) fn remove(db: &Connection, root: &Path, id: &str) -> Result<()> {
     if let Some(remote) = location(db, root, id)? {
+        if let Some(bucket) = &remote.bucket {
+            for object in ["raw.eml", "body.json"] {
+                let response = HTTP
+                    .as_ref()
+                    .ok_or(Error::Storage)?
+                    .delete(format!("{bucket}/crayon/v1/{id}/{object}"))
+                    .bearer_auth(&remote.token)
+                    .send()
+                    .map_err(|_| Error::Storage)?;
+                if !response.status().is_success()
+                    && response.status() != reqwest::StatusCode::NOT_FOUND
+                {
+                    return Err(Error::Storage);
+                }
+            }
+        }
+        db.execute(
+            "DELETE FROM settings WHERE key=?",
+            [format!("body-sha256:{id}")],
+        )
+        .db()?;
         remote.sql(format!(
             "DELETE FROM {} WHERE id='{id}'",
             remote.table("originals")
@@ -314,4 +504,86 @@ pub(super) fn remove(db: &Connection, root: &Path, id: &str) -> Result<()> {
         .db()?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod object_tests {
+    use super::*;
+    use std::io::{BufRead, BufReader};
+    use std::process::{Child, Command, Stdio};
+
+    struct Fixture(Child);
+    impl Drop for Fixture {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+
+    #[test]
+    fn new_original_writes_d1_envelope_and_r2_body_and_raw() {
+        let python = if cfg!(windows) { "python" } else { "python3" };
+        let mut server = Fixture(
+            Command::new(python)
+                .arg(concat!(
+                    env!("CARGO_MANIFEST_DIR"),
+                    "/../web/tests/cloudflare_pilot_fixture.py"
+                ))
+                .stdout(Stdio::piped())
+                .spawn()
+                .unwrap(),
+        );
+        let mut port = String::new();
+        BufReader::new(server.0.stdout.take().unwrap())
+            .read_line(&mut port)
+            .unwrap();
+        let base = format!("http://127.0.0.1:{}", port.trim());
+        let bucket = format!("{base}/private/objects");
+        let remote = Remote {
+            url: format!("{base}/query"),
+            token: "fixture".into(),
+            d1: true,
+            bucket: Some(bucket.clone()),
+        };
+        remote
+            .sql("CREATE TABLE originals(id TEXT PRIMARY KEY,bytes INTEGER,sha256 BLOB)".into())
+            .unwrap();
+        remote
+            .sql(include_str!("../../web/src/storage_schema/d1_envelopes.sql").into())
+            .unwrap();
+        let id = "a6da6df4-7648-43d9-9c42-e5b79c2ad2ba";
+        let bytes =
+            b"From: User <user@example.test>\r\nSubject: New message\r\n\r\nObject body\r\n";
+        let hash = ring::digest::digest(&ring::digest::SHA256, bytes);
+        let mut file = tempfile::tempfile().unwrap();
+        file.write_all(bytes).unwrap();
+        file.rewind().unwrap();
+        let body_hash = remote
+            .upload(id, &mut file, bytes.len() as i64, hash.as_ref())
+            .unwrap()
+            .unwrap();
+        let envelope = remote
+            .query(
+                "SELECT summary FROM crayon_mail_envelopes WHERE original=?".into(),
+                json!([id]),
+            )
+            .unwrap();
+        let summary: rmail_core::MailEnvelope =
+            serde_json::from_str(envelope[0]["summary"].as_str().unwrap()).unwrap();
+        assert_eq!(summary.subject.as_deref(), Some("New message"));
+        let response = HTTP
+            .as_ref()
+            .unwrap()
+            .get(format!("{bucket}/crayon/v1/{id}/body.json"))
+            .send()
+            .unwrap()
+            .bytes()
+            .unwrap();
+        assert_eq!(
+            hex::encode(ring::digest::digest(&ring::digest::SHA256, &response)),
+            body_hash
+        );
+        let body: rmail_core::MessagePreview = serde_json::from_slice(&response).unwrap();
+        assert_eq!(body.text.unwrap().trim(), "Object body");
+    }
 }

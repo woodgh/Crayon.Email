@@ -14,6 +14,8 @@
   "dbSetupRejected": "数据库服务商拒绝了请求。",
   "dbCheckFailed": "未能完成数据库架构准备。",
   "dbLocal": "本地",
+  "objectStoreHelp": "新邮件原件、附件和显示正文存储在私有 R2，原件元数据记录在 D1。已有邮件保留在原处。",
+  "objectStoreReady": "D1 + R2 已就绪，将用于新邮件。",
   "pilotTitle": "D1 + R2 试迁移",
   "pilotHelp": "将文件夹和 UID 复制到 D1，将原始邮件和显示正文复制到私有 R2。当前存储保持启用。令牌需要 D1 写入、R2 对象读写及查看桶公开设置的权限。",
   "pilotMailboxMissing": "请检查您创建的邮件地址。",

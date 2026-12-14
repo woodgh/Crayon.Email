@@ -167,6 +167,10 @@ impl Db<'_> {
 }
 
 impl Records for Db<'_> {
+    fn mail_envelopes(&self, ids: &[String]) -> Result<std::collections::HashMap<String,rmail_core::MailEnvelope>> {
+        super::remote_original::envelopes(self.0,self.1,ids)
+    }
+
     fn prepared_storage(&self) -> Result<Option<String>> {
         self.0.query_row("SELECT value FROM settings WHERE key='prepared_storage'", [], |row| row.get(0)).optional().db()?.map(|value| super::storage_secret::open(self.1, value)).transpose()
     }
