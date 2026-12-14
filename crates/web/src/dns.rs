@@ -256,11 +256,13 @@ fn export_policy(
             "zone_lookup_failed",
         ));
     }
-    let Some(value) = inspection.suggestion.filter(|value| {
-        inspection.owner == owner
-            && inspection.state == rmail_dns::PolicyState::Missing
-            && value == expected
-    }) else {
+    let value = match inspection.state {
+        rmail_dns::PolicyState::Missing => inspection.suggestion,
+        rmail_dns::PolicyState::Published if inspection.values.len() == 1 =>
+            inspection.values.into_iter().next(),
+        _ => None,
+    };
+    let Some(value) = value.filter(|value| inspection.owner == owner && value == expected) else {
         return Err(ApiError(
             axum::http::StatusCode::CONFLICT,
             "zone_policy_changed",
@@ -294,15 +296,8 @@ async fn export_checked<S: Store>(
     };
     let settings = plan.settings.as_ref().ok_or(rmail_core::Error::Missing)?;
     let addresses: Vec<_> = settings.published_addresses().collect();
-    if expected.spf.is_some()
-        && ((plan.service_dns.is_none() && addresses.is_empty())
-            || listeners.delivery.for_domain(&plan.domain) == rmail_core::DeliveryMode::Relay)
-    {
-        return Err(ApiError(
-            axum::http::StatusCode::CONFLICT,
-            "zone_policy_changed",
-        ));
-    }
+    let allow_spf_suggestion = (plan.service_dns.is_some() || !addresses.is_empty())
+        && listeners.delivery.for_domain(&plan.domain) != rmail_core::DeliveryMode::Relay;
     let (_permit, resolver) = verification_resolver().await?;
     let (spf, dmarc) = tokio::try_join!(
         async {
@@ -310,6 +305,9 @@ async fn export_checked<S: Store>(
                 return Ok(None);
             };
             let inspection = inspect_spf(resolver, &plan, &addresses).await;
+            if inspection.state == rmail_dns::PolicyState::Missing && !allow_spf_suggestion {
+                return Err(ApiError(axum::http::StatusCode::CONFLICT, "zone_policy_changed"));
+            }
             export_policy(&expected, &format!("{}.", plan.domain), "@", inspection).map(Some)
         },
         async {
@@ -579,6 +577,9 @@ mod export_tests {
                 ))
             )
         };
+        let mut published = check(PolicyState::Published, owner, None);
+        published.values.push(expected.to_owned());
+        assert!(export_policy(expected, owner, "_dmarc", published).is_ok());
         for state in [
             PolicyState::Parent,
             PolicyState::Published,

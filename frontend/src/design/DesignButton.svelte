@@ -6,6 +6,7 @@
     variant = "primary",
     size = "medium",
     type = "button",
+    form,
     disabled = false,
     onclick,
     onmousedown,
@@ -24,6 +25,7 @@
     variant?: "primary" | "secondary" | "plain" | "danger";
     size?: "small" | "medium" | "large";
     type?: "submit" | "button";
+    form?: string;
     disabled?: boolean;
     onmousedown?: (e: MouseEvent) => void;
     onclick?: (e: MouseEvent) => void;
@@ -52,6 +54,7 @@
   class:fill={width === "fill"}
   class:textual={!!children}
   {type}
+  {form}
   {disabled}
   {onclick}
   {onmousedown}

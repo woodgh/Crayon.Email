@@ -15,7 +15,7 @@
   import HeadingLabel from "../design/Widgets/HeadingLabel.svelte";
   import PageTitle from "../design/Widgets/PageTitle.svelte";
   import {spfConfirmations,isConfirmed,confirmSenders} from "./spfConfirmation";
-  import { overviewDnsRows, serviceSpf, hasServiceInclude, guides, recordResult, inboundGuidance, publishedMxResult, policyKinds, policyRecord, providerRecord, setupGuide, type Provider } from "./setupGuide";
+  import { wizardPolicyRows, overviewDnsRows, guides, recordResult, inboundGuidance, publishedMxResult, policyKinds, providerRecord, setupGuide, type Provider } from "./setupGuide";
   import { verificationHelp } from "./verification";
   import { copyText } from "../services/clipboard";
   import { onMount, untrack } from "svelte";
@@ -120,16 +120,26 @@
       .map((record) => record.value),
   );
   let statusDialog = $state<Dialog>();
-  let selectedIssue = $state<{record: string; status: string; help: string} | null>(null);
+  let selectedIssue = $state<{record: string; statusKey: string; help?: string} | null>(null);
   let verifying = $state(false);
   const endpoint = $derived("domains/" + domainId + "/dns");
   function resultFor(record: RecordRow) {
     return recordResult(checked, record);
   }
+  const formId = $props.id();
+  async function generateRecords() {
+    let saved = false;
+    try {
+      saved = await save();
+    } finally {
+      if (!saved) await refreshPolicies();
+    }
+    if (saved) await verify();
+  }
   async function save() {
     notice = "";
     const enteredAddress = selectedFamily === "ipv4" ? ipv4 : ipv6;
-    if ((serverAdmin || !plan.service_dns) && !enteredAddress.trim() && !(await detectAddresses())) return;
+    if ((serverAdmin || !plan.service_dns) && !enteredAddress.trim() && !(await detectAddresses())) return false;
     unavailableFamily = null;
     plan = await api<Plan>(endpoint, "PUT", {
       hostname: hostname.trim(),
@@ -145,8 +155,8 @@
     reverseChecks = [];
     if (spf?.state !== "published" && spf?.state !== "duplicate" && spf?.state !== "review") spf = null;
     if(!isConfirmed($spfConfirmations,domainId,plan))confirmSenders(domainId,plan,false);
-    await refreshPolicies();
     updated?.(plan);
+    return true;
   }
   async function verify() {
     verifying = true;
@@ -160,33 +170,44 @@
       verifying = false;
     }
   }
-  async function inspectPolicy(kind: string) {
-    if (kind === "spf") {
-      spf = null;
-      notice = "";
-      spf = await api<Policy>(endpoint + "/spf", "POST", {
-        direct_senders: !plan.service_dns && directOnly ? addresses : [],
-      });
-      return;
+  const policyRequests = {spf: 0, dmarc: 0};
+  let checkingPolicies = $state({spf: false, dmarc: false});
+  async function inspectPolicy(kind: "spf" | "dmarc") {
+    const request = ++policyRequests[kind];
+    checkingPolicies[kind] = true;
+    try {
+      const body = kind === "spf" ? {direct_senders: !plan.service_dns && directOnly ? addresses : []} : undefined;
+      const result = await api<Policy>(endpoint + "/" + kind, "POST", body);
+      if (request !== policyRequests[kind]) return;
+      if (kind === "spf") spf = result;
+      else policy = result;
+    } catch (error) {
+      if (request === policyRequests[kind]) {
+        if (kind === "spf") spf = null;
+        else policy = null;
+      }
+      throw error;
+    } finally {
+      if (request === policyRequests[kind]) checkingPolicies[kind] = false;
     }
-    policy = null;
-    notice = "";
-    policy = await api<Policy>(endpoint + "/dmarc", "POST");
   }
   async function refreshPolicies() {
     await Promise.allSettled(policyKinds.map(inspectPolicy));
   }
   onMount(() => { void refreshPolicies(); });
   const rows = $derived(overviewDnsRows(plan, {spf, dmarc: policy}));
-  const exportPolicies = $derived({
-    spf: policyRecord(plan, "spf", spf)?.value ?? null,
-    dmarc: policyRecord(plan, "dmarc", policy)?.value ?? null,
-  });
   async function exportCheckedZone() {
-    const zone = await api<string>(endpoint + "/zone", "POST", exportPolicies);
+    await Promise.all(policyKinds.map(inspectPolicy));
+    const policies = wizardPolicyRows(plan, {spf, dmarc: policy});
     const link = document.createElement("a");
-    link.href = "data:text/dns;charset=utf-8," + encodeURIComponent(zone);
-    link.download = "mail.zone";
+    if (policies.length) {
+      const expected = Object.fromEntries(policies.map(row => [row.relative_name === "@" ? "spf" : "dmarc", row.value]));
+      const zone = await api<string>(endpoint + "/zone", "POST", expected);
+      link.href = "data:text/dns;charset=utf-8," + encodeURIComponent(zone);
+    } else {
+      link.href = "/api/" + endpoint + "/zone";
+    }
+    link.download = plan.domain + ".zone";
     link.click();
   }
   async function verifyReverse() {
@@ -209,10 +230,10 @@
   <section class="server-panel">
   <header class="settings-heading"><h2><HeadingLabel icon="dns" text={t("overviewMailServer")}/></h2><span>{plan.domain}</span></header>
   {#if !plan.active}<p>{t("domainAccountsDisabled")}</p>{/if}
-  <form
+  <form id={formId}
     onsubmit={(e) => {
       e.preventDefault();
-      void act(save);
+      void act(generateRecords);
     }}
   >
     <Field label={t("dnsHost")} bind:value={hostname} disabled={busy} />
@@ -242,19 +263,24 @@
         {t("dnsConfirmV6")}</label
       >{/if}
     {/if}
-    <div class="actions form-actions">
-      <Button type="submit" disabled={busy}>{t("dnsGenerateRecords")}</Button>
-    </div>
+    {#if plan.delivery_mode !== "relay" && !plan.service_dns && addresses.length}
+      <label>
+        <input type="checkbox" checked={directOnly} disabled={busy}
+          onchange={event => { confirmSenders(domainId, plan, event.currentTarget.checked); spf = null; }}/>
+        {t("spfDirect")}
+      </label>
+    {/if}
   </form>
   </section>
     <section class="records-panel">
     <header class="settings-heading"><h2><HeadingLabel icon="list" text={t("dnsRecordsHeading")}/></h2>
-    {#if checked.length}
-      <p>{t("dnsLastChecked")} · {new Date(checked[0].checked_at * 1000).toLocaleString(lang)}</p>
-    {/if}
-    <Button icon="refresh" label={t("refreshDnsRecords")} variant="plain" size="small" disabled={busy} onclick={() => act(verify)}/>
+    <div class="record-actions">
+      <Button icon="refresh" label={t("refreshDnsRecords")} variant="plain" size="small" disabled={busy} onclick={() => act(verify)}/>
+      <Button icon="download" label={t("dnsExport")} variant="plain" size="small" disabled={busy} onclick={() => act(exportCheckedZone)}/>
+      <Button type="submit" form={formId} disabled={busy}>{t("dnsGenerateRecords")}</Button>
+    </div>
     </header>
-    <DnsProviderGuide {t} {busy} bind:selected={provider} lookup={() => act(verify)} />
+    <DnsProviderGuide {t} bind:selected={provider} />
     <DnsResultTable label={t("dnsRecordsHeading")}
       headers={[t("wizardType"), t("dnsFullName"), t("dnsRelative"), t("dnsValue"), t("dnsTtlSeconds"), t("dnsPriority"), t("wizardStatus")]}>
       {#snippet body()}
@@ -262,8 +288,11 @@
           {@const record = providerRecord(raw, provider)}
           {@const result = resultFor(raw)}
           {@const policyRow = "policy" in raw ? raw : undefined}
-          {@const state = verifying ? "verifying" : policyRow?.status ?? result?.status ?? (raw === ownership?.record && ownership.verified_at != null ? "verified" : "pending")}
-          {@const help = policyRow ? null : verificationHelp(record.kind, state, result?.conflict)}
+          {@const checking = verifying || (policyRow?.policy === "spf" && checkingPolicies.spf) || (policyRow?.policy === "dmarc" && checkingPolicies.dmarc)}
+          {@const state = checking ? "verifying" : policyRow?.status ?? result?.status ?? (raw === ownership?.record && ownership.verified_at != null ? "verified" : "pending")}
+          {@const statusKey = (!checking && policyRow?.statusKey) || ("dns_" + state)}
+          {@const recordLabel = [record.kind, policyRow?.policy?.toUpperCase(), record.fqdn].filter(Boolean).join(" · ")}
+          {@const help = policyRow ? undefined : verificationHelp(record.kind, state, result?.conflict)}
           <tr>
             <td>{record.kind}{policyRow ? " · " + policyRow.policy?.toUpperCase() : ""}</td>
             {#each [record.fqdn, record.relative_name, record.value] as value}
@@ -271,22 +300,23 @@
                 {:else if value === record.value}—{:else}{t(value === null ? "dnsExternal" : "dnsLeaveEmpty")}{/if}</td>
             {/each}
             <td>{plan.ttl_seconds}</td><td>{record.priority ?? "—"}</td>
-            <td>{#if help}
+            <td>
               <button class="missing-status" type="button" aria-haspopup="dialog"
-                aria-label={t("dns_" + state) + " · " + record.kind + " " + record.fqdn}
+                aria-label={recordLabel + " · " + t(statusKey)}
                 onclick={() => {
-                  selectedIssue = {record: record.kind + " · " + record.fqdn, status: state, help};
+                  selectedIssue = {record: recordLabel, statusKey, help};
                   statusDialog?.open();
                 }}>!</button>
-              {:else}{t(policyRow?.statusKey ?? ("dns_" + state))}{/if}</td>
+              </td>
           </tr>
         {/each}
       {/snippet}
     </DnsResultTable>
-    <Dialog bind:this={statusDialog} compact label={selectedIssue ? t("dns_" + selectedIssue.status) : t("wizardStatus")} doneLabel={t("closeMenu")}>
+    <Dialog bind:this={statusDialog} compact label={t("wizardStatus")} doneLabel={t("closeMenu")}>
       {#if selectedIssue}
         <strong>{selectedIssue.record}</strong>
-        <p>{t(selectedIssue.help)}</p>
+        <p>{t(selectedIssue.statusKey)}</p>
+        {#if selectedIssue.help}<p>{t(selectedIssue.help)}</p>{/if}
       {/if}
     </Dialog>
     <div class="actions export-actions">
@@ -295,11 +325,6 @@
       {/if}
       <a href={"data:text/plain;charset=utf-8," + encodeURIComponent(setupGuide(plan, provider, { spf, dmarc: policy }, t, mx, { results: checked, locale: lang }))}
         download={plan.domain + "-dns.txt"}>{t("dnsDownloadGuide")}</a>
-      {#if exportPolicies.spf || exportPolicies.dmarc}
-        <Button variant="secondary" disabled={busy} onclick={() => act(exportCheckedZone)}>{t("dnsExport")}</Button>
-      {:else}
-        <a href={"/api/" + endpoint + "/zone"} download="mail.zone">{t("dnsExport")}</a>
-      {/if}
     </div>
     </section>
   {#if plan.settings}
@@ -399,61 +424,6 @@
     <div class="actions"><Button variant="secondary" disabled={busy} onclick={() => act(testRelay)}>{t("testRelay")}</Button></div>
     {#if relayPassed}<p role="status">{t("relayTestPassed")}</p>{/if}
   {/if}
-  {#each policyKinds as kind}
-    {@const inspection = kind === "spf" ? spf : policy}
-    {@const proposed = policyRecord(plan, kind, inspection)}
-    <section class="record" aria-label={t(kind + "Title")}>
-      <h2><HeadingLabel icon={kind === "spf" ? "rules" : "security"} text={t(kind + "Title")}/></h2>
-      {#if kind === "spf" && plan.delivery_mode === "relay"}
-        <p>{t("spfRelay")}</p>
-      {:else if kind === "spf" && serviceSpf(plan)}
-        <p>{t("serviceSpfHelp")} <Button variant="plain" icon="copy" onclick={() => copy(serviceSpf(plan)!)}>{serviceSpf(plan)}</Button></p>
-      {:else if kind === "spf" && addresses.length}
-        <label
-          ><input
-            type="checkbox"
-            checked={directOnly}
-            disabled={busy}
-            onchange={(e) => {
-              confirmSenders(domainId,plan,e.currentTarget.checked);
-              spf = null;
-            }}
-          />
-          {t("spfDirect")} <code>{addresses.join(", ")}</code></label
-        >
-      {/if}
-      <Button
-        variant="secondary"
-        disabled={busy}
-        onclick={() => act(() => inspectPolicy(kind))}
-        >{t(kind + "Check")}</Button
-      >
-      {#if inspection}
-        <div role="status">{t(kind === "spf" && serviceSpf(plan) && inspection.state === "published" && !hasServiceInclude(inspection.values[0],serviceSpf(plan)!) ? "dns_includeMissing" : kind + "_" + inspection.state)}</div>
-        <DnsResultTable label={t(kind + "Title")} headers={[t("wizardType"), t("dnsFullName"), t("dnsValue")]}
-          rows={(inspection.values.length ? inspection.values : ["—"]).map(value => ["TXT", inspection.owner, value])}/>
-        {#if proposed}
-          {@const entry = providerRecord(proposed, provider)}
-          <div class="policy-result">
-            <span>{t("dnsRelative")} <code>{entry.relative_name || t("dnsLeaveEmpty")}</code></span>
-            <span>{t("dnsValue")} <code>{entry.value}</code></span>
-            <span>{t("dnsTtlSeconds")} <code>{plan.ttl_seconds}</code></span>
-          </div>
-          <div class="actions">
-            <Button variant="plain" onclick={() => copy(entry.fqdn)}
-              >{t("dnsCopyFull")}</Button
-            >
-            {#if entry.relative_name}<Button variant="plain" onclick={() => copy(entry.relative_name!)}>{t("dnsCopyRelative")}</Button>{/if}
-            <Button
-              variant="plain"
-              onclick={() => copy(entry.value)}
-              >{t("dnsCopyValue")}</Button
-            >
-          </div>
-        {/if}
-      {/if}
-    </section>
-  {/each}
   {#if plan.settings}
     <section class="record" aria-label={t("mailTlsTitle")}>
       <h2><HeadingLabel icon="security" text={t("mailTlsTitle")}/></h2>
@@ -474,9 +444,9 @@
   .dns-layout { gap: var(--space-xl); }
   .server-panel, .records-panel { gap: var(--space-md); }
   .records-panel { border-top: var(--size-border) solid var(--color-divider); padding-top: var(--space-lg); }
+  .record-actions { display: flex; gap: var(--space-xs); margin-inline-start: auto; }
   .settings-heading { justify-content: space-between; }
-  .settings-heading p { margin: 0; color: var(--color-text-secondary); font-size: var(--text-caption-size); }
-  .form-actions, .export-actions { justify-content: flex-end; }
+  .export-actions { justify-content: flex-end; }
   .settings-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-sm); }
   .settings-heading span { color: var(--color-text-secondary); overflow-wrap: anywhere; }
   form { display: grid; gap: var(--space-md); }
@@ -502,18 +472,6 @@
     display: grid;
     gap: var(--space-sm);
   }
-  .policy-result {
-    display: flex;
-    align-items: baseline;
-    gap: var(--space-md);
-    min-width: 0;
-    overflow-x: auto;
-    padding: var(--space-sm) var(--space-md);
-    border-radius: var(--radius-md);
-    background: var(--color-surface);
-    white-space: nowrap;
-  }
-  .policy-result > * { flex: none; }
   h2 {
     margin: 0;
     font-size: var(--text-callout-size);
