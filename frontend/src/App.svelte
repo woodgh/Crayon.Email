@@ -6,11 +6,10 @@
   import Contacts from "./pages/Contacts.svelte";
   import HeadingLabel from "./design/Widgets/HeadingLabel.svelte";
   import PageTitle from "./design/Widgets/PageTitle.svelte";
-  import { serviceSpf, policyKinds, policyRecord, hasServiceInclude } from "./domains/setupGuide";
   import DnsConfiguration from "./domains/DnsConfiguration.svelte";
+  import DnsPromptButton from "./domains/DnsPromptButton.svelte";
   import Records from "./domains/WizardRecords.svelte";
-  import {isConfirmed, spfConfirmations} from "./domains/spfConfirmation";
-  import {wizardPolicyRows, type Policy, type Plan as DnsPlan } from "./domains/setupGuide";
+  import type { Plan as DnsPlan } from "./domains/setupGuide";
   import MailQueue, { readQueue, type QueuePage } from "./pages/MailQueue.svelte";
   import type {DailyTraffic} from "./design/Widgets/TrafficTable.svelte";
   import MonthlyForwarding, {type MonthlyUsage} from "./domains/MonthlyForwarding.svelte";
@@ -231,20 +230,10 @@
   async function loadDnsRecords(domainId: number) {
     const base = "domains/" + domainId + "/dns";
     const plan = await api<DnsPlan>(base);
-    const direct = !plan.service_dns && isConfirmed($spfConfirmations, domainId, plan);
-    const senders = direct ? plan.records.filter(r => r.kind === "A" || r.kind === "AAAA").map(r => r.value) : [];
-    function inspect(kind: typeof policyKinds[number]) {
-      return api<Policy>(base + "/" + kind, "POST", kind === "spf" ? {direct_senders: senders} : undefined);
-    }
-    const [spf, dmarc] = await Promise.all(policyKinds.map(inspect));
-    const policies = $state({spf, dmarc});
-    async function recheck(kind: typeof policyKinds[number]) {
-      policies[kind] = await inspect(kind);
-    }
     const snapshot = plan.verification;
     const checked = snapshot && snapshot.results.length === plan.records.length
       ? plan.records.map((record, i) => ({record, checked_at: snapshot.checked_at, ...snapshot.results[i]})) : [];
-    return {plan, policies, recheck, include: serviceSpf(plan), checked};
+    return {rows: plan.records, checked};
   }
   let dnsPlan=$state<DnsPlan|null>(null);
   async function loadDns(domain:Domain) {
@@ -865,7 +854,7 @@
   <main class="single" class:domains-page={screen === "domains"} class:auth-page={screen === "login" || screen === "signup" || screen === "invite"}>
     <article aria-busy={busy} class:wide class:full>
       {#snippet addContactButton()}
-        <Button variant="secondary" size="small" icon="plus" onclick={() => contactsPage?.openAdd()}>{t("actionAdd")}</Button>
+        <Button variant="plain" size="small" icon="plus" label={t("addContact")} onclick={() => contactsPage?.openAdd()}/>
       {/snippet}
       {#if selected && ((domainHeader && screen !== "limits") || screen === "queue" || screen === "mailbox" || screen === "contacts")}<DomainHeader {act} domain={selected} description={(selectedSummary ?? scopeDomains.find(domain => domain.id === selected?.id))?.description}
           action={screen === "contacts" ? addContactButton : undefined}
@@ -1009,7 +998,7 @@
         <DomainOverview saved={() => openDomainDetail(selectedSummary!)} bind:domain={domains[selectedIndex]} {lang} {t} {busy} {act}
           refresh={async () => {
             await loadDomains();
-            if (domains.length === 0) go("overview");
+            go("overview");
           }}>
           {#key selectedSummary.id}
             {@const domain = selectedSummary}
@@ -1017,33 +1006,19 @@
             {#key recordsRevision}
               <DomainSection id="dns-records" framed={false} load={()=>loadDnsRecords(domain.id)} {t}>
                 {#snippet children(data, refresh)}
-                  {@const rows = [...data.plan.records, ...wizardPolicyRows(data.plan, data.policies)]}
+                  {@const rows = data.rows}
                   {#if rows.length}
                     <Card title={t("dnsRecordsHeading")} icon="dns" wide>
                       {#snippet actions()}
-                        <Button variant="plain" size="small" disabled={busy} onclick={() => act(async () => {
+                        <Button icon="refresh" label={t("refreshDnsRecords")} variant="plain" size="small" disabled={busy} onclick={() => act(async () => {
                           await api(base + "/dns/verify", "POST");
                           refresh();
-                        })}>{t("refreshDnsRecords")}</Button>
+                        })}/>
+                        <DnsPromptButton domain={domain.name} {rows} checked={data.checked} {t}/>
                       {/snippet}
-                      <Records include={data.include} {rows} checked={data.checked} {t}/>
+                      <Records {rows} checked={data.checked} {t}/>
                     </Card>
                   {/if}
-                  <div class="policy-cards">
-                    {#each policyKinds as kind}
-                      {@const policy = data.policies[kind]}
-                      {@const proposed = policyRecord(data.plan, kind, policy)}
-                      <Card title={t(kind + "Title")} icon={kind === "spf" ? "rules" : "security"}>
-                        {#snippet actions()}
-                          <Button variant="plain" size="small" disabled={busy} onclick={() => act(() => data.recheck(kind))}>{t(kind + "Check")}</Button>
-                        {/snippet}
-                        <p role="status">{t(kind === "spf" && data.include && policy.state === "published" && !hasServiceInclude(policy.values[0], data.include)
-                          ? "dns_includeMissing" : kind + "_" + policy.state)}</p>
-                        {#each policy.values as value}<code>{value}</code>{/each}
-                        {#if proposed}<code>{proposed.value}</code>{/if}
-                      </Card>
-                    {/each}
-                  </div>
                 {/snippet}
               </DomainSection>
             {/key}
@@ -1219,14 +1194,6 @@
     color: var(--color-text);
     font: inherit;
   }
-  .policy-cards {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
-    gap: var(--space-md);
-    margin-block-start: var(--space-md);
-  }
-  .policy-cards code { overflow-wrap: anywhere; }
-
   .signup-prompt { margin: 0; text-align: center; color: var(--color-text-secondary); }
   .signup-prompt button { padding: 0; border: 0; background: transparent; color: var(--color-text); font: inherit; text-decoration: underline; cursor: pointer; }
   .signup-prompt button:disabled { opacity: var(--state-disabled); cursor: default; }

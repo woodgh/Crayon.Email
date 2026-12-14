@@ -24,6 +24,7 @@ mod setup_access;
 mod signup;
 mod sso;
 mod storage_target;
+mod storage_pilot;
 mod spam;
 use axum::{
     Json, Router,

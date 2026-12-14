@@ -25,6 +25,13 @@ enum Target {
     },
 }
 
+pub(super) fn valid_d1_ids(account: &str, database: &str) -> bool {
+    account.len() == 32 && account.bytes().all(|b| b.is_ascii_hexdigit())
+        && database.len() == 36 && database.bytes().enumerate().all(|(i, b)| {
+            if matches!(i, 8 | 13 | 18 | 23) { b == b'-' } else { b.is_ascii_hexdigit() }
+        })
+}
+
 impl Target {
     fn request(&self, sql: &str) -> Result<Request<Body>, ApiError> {
         let invalid = || ApiError(StatusCode::BAD_REQUEST, "dbInvalidInput");
@@ -51,17 +58,7 @@ impl Target {
                 database,
                 credential,
             } => {
-                if account.len() != 32
-                    || !account.bytes().all(|b| b.is_ascii_hexdigit())
-                    || database.len() != 36
-                    || !database.bytes().enumerate().all(|(i, b)| {
-                        if matches!(i, 8 | 13 | 18 | 23) {
-                            b == b'-'
-                        } else {
-                            b.is_ascii_hexdigit()
-                        }
-                    })
-                {
+                if !valid_d1_ids(account, database) {
                     return Err(invalid());
                 }
                 (
@@ -143,7 +140,7 @@ async fn verify(target: &Target) -> Result<(), ApiError> {
     let d1 = matches!(target, Target::D1 { .. });
     let (inspect, schema, version) = if d1 {
         (
-            "SELECT count(*) AS occupied FROM sqlite_schema WHERE name NOT GLOB 'sqlite_*' AND name NOT GLOB '_cf_*' AND name NOT GLOB 'd1_*'",
+            "SELECT count(*) AS occupied FROM sqlite_schema WHERE name NOT GLOB 'sqlite_*' AND name NOT GLOB '_cf_*' AND name NOT GLOB 'd1_*' AND name NOT IN ('crayon_pilot_messages','crayon_pilot_folders','crayon_pilot_snapshots')",
             include_str!("storage_schema/d1_v73.sql"),
             "SELECT version FROM berry_schema_version",
         )
@@ -246,5 +243,6 @@ pub(super) fn routes<S: Store>() -> Router<MailCore<S>> {
             "/api/system/storage/prepared",
             axum::routing::get(prepared::<S>).delete(use_local::<S>),
         )
+        .route("/api/system/storage/pilot", post(super::storage_pilot::run::<S>))
         .route("/api/system/storage/initialize", post(check::<S>))
 }

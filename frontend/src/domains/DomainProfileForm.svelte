@@ -31,12 +31,12 @@
       <tbody>
         <tr>
           <td colspan="2" class="editable">
-            <Field compact label={t("domainName")} bind:value={name} disabled={busy}/>
+            <Field label={t("domainName")} bind:value={name} disabled={busy}/>
           </td>
         </tr>
         <tr>
           <td colspan="2" class="editable">
-            <Field compact label={t("domainDescription")} bind:value={description} required={false} disabled={busy}/>
+            <Field label={t("domainDescription")} bind:value={description} required={false} disabled={busy}/>
           </td>
         </tr>
         <tr><th scope="row">{t("dnsHost")}</th><td class:missing={!domain.mail_hostname}>{domain.mail_hostname || t("clientHostMissing")}</td></tr>
@@ -80,17 +80,8 @@
   .facts tr:first-child > * { padding-top: 0; }
   .facts tr:last-child > * { padding-bottom: 0; }
   .facts td.editable {
-    --control-height: var(--input-small-height);
-    --input-border-width: 0px;
+    text-align: start;
     padding-block: var(--space-sm);
   }
-  .editable :global(label) {
-    text-align: start;
-    color: var(--color-text-secondary);
-    font-weight: inherit;
-  }
-  .editable :global(.input-control),
-  .editable :global(input) { padding-inline-start: 0; }
-  .editable :global(input) { text-align: start; }
   .missing { color: var(--color-warning); }
 </style>

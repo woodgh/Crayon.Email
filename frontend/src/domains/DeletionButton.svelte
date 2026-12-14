@@ -78,10 +78,19 @@
   </dialog>
 <style>
 
-  .copy-name { overflow-wrap: anywhere; }
-  .copy-name.copied :global(button) { color: var(--color-success); }
-  .copy-name :global(button) {
-    margin-inline-start: var(--space-xs);
+  .copy-name {
+    --nested-control-height: var(--size-icon-large);
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-xs);
+    max-width: 100%;
+    box-sizing: border-box;
+    overflow-wrap: anywhere;
+    margin-inline: var(--space-xs);
+    padding-inline-start: var(--space-sm);
+    border-radius: var(--radius-md);
+    background: var(--color-surface-raised);
     vertical-align: middle;
   }
+  .copy-name.copied :global(button) { color: var(--color-success); }
 </style>

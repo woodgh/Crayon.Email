@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DesignTable from "../design/DesignTable.svelte";
   import { formatBytes } from "../services/format";
   import Button from "../design/DesignButton.svelte";
   import Dialog from "../design/DesignDialog.svelte";
@@ -46,7 +47,7 @@
 <div class="tables">
   {#each [false, true] as invited (invited)}
     {@const title = t(invited ? "invitedMail" : "createdMail")}
-    <div class="frame">
+    <DesignTable>
       <table aria-label={title}>
         <thead><tr><th scope="col">{title}</th><th scope="col" class="storage">{t("limitsUsed")}</th><th scope="col"><span class="sr-only">{t("domainManage")}</span></th></tr></thead>
         <tbody>
@@ -73,7 +74,7 @@
           {/each}
         </tbody>
       </table>
-    </div>
+    </DesignTable>
   {/each}
 </div>
 
@@ -97,19 +98,11 @@
   @media (max-width: 600px) {
     .tables { padding: var(--space-sm); }
   }
-  .frame {
-    min-width: 0;
-    overflow-x: auto;
-    border: var(--size-border) solid var(--color-divider);
-    border-radius: var(--radius-lg);
-  }
-  table { width: 100%; border-collapse: collapse; table-layout: fixed; }
-  th, td { padding: var(--space-sm) var(--space-md); text-align: start; }
-  thead { background: var(--color-surface); }
-  tbody tr { border-top: var(--size-border) solid var(--color-divider); }
+  th, td { padding: var(--space-sm) var(--space-md); }
+  thead th { font-size: var(--text-caption-size); }
   thead th.storage { width: 26%; }
   thead th:last-child { width: min(52%, calc(var(--size-hit-touch) * 6)); text-align: end; }
-  tbody th { overflow-wrap: anywhere; }
+  tbody th { white-space: normal; overflow-wrap: anywhere; }
   .storage { text-align: end; white-space: nowrap; font-variant-numeric: tabular-nums; }
   .tools { display: flex; justify-content: end; white-space: nowrap; }
   .empty { padding-block: var(--space-xxl); color: var(--color-text-secondary); text-align: center; }

@@ -21,7 +21,7 @@
     width: 100%;
   }
   textarea {
-    padding: var(--space-md);
+    padding: var(--space-xs) var(--space-md);
     margin-top: var(--space-xs);
     font: inherit;
     color: var(--color-text);

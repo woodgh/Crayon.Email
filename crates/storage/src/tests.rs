@@ -7217,3 +7217,39 @@ fn remote_original_roundtrip_after_restart() {
         Ok(())
     }).unwrap();
 }
+
+#[test]
+fn storage_pilot_exports_one_created_account_at_original_uids() {
+    let f = setup(0, 0);
+    let other = f.core.create_account(&f.admin, f.domain, "other", PASSWORD, 0).unwrap();
+    let login = f.core.login("other@example.com", PASSWORD).unwrap();
+    let folder = f.core.mailboxes(&login, other).unwrap()[0].id;
+    f.core.append(&login, folder, b"Subject: Other\r\n\r\nprivate".as_slice()).unwrap();
+    let uid = f.core.append(&f.user, f.mailbox, MESSAGE).unwrap();
+    assert!(matches!(f.core.storage_pilot_snapshot(&f.user, "admin@example.com"), Err(Error::Denied)));
+    assert!(matches!(f.core.storage_pilot_snapshot(&f.admin, "unknown@example.com"), Err(Error::Missing)));
+    let source = f.core.storage_pilot_snapshot(&f.admin, "admin@example.com").unwrap();
+    let mut folders = 0;
+    let mut messages = 0;
+    for item in tar::Archive::new(source).entries().unwrap() {
+        let mut entry = item.unwrap();
+        let path = entry.path().unwrap().into_owned();
+        if path.ends_with("folder.json") {
+            let info: serde_json::Value = serde_json::from_reader(entry).unwrap();
+            assert_eq!(info["account_id"], f.account);
+            assert_eq!(info["address"], "admin@example.com");
+            if path == Path::new(&format!("folders/{}/folder.json",f.mailbox)) {
+                assert_eq!(info["next_uid"], uid + 1);
+            }
+            folders += 1;
+        } else {
+            assert!(path.to_str().unwrap().starts_with(&format!("folders/{}/{uid}-", f.mailbox)));
+            let mut body = Vec::new();
+            entry.read_to_end(&mut body).unwrap();
+            assert_eq!(body, MESSAGE);
+            messages += 1;
+        }
+    }
+    assert_eq!((folders, messages), (6, 1));
+    assert!(f.core.prepared_storage(&f.admin).unwrap().is_none());
+}

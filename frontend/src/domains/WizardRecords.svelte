@@ -1,5 +1,5 @@
 <script lang="ts">
-  import "../design/dns-table.css";
+  import DesignTable from "../design/DesignTable.svelte";
   import {onDestroy} from "svelte";
   import Button from "../design/DesignButton.svelte";
   import {copyText} from "../services/clipboard";
@@ -17,7 +17,7 @@
 </script>
 {#if include}<p>{t("serviceSpfHelp")} <code>{include}</code></p>{/if}
 <p>{t("wizardCopyHelp")}</p>
-<div class="dns-table">
+<DesignTable>
   <table><thead><tr>{#each ["wizardType","dnsRelative","dnsValue","dnsPriority","wizardStatus"] as label}<th scope="col">{t(label)}</th>{/each}</tr></thead>
     <tbody>{#each rows as row}
       <tr><td>{row.kind}</td>{#each [row.relative_name || row.fqdn,row.value] as value,j}
@@ -28,7 +28,7 @@
       {/each}<td>{row.priority??"—"}</td><td>{t("dns_"+(row.status??recordResult(checked,row)?.status??"pending"))}</td></tr>
     {/each}</tbody>
   </table>
-</div>
+</DesignTable>
 <span role="status">{notice ? t(notice) : ""}</span>
 <style>
   td, th { padding: var(--space-sm); }

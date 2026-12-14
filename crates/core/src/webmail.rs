@@ -321,6 +321,10 @@ pub(super) fn display_text(file: File) -> Result<Option<String>> {
     Ok(extract_preview(file, PreviewMode::Text)?.text)
 }
 
+pub fn storage_presentation(file: File) -> Result<MessagePreview> {
+    extract_preview(file, PreviewMode::Blocked)
+}
+
 fn extract_preview(file: File, mode: PreviewMode) -> Result<MessagePreview> {
     if file.metadata().map_err(|_| Error::Storage)?.len() > MAX_PREVIEW_BYTES {
         return large_body(file, mode);

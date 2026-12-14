@@ -16,7 +16,7 @@ mod webmail;
 pub use webmail::{
     DmarcCheck, DmarcStatus, FolderSummary, InboundChecks, MessagePreview, MessageSearch,
     MessageSummary, SignatureCheck, SignatureStatus, SpfCheck, SpfIdentity, SpfStatus,
-    read_header_block,
+    read_header_block, storage_presentation,
 };
 mod drafts;
 mod reply;
@@ -401,7 +401,7 @@ pub trait Records: MailboxRecords + DraftRecords + SpamRecords + DestinationReco
 }
 
 pub trait Store: Clone + Send + Sync + 'static {
-    fn account_mail_archive(&self, actor: Id, period: Option<(i64, i64)>) -> Result<File>;
+    fn account_mail_archive(&self, actor: Id, period: Option<(i64, i64)>, address: Option<&str>) -> Result<File>;
     fn backup_names(&self, after: &str, limit: u16) -> Result<Vec<String>>;
     fn restore_server_snapshot(&self, actor: Id, name: &str) -> Result<()>;
     fn verify_server_snapshot(&self, actor: Id, name: &str) -> Result<()>;
@@ -529,8 +529,18 @@ impl<S: Store> MailCore<S> {
         if period.is_some_and(|(start, until)| start >= until) {
             return Err(Error::Invalid);
         }
-        let archive = self.0.account_mail_archive(actor, period)?;
+        let archive = self.0.account_mail_archive(actor, period, None)?;
         self.authorized(session, move |_, current| require(current == actor))?;
+        Ok(archive)
+    }
+
+    pub fn storage_pilot_snapshot(&self, session: &SessionToken, address: &str) -> Result<File> {
+        let actor = self.authorized(session, |db, actor| {
+            require(db.server_admin(actor)?)?;
+            Ok(actor)
+        })?;
+        let archive = self.0.account_mail_archive(actor, None, Some(address))?;
+        require(self.is_server_admin(session)?)?;
         Ok(archive)
     }
 

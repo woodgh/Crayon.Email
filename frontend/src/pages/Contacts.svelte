@@ -30,7 +30,7 @@
 
 <form role="search" onsubmit={event => { event.preventDefault(); query = input.trim().toLowerCase(); }}>
   <Field type="search" label={t("contactSearch")} placeholder={t("contactSearch")} hideLabel required={false} bind:value={input}/>
-  <Button type="submit" variant="secondary">{t("searchMail")}</Button>
+  <Button type="submit" variant="secondary" size="small">{t("searchMail")}</Button>
 </form>
 <div class="frame">
   <table aria-label={t("contacts")}>
@@ -62,6 +62,8 @@
   .actions { display: flex; justify-content: flex-end; gap: var(--space-sm); }
   small { display: block; color: var(--color-text-secondary); }
   form { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-sm); }
+  form[role="search"] { --control-height: var(--input-small-height); }
+  form[role="search"] :global(.DesignButton) { padding-block: 0; }
   .frame { margin-top: var(--space-md); border: var(--size-border) solid var(--color-divider); border-radius: var(--radius-lg); overflow: hidden; }
   table { width: 100%; table-layout: fixed; border-collapse: collapse; }
   thead { background: var(--color-surface); }
