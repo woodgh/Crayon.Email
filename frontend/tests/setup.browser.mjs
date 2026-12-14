@@ -202,7 +202,7 @@ async function run() {
     await page.emulateMedia({colorScheme:"light"});
     await click("Appearance");
     assert.equal(await page.locator("html").getAttribute("data-theme"), "light");
-    await page.getByRole("menuitemradio", {name:"Blueberry", exact:true}).click();
+    await page.getByRole("menuitemradio", {name:"Dark", exact:true}).click();
     assert.equal(await page.locator("html").evaluate(el => getComputedStyle(el).colorScheme), "dark");
     if (!remoteMode) {
       await page.reload();

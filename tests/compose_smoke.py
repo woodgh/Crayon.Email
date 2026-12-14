@@ -14,9 +14,9 @@ import uuid
 ROOT = Path(__file__).resolve().parents[1]
 project = "rmail-test-" + uuid.uuid4().hex[:12]
 env = dict(os.environ)
-env["BLUEBERRY_MAIL_SETUP_TOKEN"] = secrets.token_hex(32)
+env["CRAYON_MAIL_SETUP_TOKEN"] = secrets.token_hex(32)
 for protocol in ["HTTPS", "SMTP", "SUBMISSION", "SMTPS", "IMAP", "IMAPS"]:
-    env[f"BLUEBERRY_MAIL_{protocol}_PORT"] = "0"
+    env[f"CRAYON_MAIL_{protocol}_PORT"] = "0"
 
 
 def compose(*args, capture=False, override=None):
@@ -102,7 +102,7 @@ try:
     context = ssl.create_default_context(cadata=public)
     token = inside("cat", "data/keys/remote-setup.token")
     if not previous:
-        assert token == env["BLUEBERRY_MAIL_SETUP_TOKEN"]
+        assert token == env["CRAYON_MAIL_SETUP_TOKEN"]
     admin = {"login": "admin", "password": secrets.token_urlsafe(32)}
     api("POST", "setup", 403, admin)
     api("POST", "setup", 201, dict(admin, setup_token=token))

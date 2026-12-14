@@ -472,4 +472,4 @@ Use a private directory on a local filesystem. Keep the database, WAL, and messa
 
 [Architecture and recovery](docs/foundation.md) · [Development phases](docs/roadmap.md)
 
-For the first remote administrator, set `BLUEBERRY_MAIL_SETUP_TOKEN` under `services.mailserver.environment` in Compose to the output of `openssl rand -hex 32`. Recreate the container and enter the value at `/dashboard`. An empty value generates a token at startup. After setup you can remove the value and sign in with your administrator account.
+For the first remote administrator, set `CRAYON_MAIL_SETUP_TOKEN` under `services.mailserver.environment` in Compose to the output of `openssl rand -hex 32`. Recreate the container and enter the value at `/dashboard`. An empty value generates a token at startup. After setup you can remove the value and sign in with your administrator account.

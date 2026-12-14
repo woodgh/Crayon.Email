@@ -3,7 +3,7 @@ export const themes = ["dark", "light", "system"] as const;
 type Theme = typeof themes[number];
 
 function parse(value: string | null): Theme {
-  if (value === "raspberry" || value === "blueberry" || value === "dark") return "dark";
+  if (value === "raspberry" || value === "dark") return "dark";
   if (value === "strawberry" || value === "light") return "light";
   return "system";
 }

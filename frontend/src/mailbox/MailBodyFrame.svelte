@@ -6,7 +6,7 @@
   function resize(event:MessageEvent){
     if(event.origin!=="null" || !frame || event.source!==frame.contentWindow)return;
     const message=event.data;
-    if(message?.type==="blueberry-mail-frame-height" && Number.isSafeInteger(message.height) && message.height>0)
+    if(message?.type==="crayon-mail-frame-height" && Number.isSafeInteger(message.height) && message.height>0)
       height=message.height;
   }
   onMount(()=>{

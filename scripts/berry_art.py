@@ -1,12 +1,12 @@
 """색 테마마다 쓰는 베리 우표·로딩 그림·탭 아이콘을 만든다.
 
-블루베리 우표(frontend/src/design/assets/blueberry-stamp.png)가 원본이다. 테두리·물결·POST·잎은 그대로 두고 잉크 색만 바꾸며,
+블루베리 우표(frontend/src/design/assets/indigo-stamp.png)가 원본이다. 테두리·물결·POST·잎은 그대로 두고 잉크 색만 바꾸며,
 열매와 소인은 SVG로 새로 그려 합성한다. SVG는 Chrome(playwright-core, frontend/node_modules)으로 4배 크기로 그린 뒤 줄인다.
 
   python3 scripts/berry_art.py [--strawberry #A50D1A] [--raspberry #7A1440]
 
 만드는 파일(frontend/src/design/assets): <베리>-stamp.png(256), <베리>-favicon.png(32), <베리>-fruit.png(로딩 화면),
-blueberry-fruit.png(원본 우표에서 열매와 잎을 오린 것).
+indigo-fruit.png(원본 우표에서 열매와 잎을 오린 것).
 """
 import argparse, math, subprocess, tempfile
 from pathlib import Path
@@ -15,10 +15,10 @@ from PIL import Image
 ROOT=Path(__file__).resolve().parent.parent
 ASSETS=ROOT/"frontend/src/design/assets"
 RENDER=Path(__file__).resolve().parent/"berry_art_render.mjs"
-SRC=ASSETS/"blueberry-stamp.png"
+SRC=ASSETS/"indigo-stamp.png"
 # 로딩 화면에 쓰는 우표 안 영역(x, y, 너비, 높이)과, 블루베리 열매·잎 윤곽.
 FRUIT_BOX=(24,29,156,183)
-BLUEBERRY_CLIP="M32 44 C52 49 55 28 88 34 C111 37 119 58 120 74 C128 70 134 48 143 54 Q148 58 140 66 Q128 77 128 99 L138 91 143 99 152 99 155 106 164 109 158 115 C183 125 182 155 168 176 C155 195 134 198 116 184 C102 212 66 217 43 196 C21 177 24 140 43 120 Q54 110 67 107 L72 101 79 108 89 108 99 101 96 113 Q103 106 117 104 Q121 90 124 80 Q109 97 100 111 L89 108 Q98 94 111 80 C78 108 46 94 32 44Z"
+INDIGO_CLIP="M32 44 C52 49 55 28 88 34 C111 37 119 58 120 74 C128 70 134 48 143 54 Q148 58 140 66 Q128 77 128 99 L138 91 143 99 152 99 155 106 164 109 158 115 C183 125 182 155 168 176 C155 195 134 198 116 184 C102 212 66 217 43 196 C21 177 24 140 43 120 Q54 110 67 107 L72 101 79 108 89 108 99 101 96 113 Q103 106 117 104 Q121 90 124 80 Q109 97 100 111 L89 108 Q98 94 111 80 C78 108 46 94 32 44Z"
 PAPER=(250,238,212); NAVY=(0,20,84)
 GREEN="#2E6B1C"; GREEN_DK="#1F4D12"
 P="#FAEED4"
@@ -135,14 +135,14 @@ def render(svg_text,width,height,size):
     subprocess.run(["node",str(RENDER),str(svg),str(png),f"{width}x{height}"],check=True)
     return Image.open(png).convert("RGBA").resize(size,Image.LANCZOS)
 
-def blueberry_fruit():
+def indigo_fruit():
   import base64
   data=base64.b64encode(SRC.read_bytes()).decode()
   x,y,w,h=FRUIT_BOX
   s=(f'<svg xmlns="http://www.w3.org/2000/svg" width="{w*4}" height="{h*4}" viewBox="{x} {y} {w} {h}" style="display:block">'
-     f'<defs><clipPath id="c"><path d="{BLUEBERRY_CLIP}"/></clipPath></defs>'
+     f'<defs><clipPath id="c"><path d="{INDIGO_CLIP}"/></clipPath></defs>'
      f'<image href="data:image/png;base64,{data}" width="256" height="256" clip-path="url(#c)"/></svg>')
-  render(s,w*4,h*4,(w,h)).save(ASSETS/"blueberry-fruit.png")
+  render(s,w*4,h*4,(w,h)).save(ASSETS/"indigo-fruit.png")
 
 def berry(fruit,ink):
   b=base(ink); b.alpha_composite(render(svg(fruit,ink),1024,1024,(256,256)))
@@ -166,4 +166,4 @@ if __name__=="__main__":
   args=parser.parse_args()
   berry("strawberry",args.strawberry)
   berry("raspberry",args.raspberry)
-  blueberry_fruit()
+  indigo_fruit()

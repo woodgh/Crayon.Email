@@ -1,7 +1,7 @@
 import { writable } from "svelte/store";
 import type { Plan } from "./setupGuide";
 
-const storageKey = "blueberry-mail.spf-confirmations";
+const storageKey = "crayon-mail.spf-confirmations";
 function read(): Record<string,string> {
   try { return JSON.parse(localStorage.getItem(storageKey) ?? "{}") ?? {}; }
   catch { return {}; }

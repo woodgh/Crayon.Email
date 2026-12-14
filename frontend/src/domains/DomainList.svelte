@@ -6,7 +6,7 @@
     disabled:boolean; open:(domain:DomainSummary)=>void;
   } = $props();
 
-  const key = "blueberry-mail.domain-order";
+  const key = "crayon-mail.domain-order";
   function readOrder(): number[] {
     try {
       const stored: unknown = JSON.parse(localStorage.getItem(key) ?? "[]");
@@ -42,7 +42,7 @@
         if (!event.dataTransfer) return;
         dragged = domain.id;
         event.dataTransfer.effectAllowed = "move";
-        event.dataTransfer.setData("application/x-blueberry-domain", String(domain.id));
+        event.dataTransfer.setData("application/x-crayon-domain", String(domain.id));
         event.dataTransfer.setDragImage(card, event.clientX - rect.left, event.clientY - rect.top);
       }}
       dragover={event=>{

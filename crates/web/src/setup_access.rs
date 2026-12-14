@@ -29,7 +29,7 @@ impl SetupAccess {
     pub fn remote(keys: &Path, setup_required: bool) -> io::Result<Self> {
         let path = keys.join("remote-setup.token");
         let expected = if setup_required {
-            let configured = std::env::var_os("BLUEBERRY_MAIL_SETUP_TOKEN");
+            let configured = std::env::var_os("CRAYON_MAIL_SETUP_TOKEN");
             let token = setup_token(configured.as_deref())?;
             let mut file = NamedTempFile::new_in(keys)?;
             writeln!(file, "{}", token.bearer())?;
@@ -94,7 +94,7 @@ fn setup_token(value: Option<&std::ffi::OsStr>) -> io::Result<SessionToken> {
     }
     Err(io::Error::new(
         io::ErrorKind::InvalidInput,
-        "BLUEBERRY_MAIL_SETUP_TOKEN must contain 64 lowercase hexadecimal characters",
+        "CRAYON_MAIL_SETUP_TOKEN must contain 64 lowercase hexadecimal characters",
     ))
 }
 

@@ -1,24 +1,23 @@
 #!/bin/sh
-# Run in the directory of the existing Berry VPS Compose project.
+# Run in the directory of the existing Crayon Email VPS Compose project.
 set -eu
-release=https://github.com/woodgh/BlueberryMail/releases/download/vps-dashboard-3
-image=blueberry-dashboard-amd64.tar.gz
-test -f compose.yaml || { echo 'Run in the directory containing the installed compose.yaml.' >&2; exit 1; }
-service=$(docker compose ps -q mailserver)
-test -n "$service" || { echo 'The current Compose project has no running mailserver.' >&2; exit 1; }
+image=ghcr.io/woodgh/crayon.email:latest
+compose_file=${COMPOSE_FILE:-}
+if [ -z "$compose_file" ]; then
+    for file in compose.yaml compose.yml docker-compose.yaml docker-compose.yml; do
+        if [ -f "$file" ]; then compose_file=$file; break; fi
+    done
+fi
+test -n "$compose_file" || { echo 'Run in the installed Compose project directory.' >&2; exit 1; }
+current_image=$(docker compose config --images mailserver)
+if [ "$current_image" != "$image" ]; then
+    echo "Set the mailserver service image to $image in your Compose file first." >&2
+    exit 1
+fi
+docker compose pull mailserver
+docker compose up -d --no-deps --no-build --pull never --wait mailserver
 work=$(mktemp -d)
-curl -fsSL --retry 2 "$release/$image" -o "$work/$image"
-curl -fsSL --retry 2 "$release/$image.sha256" -o "$work/$image.sha256"
-(cd "$work" && sha256sum -c "$image.sha256")
-docker load -i "$work/$image"
-# Keep the installed project name, data volume, port mappings and environment.
-current_image=$(docker inspect -f '{{.Config.Image}}' "$service")
-case "$current_image" in
-    blueberry-mail:vps-test-amd64|blueberry-mail:vps-dashboard-amd64) ;;
-    *) echo "Custom image $current_image: set the service image to blueberry-mail:vps-dashboard-amd64 manually." >&2; exit 1 ;;
-esac
-docker tag blueberry-mail:vps-dashboard-amd64 "$current_image"
-docker compose up -d --no-build --pull never --wait mailserver
+trap 'rm -rf "$work"' EXIT
 
 # Connect to the existing NPM network. An optional override keeps the alias across recreations.
 proxy=$(docker ps --format '{{.ID}} {{.Image}}' | awk '$2 ~ /(^|\/)jc21\/nginx-proxy-manager([:@]|$)/ || $2 ~ /^jc21\/nginx-proxy-manager([:@]|$)/ {print $1}')
@@ -35,16 +34,16 @@ services:
     networks:
       default: {}
       dashboard_proxy:
-        aliases: [blueberry-mail-dashboard]
+        aliases: [crayon-mail-dashboard]
 networks:
   dashboard_proxy:
     external: true
     name: "$network"
 YAML
-            docker compose -f compose.yaml -f "$work/proxy.yaml" config --quiet
+            docker compose -f "$compose_file" -f "$work/proxy.yaml" config --quiet
             (set -C; cat "$work/proxy.yaml" > compose.override.yaml)
             docker compose up -d --no-build --pull never --wait mailserver
-            echo 'Nginx Proxy Manager: forward the dashboard hostname to https://blueberry-mail-dashboard:8443.'
+            echo 'Nginx Proxy Manager: forward the dashboard hostname to https://crayon-mail-dashboard:8443.'
         else
             echo 'Existing Compose overrides preserved. Check that NPM and mailserver share a Docker network.'
         fi
