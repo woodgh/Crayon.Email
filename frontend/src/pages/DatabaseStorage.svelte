@@ -36,7 +36,9 @@
         credential = saved.credential ?? "";
         if (credential) active = saved.provider;
         if (saved.provider === "d1") {
-          if (saved.bucket) { bucket = saved.bucket; target = "d1r2"; if (credential) active = target; }
+          target = "d1r2";
+          bucket = saved.bucket ?? "";
+          if (credential && bucket) active = target;
           account = saved.account;
           database = saved.database;
         } else {
@@ -63,7 +65,7 @@
         result = "dbCheckPassed";
         return;
       }
-      const scope: Prepared = target === "postgres" ? {provider: "postgres", project: project.trim()} : {provider: "d1", account: account.trim(), database: database.trim(), ...(target === "d1r2" ? {bucket: bucket.trim()} : {})};
+      const scope: Prepared = target === "postgres" ? {provider: "postgres", project: project.trim()} : {provider: "d1", account: account.trim(), database: database.trim(), bucket: bucket.trim()};
       await api("system/storage/initialize", "POST", {...scope, credential});
       active = target;
       result = target === "d1r2" ? "objectStoreReady" : "dbCheckPassed";
@@ -77,17 +79,12 @@
   const databases = $derived([
     { value: "sqlite", name: t("dbLocal") },
     { value: "postgres", name: "Supabase" },
-    { value: "d1", name: "Cloudflare D1" },
     { value: "d1r2", name: "Cloudflare D1 + R2" },
   ]);
 </script>
 
 <Card title={t("storageMenu")} icon="limits">
   <div class="options">
-    <div>
-      <strong>{t("dbActive")}</strong>
-      <span>{databases.find(db => db.value === active)?.name}</span>
-    </div>
     <div>
       <strong>{t("dbTarget")}</strong>
       {#if loadFailed}

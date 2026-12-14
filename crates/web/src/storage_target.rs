@@ -21,7 +21,7 @@ enum Target {
     D1 {
         account: String,
         database: String,
-        bucket: Option<String>,
+        bucket: String,
         credential: String,
     },
 }
@@ -117,7 +117,7 @@ async fn check<S: Store>(
     if let Target::D1 {
         account,
         database,
-        bucket: Some(bucket),
+        bucket,
         credential,
     } = &target
     {
@@ -141,21 +141,6 @@ async fn check<S: Store>(
         Target::Postgres { project, .. } => json!({"provider":"postgres","project":project}),
     };
     verify(&target).await?;
-    if matches!(
-        target,
-        Target::D1 {
-            bucket: Some(_),
-            ..
-        }
-    ) {
-        let client = super::sso::https_client().ok_or_else(failed)?;
-        query(
-            &client,
-            &target,
-            include_str!("storage_schema/d1_envelopes.sql"),
-        )
-        .await?;
-    }
     let credential = match target {
         Target::D1 { credential, .. } | Target::Postgres { credential, .. } => credential,
     };
@@ -189,61 +174,50 @@ async fn use_local<S: Store>(
 }
 
 async fn verify(target: &Target) -> Result<(), ApiError> {
-    let d1 = matches!(target, Target::D1 { .. });
-    let (inspect, schema, version) = if d1 {
-        (
-            "SELECT count(*) AS occupied FROM sqlite_schema WHERE name NOT GLOB 'sqlite_*' AND name NOT GLOB '_cf_*' AND name NOT GLOB 'd1_*' AND name NOT IN ('crayon_pilot_messages','crayon_pilot_folders','crayon_pilot_snapshots')",
-            include_str!("storage_schema/d1_v73.sql"),
-            "SELECT version FROM berry_schema_version",
-        )
-    } else {
-        (
-            "SELECT count(*) AS occupied FROM pg_namespace WHERE nspname='berry_mail'",
-            include_str!("storage_schema/postgres_v73.sql"),
-            "SELECT version FROM berry_mail.berry_schema_version",
-        )
-    };
-    let original_chunks = if d1 {
-        include_str!("../../storage/src/d1_original_chunks.sql")
-    } else {
-        include_str!("../../storage/src/postgres_original_chunks.sql")
-    };
     let client = super::sso::https_client().ok_or_else(failed)?;
-    let state = query(&client, target, inspect).await?;
-    match first_row(&state, d1)["occupied"].as_i64() {
-        Some(0) if d1 => {
-            let batch = format!("{schema}\n{original_chunks}\n{version};");
-            let reply = query(&client, target, &batch).await?;
-            let verified = reply["result"]
-                .as_array()
-                .and_then(|rows| rows.last())
-                .and_then(|row| row["results"][0]["version"].as_i64());
-            return if verified == Some(73) {
-                Ok(())
-            } else {
-                Err(failed())
-            };
+    if matches!(target, Target::D1 { .. }) {
+        let schema = include_str!("../../storage/src/d1_object_store.sql");
+        for statement in schema.split(';').filter(|s| !s.trim().is_empty()) {
+            query(&client, target, statement).await?;
         }
+        query(&client, target, "SELECT o.id,o.bytes,o.sha256,e.summary FROM originals o JOIN crayon_mail_envelopes e ON o.id=e.original LIMIT 0").await?;
+        return Ok(());
+    }
+
+    let state = query(
+        &client,
+        target,
+        "SELECT count(*) AS occupied FROM pg_namespace WHERE nspname='berry_mail'",
+    )
+    .await?;
+    match state[0]["occupied"].as_i64() {
         Some(0) => {
-            query(&client, target, schema).await?;
+            query(
+                &client,
+                target,
+                include_str!("storage_schema/postgres_v73.sql"),
+            )
+            .await?;
         }
         Some(_) => {}
         None => return Err(failed()),
     }
-    let state = query(&client, target, version).await?;
-    if first_row(&state, d1)["version"].as_i64() != Some(73) {
+    let state = query(
+        &client,
+        target,
+        "SELECT version FROM berry_mail.berry_schema_version",
+    )
+    .await?;
+    if state[0]["version"].as_i64() != Some(73) {
         return Err(failed());
     }
-    query(&client, target, original_chunks).await?;
+    query(
+        &client,
+        target,
+        include_str!("../../storage/src/postgres_original_chunks.sql"),
+    )
+    .await?;
     Ok(())
-}
-
-fn first_row(result: &Value, d1: bool) -> &Value {
-    if d1 {
-        &result["result"][0]["results"][0]
-    } else {
-        &result[0]
-    }
 }
 
 fn failed() -> ApiError {

@@ -332,12 +332,16 @@ pub(super) fn reserve(db: &mut Connection, root: &Path, id: &str) -> Result<Opti
         )
         .db()?;
     if !registered {
-        let ddl = if remote.d1 {
+        let ddl = if remote.bucket.is_some() {
+            include_str!("d1_object_store.sql")
+        } else if remote.d1 {
             include_str!("d1_original_chunks.sql")
         } else {
             include_str!("postgres_original_chunks.sql")
         };
-        remote.sql(ddl.to_owned())?;
+        for statement in ddl.split(';').filter(|s| !s.trim().is_empty()) {
+            remote.sql(statement.to_owned())?;
+        }
     }
     let tx = db.transaction().db()?;
     tx.execute("INSERT OR REPLACE INTO settings(key,value) SELECT ?,value FROM settings WHERE key='prepared_storage'", [&key]).db()?;
@@ -545,12 +549,9 @@ mod object_tests {
             d1: true,
             bucket: Some(bucket.clone()),
         };
-        remote
-            .sql("CREATE TABLE originals(id TEXT PRIMARY KEY,bytes INTEGER,sha256 BLOB)".into())
-            .unwrap();
-        remote
-            .sql(include_str!("../../web/src/storage_schema/d1_envelopes.sql").into())
-            .unwrap();
+        for sql in include_str!("d1_object_store.sql").split(';').filter(|s| !s.trim().is_empty()) {
+            remote.sql(sql.into()).unwrap();
+        }
         let id = "a6da6df4-7648-43d9-9c42-e5b79c2ad2ba";
         let bytes =
             b"From: User <user@example.test>\r\nSubject: New message\r\n\r\nObject body\r\n";
