@@ -68,6 +68,6 @@
     width: var(--size-icon-large);
     height: var(--size-icon-large);
     stroke-width: var(--size-focus-ring);
-    vertical-align: middle;
+    display: block;
   }
 </style>

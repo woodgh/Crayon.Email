@@ -135,6 +135,29 @@ export function wizardPolicyRows(plan: Plan, policies: Policies): (RecordRow & {
   });
 }
 
+/** The overview also shows policies for which DNS has no publishable value yet. */
+export function overviewPolicyRows(plan: Plan, policies: Partial<Policies>) {
+  const publishable = wizardPolicyRows(plan, {spf: policies.spf ?? null, dmarc: policies.dmarc ?? null});
+  return policyKinds.flatMap(kind => {
+    const relative = kind === "spf" ? "@" : "_dmarc";
+    const record = publishable.find(row => row.relative_name === relative);
+    const policy = policies[kind];
+    if (record) return [{...record, policy: kind}];
+    const state = policy === undefined ? "pending" : policy?.state ?? "unreachable";
+    const values = policy?.state === "duplicate" ? policy.values : [];
+    return (values.length ? values : [""]).map(value => ({
+      kind: "TXT", policy: kind, fqdn: (kind === "spf" ? "" : "_dmarc.") + plan.domain + ".",
+      relative_name: relative, priority: null, value,
+      status: state, statusKey: state === "pending" ? "dns_pending" : kind + "_" + state,
+    }));
+  });
+}
+
+export function overviewDnsRows(plan: Plan, policies: Partial<Policies>): (RecordRow & {policy?: string; status?: string; statusKey?: string})[] {
+  const records = plan.ownership ? [...plan.records, plan.ownership.record] : plan.records;
+  return [...records, ...overviewPolicyRows(plan, policies)];
+}
+
 export function copyRecords(plan: Plan, provider: Provider, policies: Policies): string {
   const rows = [...plan.records];
   if (plan.ownership) rows.push(plan.ownership.record);

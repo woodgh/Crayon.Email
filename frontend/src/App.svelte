@@ -7,9 +7,7 @@
   import HeadingLabel from "./design/Widgets/HeadingLabel.svelte";
   import PageTitle from "./design/Widgets/PageTitle.svelte";
   import DnsConfiguration from "./domains/DnsConfiguration.svelte";
-  import DnsPromptButton from "./domains/DnsPromptButton.svelte";
-  import Records from "./domains/WizardRecords.svelte";
-  import type { Plan as DnsPlan } from "./domains/setupGuide";
+  import { type Plan as DnsPlan } from "./domains/setupGuide";
   import MailQueue, { readQueue, type QueuePage } from "./pages/MailQueue.svelte";
   import type {DailyTraffic} from "./design/Widgets/TrafficTable.svelte";
   import MonthlyForwarding, {type MonthlyUsage} from "./domains/MonthlyForwarding.svelte";
@@ -225,15 +223,6 @@
     const endpoint=scope+"/"+id+"/quota";
     limitsView={endpoint,name,domain:scope==="domains",usage:await api<Usage>(endpoint)};
     screen="limits";
-  }
-  let recordsRevision = $state(0);
-  async function loadDnsRecords(domainId: number) {
-    const base = "domains/" + domainId + "/dns";
-    const plan = await api<DnsPlan>(base);
-    const snapshot = plan.verification;
-    const checked = snapshot && snapshot.results.length === plan.records.length
-      ? plan.records.map((record, i) => ({record, checked_at: snapshot.checked_at, ...snapshot.results[i]})) : [];
-    return {rows: plan.records, checked};
   }
   let dnsPlan=$state<DnsPlan|null>(null);
   async function loadDns(domain:Domain) {
@@ -1003,25 +992,6 @@
           {#key selectedSummary.id}
             {@const domain = selectedSummary}
             {@const base = "domains/"+domain.id}
-            {#key recordsRevision}
-              <DomainSection id="dns-records" framed={false} load={()=>loadDnsRecords(domain.id)} {t}>
-                {#snippet children(data, refresh)}
-                  {@const rows = data.rows}
-                  {#if rows.length}
-                    <Card title={t("dnsRecordsHeading")} icon="dns" wide>
-                      {#snippet actions()}
-                        <Button icon="refresh" label={t("refreshDnsRecords")} variant="plain" size="small" disabled={busy} onclick={() => act(async () => {
-                          await api(base + "/dns/verify", "POST");
-                          refresh();
-                        })}/>
-                        <DnsPromptButton domain={domain.name} {rows} checked={data.checked} {t}/>
-                      {/snippet}
-                      <Records {rows} checked={data.checked} {t}/>
-                    </Card>
-                  {/if}
-                {/snippet}
-              </DomainSection>
-            {/key}
             <DomainSection id="traffic" framed={false} load={()=>api<DailyTraffic[]>(base+"/traffic?days=366")} {t}>
               {#snippet children(days)}
                 <TrafficPanel periods {days} {lang} {t}/>
@@ -1111,7 +1081,7 @@
       {:else if screen==="queue" && roles && queuePage}
         <MailQueue initial={queuePage} {t} {lang} {busy} {act}/>
       {:else if screen==="dns" && selected && dnsPlan}
-        <DnsConfiguration serverAdmin={!!roles?.server_admin} {lang} initial={dnsPlan} domainId={selected.id} {t} {act} {busy}/>
+        {#key selected.id}<DnsConfiguration serverAdmin={!!roles?.server_admin} {lang} initial={dnsPlan} domainId={selected.id} {t} {act} {busy}/>{/key}
       {:else if screen === "allAccounts"}<div class="stack">
           <PageTitle icon="accounts" title={t("accounts")}/>
           <AllAccounts {lang} domains={scopeDomains} {t} {busy} {act}
@@ -1163,7 +1133,6 @@
       wizard = false;
       if (!domain) return;
       selected = domain;
-      recordsRevision++;
       if (screen === "mailbox" && domainMail) mailDomain = String(domain.id);
       void act(async () => {
         const keepOverview = screen === "overview";

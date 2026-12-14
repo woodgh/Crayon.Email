@@ -4,7 +4,7 @@
   import Button from "../design/DesignButton.svelte";
   import {copyText} from "../services/clipboard";
   import {recordResult, type CheckedRecord, type RecordRow} from "./setupGuide";
-  let {rows, checked, t, include}: {include?:string|null; rows:(RecordRow & {status?:string})[]; checked:CheckedRecord[]; t:(key:string)=>string}=$props();
+  let {rows, checked, t, include}: {include?:string|null; rows:(RecordRow & {status?:string; policy?:string; statusKey?:string})[]; checked:CheckedRecord[]; t:(key:string)=>string}=$props();
   let copied=$state(""), notice=$state(""), timer:ReturnType<typeof setTimeout>;
   async function copy(key:string, value:string){
     const result=await copyText(value);
@@ -20,12 +20,12 @@
 <DesignTable>
   <table><thead><tr>{#each ["wizardType","dnsRelative","dnsValue","dnsPriority","wizardStatus"] as label}<th scope="col">{t(label)}</th>{/each}</tr></thead>
     <tbody>{#each rows as row}
-      <tr><td>{row.kind}</td>{#each [row.relative_name || row.fqdn,row.value] as value,j}
+      <tr><td>{row.kind}{row.policy ? " · " + row.policy.toUpperCase() : ""}</td>{#each [row.relative_name || row.fqdn,row.value] as value,j}
         {@const key=JSON.stringify([row.kind,row.fqdn,row.value,j])}
-        <td><span class="copy-cell" class:copied={copied===key} title={value}>
+        <td>{#if value}<span class="copy-cell" class:copied={copied===key} title={value}>
           <Button variant="plain" size="small" icon={copied===key?"check":"copy"} onclick={()=>copy(key,value)}>{value}</Button>
-        </span></td>
-      {/each}<td>{row.priority??"—"}</td><td>{t("dns_"+(row.status??recordResult(checked,row)?.status??"pending"))}</td></tr>
+        </span>{:else}—{/if}</td>
+      {/each}<td>{row.priority??"—"}</td><td>{t(row.statusKey ?? ("dns_"+(row.status??recordResult(checked,row)?.status??"pending")))}</td></tr>
     {/each}</tbody>
   </table>
 </DesignTable>

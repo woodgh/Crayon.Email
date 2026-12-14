@@ -15,10 +15,10 @@
   import HeadingLabel from "../design/Widgets/HeadingLabel.svelte";
   import PageTitle from "../design/Widgets/PageTitle.svelte";
   import {spfConfirmations,isConfirmed,confirmSenders} from "./spfConfirmation";
-  import { serviceSpf, hasServiceInclude, guides, recordResult, inboundGuidance, publishedMxResult, policyKinds, policyRecord, providerRecord, setupGuide, type Provider } from "./setupGuide";
+  import { overviewDnsRows, serviceSpf, hasServiceInclude, guides, recordResult, inboundGuidance, publishedMxResult, policyKinds, policyRecord, providerRecord, setupGuide, type Provider } from "./setupGuide";
   import { verificationHelp } from "./verification";
   import { copyText } from "../services/clipboard";
-  import { untrack } from "svelte";
+  import { onMount, untrack } from "svelte";
   import { api } from "../services/api";
   import Button from "../design/DesignButton.svelte";
   import DnsProviderGuide from "./DnsProviderGuide.svelte";
@@ -141,13 +141,17 @@
     reverseChecks = [];
     if (spf?.state !== "published" && spf?.state !== "duplicate" && spf?.state !== "review") spf = null;
     if(!isConfirmed($spfConfirmations,domainId,plan))confirmSenders(domainId,plan,false);
+    await refreshPolicies();
     updated?.(plan);
   }
   async function verify() {
     verifying = true;
     notice = "";
     try {
-      checked = await api<CheckedRecord[]>(endpoint + "/verify", "POST");
+      await Promise.all([
+        api<CheckedRecord[]>(endpoint + "/verify", "POST").then(results => { checked = results; }),
+        refreshPolicies(),
+      ]);
     } finally {
       verifying = false;
     }
@@ -165,6 +169,11 @@
     notice = "";
     policy = await api<Policy>(endpoint + "/dmarc", "POST");
   }
+  async function refreshPolicies() {
+    await Promise.allSettled(policyKinds.map(inspectPolicy));
+  }
+  onMount(() => { void refreshPolicies(); });
+  const rows = $derived(overviewDnsRows(plan, {spf, dmarc: policy}));
   const exportPolicies = $derived({
     spf: policyRecord(plan, "spf", spf)?.value ?? null,
     dmarc: policyRecord(plan, "dmarc", policy)?.value ?? null,
@@ -237,27 +246,28 @@
     </div>
   </form>
   </section>
-  {#if plan.settings}
     <section class="records-panel">
     <header class="settings-heading"><h2><HeadingLabel icon="list" text={t("dnsRecordsHeading")}/></h2>
     {#if checked.length}
       <p>{t("dnsLastChecked")} · {new Date(checked[0].checked_at * 1000).toLocaleString(lang)}</p>
     {/if}
+    <Button icon="refresh" label={t("refreshDnsRecords")} variant="plain" size="small" disabled={busy} onclick={() => act(verify)}/>
     </header>
     <DnsProviderGuide {t} {busy} bind:selected={provider} lookup={() => act(verify)} />
     <DnsResultTable label={t("dnsRecordsHeading")}
       headers={[t("wizardType"), t("dnsFullName"), t("dnsRelative"), t("dnsValue"), t("dnsTtlSeconds"), t("dnsPriority"), t("wizardStatus")]}>
       {#snippet body()}
-        {#each plan.records as raw}
+        {#each rows as raw}
           {@const record = providerRecord(raw, provider)}
           {@const result = resultFor(raw)}
-          {@const state = verifying ? "verifying" : result?.status ?? "pending"}
-          {@const help = verificationHelp(record.kind, state, result?.conflict)}
+          {@const policyRow = "policy" in raw ? raw : undefined}
+          {@const state = verifying ? "verifying" : policyRow?.status ?? result?.status ?? (raw === ownership?.record && ownership.verified_at != null ? "verified" : "pending")}
+          {@const help = policyRow ? null : verificationHelp(record.kind, state, result?.conflict)}
           <tr>
-            <td>{record.kind}</td>
+            <td>{record.kind}{policyRow ? " · " + policyRow.policy?.toUpperCase() : ""}</td>
             {#each [record.fqdn, record.relative_name, record.value] as value}
               <td>{#if value}<Button size="small" variant="plain" icon="copy" onclick={() => copy(value)}>{value}</Button>
-                {:else}{t(value === null ? "dnsExternal" : "dnsLeaveEmpty")}{/if}</td>
+                {:else if value === record.value}—{:else}{t(value === null ? "dnsExternal" : "dnsLeaveEmpty")}{/if}</td>
             {/each}
             <td>{plan.ttl_seconds}</td><td>{record.priority ?? "—"}</td>
             <td>{#if help}
@@ -267,7 +277,7 @@
                   selectedIssue = {record: record.kind + " · " + record.fqdn, status: state, help};
                   statusDialog?.open();
                 }}>!</button>
-              {:else}{t("dns_" + state)}{/if}</td>
+              {:else}{t(policyRow?.statusKey ?? ("dns_" + state))}{/if}</td>
           </tr>
         {/each}
       {/snippet}
@@ -291,6 +301,7 @@
       {/if}
     </div>
     </section>
+  {#if plan.settings}
     {#if addresses.length}
       <section class="record" aria-label={t("dnsReverse")}>
         <h2><HeadingLabel icon="search" text={t("dnsReverse")}/></h2>

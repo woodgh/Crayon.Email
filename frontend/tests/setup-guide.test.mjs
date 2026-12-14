@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { wizardPolicyRows, copyRecords, inboundGuidance, providerRecord, setupGuide } from "../src/domains/setupGuide.ts";
+import { overviewDnsRows, overviewPolicyRows, wizardPolicyRows, copyRecords, inboundGuidance, providerRecord, setupGuide } from "../src/domains/setupGuide.ts";
 
 test("the handoff uses the selected language, zone ownership and inspected policies", () => {
   const ko = JSON.parse(readFileSync(new URL("../src/locales/ko.json", import.meta.url)));
@@ -145,4 +145,22 @@ test("hosted SPF guidance distinguishes published records from an active service
     assert.equal(rows(value)[0].value, value);
   }
   assert.equal(rows("v=spf1 +include:_SPF.Operator.Example ~all")[0].status, "published");
+});
+
+test("a fresh domain shows both policy rows even before SPF senders are confirmed", () => {
+  const rows = overviewPolicyRows({domain:"test.app", records:[]}, {
+    spf: {owner:"test.app.", state:"missing", suggestion:null, values:[]},
+    dmarc: {owner:"_dmarc.test.app.", state:"missing", suggestion:"v=DMARC1; p=none", values:[]},
+  });
+  assert.deepEqual(rows.map(r => [r.policy, r.relative_name, r.value]), [
+    ["spf", "@", ""], ["dmarc", "_dmarc", "v=DMARC1; p=none"],
+  ]);
+});
+
+test("overview includes the base plan, ownership, SPF and DMARC during lookups", () => {
+  const base = ["A", "AAAA", "MX", "TXT"].map(kind => ({kind}));
+  const ownership = {kind:"TXT", relative_name:"_rmail-verify"};
+  const rows = overviewDnsRows({domain:"test.app", records:base, ownership:{record:ownership}}, {});
+  assert.deepEqual(rows.slice(0, 5), [...base, ownership]);
+  assert.deepEqual(rows.slice(5).map(r => [r.policy,r.status]), [["spf","pending"],["dmarc","pending"]]);
 });

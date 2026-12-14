@@ -71,9 +71,9 @@
     align-items: center;
     justify-content: center;
     gap: var(--button-gap);
-    min-height: var(--nested-control-height, var(--control-height));
+    height: var(--nested-control-height, var(--control-height));
     min-width: var(--button-height);
-    padding: var(--space-xs) var(--button-padding-x);
+    padding: 0 var(--button-padding-x);
     border: var(--button-border-width) solid var(--button-edge);
     border-radius: var(--button-radius);
     background: var(--button-background);

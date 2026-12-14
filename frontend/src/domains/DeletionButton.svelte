@@ -79,7 +79,6 @@
 <style>
 
   .copy-name {
-    --nested-control-height: var(--size-icon-large);
     display: inline-flex;
     align-items: center;
     gap: var(--space-xs);

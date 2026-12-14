@@ -91,7 +91,7 @@
     flex: 1;
     min-width: 0;
     width: 100%;
-    min-height: var(--nested-control-height);
+    height: var(--nested-control-height);
     padding-block: 0;
     font: inherit;
     color: var(--color-text);
