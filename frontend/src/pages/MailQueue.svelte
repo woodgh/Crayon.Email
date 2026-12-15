@@ -147,12 +147,6 @@
     if (entry.state === "pending" && label) return t(label);
     return t("queueReason_" + entry.state);
   }
-  /** 좁은 화면 요약 줄의 짧은 사유. 실패는 수신 서버 응답 코드, 그 밖은 상태별 짧은 말이다. */
-  function shortReason(entry: Entry) {
-    if (entry.state === "failed" && entry.last_code !== null) return [entry.last_code, entry.failure_status].filter(Boolean).join(" ");
-    if (entry.state === "failed") return reason(entry);
-    return t("queueReason_" + entry.state);
-  }
   function next(entry: Entry) {
     if (entry.state === "pending") return until(entry.due);
     if (entry.state === "sending") return t("queueInProgress");
@@ -208,11 +202,10 @@
               </button>
             {:else}
             <span class="badge"><Badge tone={tones[entry.state]} icon={icons[entry.state]}>{t("queueShort_" + entry.state)}</Badge></span>
-            <div class="sub reason">{reason(entry)}</div>
             {/if}
             <div class="tries"><span class="number">{count(entry.attempts)}</span></div>
             <div class="next" title={entry.state === "pending" ? time(entry.due) : undefined}>{next(entry)}</div>
-            <div class="summary">{shortReason(entry)} · {t("queueTriesCount").replace("{n}", count(entry.attempts))} · {next(entry)}</div>
+            <div class="summary">{t("queueTriesCount").replace("{n}", count(entry.attempts))}</div>
             <div class="ops">{@render actions(entry)}</div>
           </section>
         {/each}
@@ -303,7 +296,7 @@
   .end {
     text-align: end;
   }
-  /* 행 안 배치: 1열은 수신자 위·보낸 사람 아래, 2열은 배지 위·사유 아래, 나머지 열은 두 줄을 차지하고 세로 가운데다. */
+  /* 행 안 배치: 1열은 수신자 위·보낸 사람 아래, 2열은 상태 배지, 나머지 열은 두 줄을 차지하고 세로 가운데다. */
   .entry {
     grid-template-rows: auto auto;
     align-items: center;
@@ -350,11 +343,6 @@
     grid-area: 1 / 2;
   }
   .failure { position: relative; display: inline-grid; grid-row: 1 / 3; place-self: center; place-items: center; padding: 0; border: 0; background: transparent; font: inherit; cursor: pointer; }
-  .reason {
-    grid-area: 2 / 2;
-    align-self: start;
-    word-break: keep-all;
-  }
   .tries {
     grid-area: 1 / 3 / 3;
     font-family: var(--font-family-mono);
@@ -475,7 +463,6 @@
       word-break: keep-all;
     }
     .meta,
-    .reason,
     .tries,
     .next,
     .ops {
