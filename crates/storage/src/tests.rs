@@ -7477,6 +7477,10 @@ fn signup_registers_domain_mailbox_and_shared_mx_atomically() {
     let domain = f.core.managed_domains(&user, 0, 10).unwrap().items[0].id;
     let accounts = f.core.domain_accounts(&user, domain, 0, 10).unwrap();
     assert_eq!(accounts.items[0].address, address);
+    assert!(accounts.items[0].can_use_web_mail);
+    f.core.admin_send_markdown(&user, accounts.items[0].id, "recipient@outside.test".into(),
+        "Test".into(), "Hello".into(), Some("<p>Hello</p>".into())).unwrap();
+    assert_eq!(f.core.queue_entries(&f.admin, 0, 10).unwrap().len(), 1);
     assert_eq!(f.core.dns_plan(&user, domain).unwrap().settings.unwrap().hostname, "mail.crayon.email");
     assert!(f.core.sign_up_with_domain("other@customer.test", PASSWORD, Some("customer.test")).is_err());
     assert!(f.core.login("other@customer.test", PASSWORD).is_err());

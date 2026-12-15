@@ -1,13 +1,15 @@
 <script lang="ts">
+  import { onMount } from "svelte";
   import { api, ApiError } from "../services/api";
   import Button from "../design/DesignButton.svelte";
   import Dialog from "../design/DesignDialog.svelte";
   import Password from "../design/DesignPasswordField.svelte";
-  let { domain, t }: { domain: number; t: (key: string) => string } = $props();
+  let { domain, t, startDns }: { startDns: () => boolean; domain: number; t: (key: string) => string } = $props();
   type Change = {type: string; name: string; before: string | null; after: string | null};
   let dialog: Dialog;
   let credential = $state(""), message = $state(""), busy = $state(false);
   let preview = $state<Change[] | null>(null);
+  onMount(() => { if (startDns()) dialog.open(); });
   async function connect() {
     if (busy || !credential.trim()) return;
     busy = true;

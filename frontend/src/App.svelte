@@ -160,6 +160,7 @@
       busy = false;
     }
   }
+  let dnsSetupDomain = $state<number | null>(null);
   let wizard = $state(false);
   /** 도메인을 관리하는 계정(서버 관리자, 도메인 관리자, 가입한 개인 계정). 도메인이 없으면 메일 계정·메일함을 열 곳이 없다. */
   const managesDomains = $derived(!!roles && (roles.server_admin || roles.domain_admin || roles.tenant));
@@ -1026,7 +1027,10 @@
               password = secret;
               screen = "login";
               await submit();
-              if (selected) await openDomainDetail(selected);
+              if (selected) {
+                dnsSetupDomain = selected.id;
+                await openDomainDetail(selected);
+              }
             }}/>
         </AuthPanel>
       {:else if screen === "setup"}<div class="setup">
@@ -1056,7 +1060,11 @@
           </div>{/if}
         </div>
       {:else if screen==="domainDetail" && selectedSummary}
-        <DomainOverview saved={() => openDomainDetail(selectedSummary!)} bind:domain={domains[selectedIndex]} {lang} {t} {busy} {act}
+        <DomainOverview startDns={() => {
+          if (dnsSetupDomain !== selectedSummary?.id) return false;
+          dnsSetupDomain = null;
+          return true;
+        }} saved={() => openDomainDetail(selectedSummary!)} bind:domain={domains[selectedIndex]} {lang} {t} {busy} {act}
           refresh={async () => {
             await loadDomains();
             go("overview");
@@ -1204,6 +1212,7 @@
   <DomainWizard {t} close={domain => {
       wizard = false;
       if (!domain) return;
+      dnsSetupDomain = domain.id;
       selected = domain;
       if (screen === "mailbox" && domainMail) mailDomain = String(domain.id);
       void act(async () => {
