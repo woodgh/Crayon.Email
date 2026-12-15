@@ -382,6 +382,8 @@
   "dnsDownloadGuide": "Download setup guide",
   "zone_policy_changed": "The DNS policy or sending configuration changed. Recheck the domain settings and policies before exporting.",
   "zone_lookup_failed": "DNS lookup failed. Retry the zone export when DNS is reachable.",
+  "dnsExportNeedsSpf": "No SPF value is available to export. Check the SPF status and ask the service operator for the sending policy.",
+  "dnsExportNeedsAddress": "The in-zone MX host needs an A or AAAA record. Enter the inbound server address supplied by the operator and generate records again.",
   "dnsExport": "Export zone file",
   "dnsExternal": "Configure this host in its own DNS zone. It is excluded from this domain’s export.",
   "dnsSaved": "DNS settings saved.",

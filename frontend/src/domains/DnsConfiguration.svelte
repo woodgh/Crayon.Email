@@ -15,7 +15,7 @@
   import HeadingLabel from "../design/Widgets/HeadingLabel.svelte";
   import PageTitle from "../design/Widgets/PageTitle.svelte";
   import {spfConfirmations,isConfirmed,confirmSenders} from "./spfConfirmation";
-  import { wizardPolicyRows, overviewDnsRows, guides, recordResult, inboundGuidance, publishedMxResult, policyKinds, providerRecord, setupGuide, type Provider } from "./setupGuide";
+  import { zoneExportIssues, wizardPolicyRows, overviewDnsRows, guides, recordResult, inboundGuidance, publishedMxResult, policyKinds, providerRecord, setupGuide, type Provider } from "./setupGuide";
   import { verificationHelp } from "./verification";
   import { copyText } from "../services/clipboard";
   import { onMount, untrack } from "svelte";
@@ -204,17 +204,17 @@
     });
   });
   const rows = $derived(overviewDnsRows(plan, {spf, dmarc: policy}));
+  let exportAttempted = $state(false);
+  const policyRows = $derived(wizardPolicyRows(plan, {spf, dmarc: policy}));
+  const exportIssues = $derived(zoneExportIssues(plan, policyRows));
   async function exportCheckedZone() {
     await Promise.all(policyKinds.map(inspectPolicy));
-    const policies = wizardPolicyRows(plan, {spf, dmarc: policy});
+    exportAttempted = true;
+    if (exportIssues.length) return;
+    const expected = Object.fromEntries(policyRows.map(row => [row.relative_name === "@" ? "spf" : "dmarc", row.value]));
+    const zone = await api<string>(endpoint + "/zone", "POST", expected);
     const link = document.createElement("a");
-    if (policies.length) {
-      const expected = Object.fromEntries(policies.map(row => [row.relative_name === "@" ? "spf" : "dmarc", row.value]));
-      const zone = await api<string>(endpoint + "/zone", "POST", expected);
-      link.href = "data:text/dns;charset=utf-8," + encodeURIComponent(zone);
-    } else {
-      link.href = "/api/" + endpoint + "/zone";
-    }
+    link.href = "data:text/dns;charset=utf-8," + encodeURIComponent(zone);
     link.download = plan.domain + ".zone";
     link.click();
   }
@@ -290,6 +290,9 @@
       <Button type="submit" form={formId} disabled={busy}>{t("dnsGenerateRecords")}</Button>
     </div>
     </header>
+    {#if exportAttempted && exportIssues.length}
+      <ul role="alert">{#each exportIssues as issue}<li>{t(issue)}</li>{/each}</ul>
+    {/if}
     <DnsProviderGuide {t} bind:selected={provider} />
     <DnsResultTable label={t("dnsRecordsHeading")}
       headers={[t("wizardStatus"), t("wizardType"), t("dnsFullName"), t("dnsRelative"), t("dnsValue"), t("dnsTtlSeconds"), t("dnsPriority")]}>

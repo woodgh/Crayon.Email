@@ -135,6 +135,16 @@ export function wizardPolicyRows(plan: Plan, policies: Policies): (RecordRow & {
   });
 }
 
+export function zoneExportIssues(plan: Plan, rows: RecordRow[]): string[] {
+  const issues: string[] = [];
+  if (!rows.some(row => row.relative_name === "@")) issues.push("dnsExportNeedsSpf");
+  const host = plan.settings?.hostname.toLowerCase().replace(/\.$/, "");
+  if (host && (host === plan.domain || host.endsWith("." + plan.domain))
+      && !plan.records.some(row => (row.kind === "A" || row.kind === "AAAA")
+        && row.fqdn.toLowerCase() === host + ".")) issues.push("dnsExportNeedsAddress");
+  return issues;
+}
+
 /** The overview also shows policies for which DNS has no publishable value yet. */
 export function overviewPolicyRows(plan: Plan, policies: Partial<Policies>) {
   const publishable = wizardPolicyRows(plan, {spf: policies.spf ?? null, dmarc: policies.dmarc ?? null});

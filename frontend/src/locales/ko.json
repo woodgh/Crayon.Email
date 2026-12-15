@@ -382,6 +382,8 @@
   "dnsDownloadGuide": "설정 안내 다운로드",
   "zone_policy_changed": "DNS 정책 또는 발송 설정이 변경되었습니다. 도메인 설정과 정책을 다시 확인한 후 내보내세요.",
   "zone_lookup_failed": "DNS 조회에 실패했습니다. DNS에 연결된 후 존 파일을 다시 내보내세요.",
+  "dnsExportNeedsSpf": "내보낼 SPF 값이 없습니다. SPF 상태를 확인하고 서비스 운영자에게 발송 정책을 요청하세요.",
+  "dnsExportNeedsAddress": "이 도메인의 MX 대상에 A 또는 AAAA 레코드가 필요합니다. 운영자가 안내한 수신 서버 주소를 입력하고 레코드를 다시 생성하세요.",
   "dnsExport": "존 파일 내보내기",
   "dnsExternal": "이 호스트는 해당 DNS 존에서 설정하세요. 현재 도메인의 내보내기에는 포함되지 않습니다.",
   "dnsSaved": "DNS 설정을 저장했습니다.",

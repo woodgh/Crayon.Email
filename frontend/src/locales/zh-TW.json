@@ -382,6 +382,8 @@
   "dnsDownloadGuide": "下載設定指南",
   "zone_policy_changed": "DNS 政策或寄件設定已變更。請重新檢查網域設定與政策後再匯出。",
   "zone_lookup_failed": "DNS 查詢失敗。請在 DNS 恢復連線後重新匯出區域檔。",
+  "dnsExportNeedsSpf": "沒有可匯出的 SPF 值。請檢查 SPF 狀態並向營運方索取寄件政策。",
+  "dnsExportNeedsAddress": "本網域的 MX 主機需要 A 或 AAAA 記錄。請輸入營運方提供的收件伺服器位址並重新產生記錄。",
   "dnsExport": "匯出區域檔案",
   "dnsExternal": "請在此主機所屬的 DNS 區域中設定。此網域的匯出檔案不包含這筆記錄。",
   "dnsSaved": "已儲存 DNS 設定。",

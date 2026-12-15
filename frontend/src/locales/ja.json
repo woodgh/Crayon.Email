@@ -382,6 +382,8 @@
   "dnsDownloadGuide": "設定ガイドをダウンロード",
   "zone_policy_changed": "DNS ポリシーまたは送信設定が変更されました。ドメイン設定とポリシーを確認してから再度エクスポートしてください。",
   "zone_lookup_failed": "DNS を照会できませんでした。接続が回復してからゾーンを再度エクスポートしてください。",
+  "dnsExportNeedsSpf": "出力できる SPF 値がありません。SPF の状態を確認し、運営者に送信ポリシーをお問い合わせください。",
+  "dnsExportNeedsAddress": "MX ホストの A または AAAA レコードが必要です。運営者指定の受信アドレスを入力し、再生成してください。",
   "dnsExport": "ゾーンファイルを書き出す",
   "dnsExternal": "このホストは所属する DNS ゾーンで設定してください。このドメインの出力には含まれません。",
   "dnsSaved": "DNS 設定を保存しました。",

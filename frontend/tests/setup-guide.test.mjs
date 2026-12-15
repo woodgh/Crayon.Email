@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { overviewDnsRows, overviewPolicyRows, wizardPolicyRows, copyRecords, inboundGuidance, providerRecord, setupGuide } from "../src/domains/setupGuide.ts";
+import { zoneExportIssues, overviewDnsRows, overviewPolicyRows, wizardPolicyRows, copyRecords, inboundGuidance, providerRecord, setupGuide } from "../src/domains/setupGuide.ts";
 
 test("the handoff uses the selected language, zone ownership and inspected policies", () => {
   const ko = JSON.parse(readFileSync(new URL("../src/locales/ko.json", import.meta.url)));
@@ -163,4 +163,12 @@ test("overview includes the base plan, ownership, SPF and DMARC during lookups",
   const rows = overviewDnsRows({domain:"test.app", records:base, ownership:{record:ownership}}, {});
   assert.deepEqual(rows.slice(0, 5), [...base, ownership]);
   assert.deepEqual(rows.slice(5).map(r => [r.policy,r.status]), [["spf","pending"],["dmarc","pending"]]);
+});
+
+test("zone downloads require SPF and an address for an in-zone MX host", () => {
+  const plan = {domain:"ducky.build", settings:{hostname:"mail.ducky.build"}, records:[]};
+  const spf = [{relative_name:"@", value:"v=spf1 include:_spf.example.org -all"}];
+  assert.deepEqual(zoneExportIssues(plan, []), ["dnsExportNeedsSpf", "dnsExportNeedsAddress"]);
+  assert.deepEqual(zoneExportIssues({...plan, records:[{kind:"AAAA", fqdn:"mail.ducky.build."}]}, spf), []);
+  assert.deepEqual(zoneExportIssues({...plan, settings:{hostname:"mail.shared.example"}}, spf), []);
 });

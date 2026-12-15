@@ -382,6 +382,8 @@
   "dnsDownloadGuide": "下载配置指南",
   "zone_policy_changed": "DNS 策略或发件设置已更改。请重新检查域名设置和策略后再导出。",
   "zone_lookup_failed": "DNS 查询失败。请在 DNS 恢复后重新导出区域文件。",
+  "dnsExportNeedsSpf": "没有可导出的 SPF 值。请检查 SPF 状态并向运营方索取发信策略。",
+  "dnsExportNeedsAddress": "本域的 MX 主机需要 A 或 AAAA 记录。请输入运营方提供的收件服务器地址并重新生成记录。",
   "dnsExport": "导出区域文件",
   "dnsExternal": "请在此主机所属的 DNS 区域内配置。本域的导出文件不包含此记录。",
   "dnsSaved": "DNS 配置已保存。",
