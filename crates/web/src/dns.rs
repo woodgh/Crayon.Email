@@ -405,9 +405,12 @@ async fn verification_resolver() -> Api<(
     Option<&'static MailDns>,
 )> {
     static CHECKS: Semaphore = Semaphore::const_new(4);
-    let permit = CHECKS
-        .try_acquire()
-        .map_err(|_| ApiError(axum::http::StatusCode::SERVICE_UNAVAILABLE, "busy"))?;
+    // Opening the DNS page and immediately generating records can overlap two sets of checks.
+    let busy = || ApiError(axum::http::StatusCode::SERVICE_UNAVAILABLE, "busy");
+    let permit = tokio::time::timeout(std::time::Duration::from_secs(10), CHECKS.acquire())
+        .await
+        .map_err(|_| busy())?
+        .map_err(|_| busy())?;
     let resolver = rmail_dns::verification_resolver().await;
     Ok((permit, resolver))
 }

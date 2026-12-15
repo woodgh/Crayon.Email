@@ -165,11 +165,14 @@
     verifying = true;
     notice = "";
     try {
-      await Promise.all([
+      const results = await Promise.allSettled([
         api<CheckedRecord[]>(endpoint + "/verify", "POST").then(results => { checked = results; }),
-        refreshPolicies(),
+        ...policyKinds.map(inspectPolicy),
         checkOwnership(),
       ]);
+      for (const result of results) {
+        if (result.status === "rejected") throw result.reason;
+      }
     } finally {
       verifying = false;
     }
