@@ -15,6 +15,7 @@ use std::net::SocketAddr;
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Signup {
+    domain: Option<String>,
     login: String,
     password: String,
 }
@@ -40,7 +41,7 @@ async fn sign_up<S: Store>(
     let request = payload(data)?;
     work(move || {
         let tenant = rmail_net::signup_attempt(peer.ip(), || {
-            core.sign_up(&request.login, &request.password)
+            core.sign_up_with_domain(&request.login, &request.password, request.domain.as_deref())
         })
         .map_err(|error| match error {
             rmail_net::PasswordAttemptError::Throttled => {

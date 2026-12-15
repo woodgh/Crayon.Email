@@ -4,11 +4,7 @@
   import Field from "../design/DesignTextField.svelte";
   import Password from "../design/DesignPasswordField.svelte";
   import PasswordRule from "../design/Widgets/PasswordRule.svelte";
-  /**
-   * 로그인 화면의 가입 양식: 이메일 · 비밀번호. 도메인에 속하지 않는 개인 계정을 만들고,
-   * 가입한 사람은 로그인한 뒤 자기 도메인을 추가해 관리한다.
-   * 만들면 done(로그인 이름, 비밀번호)을 불러 바로 로그인하게 한다.
-   */
+  import DomainNameField from "../domains/DomainNameField.svelte";
   let { t, busy, act, done, back }: {
     t: (key: string) => string;
     busy: boolean;
@@ -18,11 +14,12 @@
     back: () => void;
   } = $props();
   const MIN = 12;
-  let email = $state(""),
+  let domain = $state(""), local = $state(""),
     password = $state("");
   async function submit() {
-    const name = email.trim().toLowerCase();
-    await api("signup", "POST", { login: name, password });
+    const suffix = domain.trim().toLowerCase().replace(/\.$/, "");
+    const name = local.trim().toLowerCase() + "@" + suffix;
+    await api("signup", "POST", { domain: suffix, login: name, password });
     const secret = password;
     password = "";
     await done(name, secret);
@@ -30,13 +27,14 @@
 </script>
 
 <form onsubmit={(e) => { e.preventDefault(); void act(submit); }}>
-  <Field label={t("contactEmail")} bind:value={email} type="email" autocomplete="email" disabled={busy}/>
+  <DomainNameField label={t("domainName")} bind:value={domain}/>
+  <Field label={t("localPart")} bind:value={local} suffixText={"@" + domain.trim().replace(/\.$/, "")} disabled={busy}/>
   <Password label={t("password")} show={t("showPassword")} hide={t("hidePassword")} bind:value={password}
     autocomplete="new-password" disabled={busy}>
     {#snippet hint()}<PasswordRule value={password} min={MIN} text={t("passwordHint")}/>{/snippet}
   </Password>
   <Button type="submit" size="large" width="fill"
-    disabled={busy || !email.trim() || [...password].length < MIN}>{t(busy ? "loading" : "signUp")}</Button>
+    disabled={busy || !domain.trim() || !local.trim() || local.includes("@") || [...password].length < MIN}>{t(busy ? "loading" : "signUp")}</Button>
   <a class="back-link" href={busy ? undefined : "/"} aria-disabled={busy}
     onclick={event => { event.preventDefault(); if (!busy) back(); }}>{t("backToSignIn")}</a>
 </form>

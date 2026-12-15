@@ -1026,7 +1026,7 @@
               password = secret;
               screen = "login";
               await submit();
-              wizard = true;
+              if (selected) await openDomainDetail(selected);
             }}/>
         </AuthPanel>
       {:else if screen === "setup"}<div class="setup">

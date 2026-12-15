@@ -91,14 +91,22 @@ pub(super) fn validate(after: Id, limit: u16) -> Result<()> {
 }
 
 impl<S: Store> MailCore<S> {
-    /// Creates a sign-in for a visitor after initial server setup. The new tenant owns no
-    /// domain or mailbox yet: it adds its own domains afterwards and manages only those.
-    /// The tenant is recorded as its own creator in the audit log.
     pub fn sign_up(&self, login: &str, password: &str) -> Result<Id> {
+        self.sign_up_with_domain(login, password, None)
+    }
+
+    pub fn sign_up_with_domain(&self, login: &str, password: &str, domain: Option<&str>) -> Result<Id> {
         if password.chars().count() < SIGNUP_PASSWORD_MIN {
             return Err(Error::Invalid);
         }
         let login = super::registration_email(login)?;
+        let domain = domain.map(|name| name.trim().trim_end_matches('.').to_ascii_lowercase());
+        if let Some(name) = &domain {
+            let (local, suffix) = login.rsplit_once('@').ok_or(Error::Invalid)?;
+            if !super::valid_hostname(name) || suffix != name || super::normalize_local(local)? != local {
+                return Err(Error::Invalid);
+            }
+        }
         let verifier = super::password_hash(password)?;
         self.0.transaction(move |db| {
             if db.setup_required()? {
@@ -106,6 +114,16 @@ impl<S: Store> MailCore<S> {
             }
             let tenant = db.create_tenant(&login, &verifier)?;
             db.record_change(tenant, AdminChange::TenantCreated(login))?;
+            if let Some(name) = domain {
+                let id = db.domain(&name, 0, "")?;
+                db.register_domain_owner(tenant, id, true)?;
+                db.record_change(tenant, AdminChange::DomainCreated(id))?;
+                super::attach_matching_mailbox(db, tenant, id, &name)?.ok_or(Error::Conflict)?;
+                db.set_dns_settings(id, &super::DnsSettings {
+                    hostname: "mail.crayon.email".into(), ipv4: None, ipv6: None, ipv6_confirmed: false,
+                })?;
+                db.dkim_record(id, true)?;
+            }
             Ok(tenant)
         })
     }

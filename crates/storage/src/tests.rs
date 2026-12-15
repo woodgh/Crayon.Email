@@ -7469,6 +7469,20 @@ fn d1_metadata_stage_verifies_existing_users_domains_settings_and_mailbox_ids() 
 }
 
 #[test]
+fn signup_registers_domain_mailbox_and_shared_mx_atomically() {
+    let f = setup(0, 0);
+    let address = "hello@customer.test";
+    f.core.sign_up_with_domain(address, PASSWORD, Some("Customer.test.")).unwrap();
+    let user = f.core.login(address, PASSWORD).unwrap();
+    let domain = f.core.managed_domains(&user, 0, 10).unwrap().items[0].id;
+    let accounts = f.core.domain_accounts(&user, domain, 0, 10).unwrap();
+    assert_eq!(accounts.items[0].address, address);
+    assert_eq!(f.core.dns_plan(&user, domain).unwrap().settings.unwrap().hostname, "mail.crayon.email");
+    assert!(f.core.sign_up_with_domain("other@customer.test", PASSWORD, Some("customer.test")).is_err());
+    assert!(f.core.login("other@customer.test", PASSWORD).is_err());
+}
+
+#[test]
 fn matching_signup_address_gets_a_mailbox_on_registration_and_upgrade() {
     let f = setup(0, 0);
     let login = "admin@ducky.build";
