@@ -717,6 +717,9 @@ impl LocalStore {
                     rmail_core::attach_matching_mailbox(&Db(&tx, &directory.path), owner, domain, &name)?;
                 }
             }
+            if version < 78 {
+                tx.execute_batch(include_str!("../../../migrations/0078_cancelled_notice.sql"))?;
+            }
             tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
             tx.commit()?;
         }

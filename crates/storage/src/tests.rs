@@ -1110,8 +1110,18 @@ fn queue_controls_require_admin_and_cannot_cancel_inflight_work() {
     assert_eq!(retry.attempt, 2);
     let id = retry.id;
     f.core.finish_delivery(retry, DeliveryOutcome::Permanent(550)).unwrap();
+    f.core.report_delivery_failure("mail.example.com").unwrap();
     f.core.change_account_delivery(&f.admin, id, false).unwrap();
     assert!(f.core.queue_entries(&f.admin, 0, 10).unwrap().iter().any(|entry| entry.id == id && entry.state == "cancelled"));
+    drop(f.core);
+    doctor(f.dir.path()).unwrap();
+    let db = Connection::open(f.dir.path().join("database/mailserver.db")).unwrap();
+    db.execute("UPDATE delivery_queue SET reported=1,report_due=unixepoch()+3600 WHERE id=?", [id]).unwrap();
+    db.pragma_update(None, "user_version", 77).unwrap();
+    drop(db);
+    let core = MailCore::new(LocalStore::start(f.dir.path()).unwrap());
+    assert!(core.queue_entries(&f.admin, 0, 10).unwrap().iter().any(|entry| entry.id == id && entry.state == "cancelled"));
+    assert!(core.claim_delivery().unwrap().is_none());
 }
 
 #[test]
