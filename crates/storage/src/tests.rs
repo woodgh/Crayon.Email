@@ -2102,7 +2102,7 @@ fn domain_dns_survives_restart_and_exports_only_local_records() {
     let first_key = key.value.clone();
     assert_eq!(
         plan.zone_file().unwrap(),
-        "$ORIGIN example.com.\n$TTL 3600\nmx IN A 8.8.8.8\n@ IN MX 10 mx.example.com.\n".to_owned()
+        "$ORIGIN example.com.\n$TTL 3600\n; Mail server address\nmx IN A 8.8.8.8\n; Incoming mail server and priority\n@ IN MX 10 mx.example.com.\n; DKIM: public signing key\n".to_owned()
             + &txt
     );
     let other = f.core.create_domain(&f.admin, "example.net", 0).unwrap();
@@ -2140,7 +2140,7 @@ fn domain_dns_survives_restart_and_exports_only_local_records() {
     assert_eq!(
         plan.zone_file().unwrap(),
         format!(
-            "$ORIGIN example.net.\n$TTL 3600\n; Publish in host zone: mx.example.com. IN A 8.8.8.8\n; Publish in host zone: mx.example.com. IN AAAA 2606:4700::1\n@ IN MX 10 mx.example.com.\n{} IN TXT \"{}\"\n",
+            "$ORIGIN example.net.\n$TTL 3600\n; Mail server address\n; Publish in host zone: mx.example.com. IN A 8.8.8.8\n; Mail server address\n; Publish in host zone: mx.example.com. IN AAAA 2606:4700::1\n; Incoming mail server and priority\n@ IN MX 10 mx.example.com.\n; DKIM: public signing key\n{} IN TXT \"{}\"\n",
             expected_key.relative_name.as_ref().unwrap(),
             expected_key.value
         )

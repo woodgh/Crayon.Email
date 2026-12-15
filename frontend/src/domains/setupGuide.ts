@@ -103,7 +103,7 @@ export function providerRecord(record: RecordRow, provider: Provider): RecordRow
 }
 
 export function policyRecord(plan: Plan, kind: "spf" | "dmarc", policy: Policy | null): RecordRow | null {
-  if (policy?.state !== "missing" || !policy.suggestion || (kind === "spf" && plan.delivery_mode === "relay")) return null;
+  if (!policy || !(policy.state === "missing" || (kind === "spf" && policy.state === "published")) || !policy.suggestion || (kind === "spf" && plan.delivery_mode === "relay")) return null;
   const relative = kind === "spf" ? "@" : "_dmarc";
   const owner = (kind === "spf" ? "" : "_dmarc.") + plan.domain + ".";
   if (policy.owner !== owner) return null;
@@ -126,7 +126,7 @@ export function wizardPolicyRows(plan: Plan, policies: Policies): (RecordRow & {
   return policyKinds.flatMap(kind => {
     const policy = policies[kind];
     const suggestion = policyRecord(plan, kind, policy);
-    if (suggestion) return [{...suggestion, status: "missing"}];
+    if (suggestion) return [{...suggestion, status: policy?.state === "published" ? "includeMissing" : "missing"}];
     const owner = (kind === "spf" ? "" : "_dmarc.") + plan.domain + ".";
     if (policy?.state !== "published" || policy.owner !== owner || policy.values.length !== 1) return [];
     return [{kind: "TXT", fqdn: owner, relative_name: kind === "spf" ? "@" : "_dmarc",

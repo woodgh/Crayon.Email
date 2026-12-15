@@ -290,6 +290,20 @@ impl DnsPlan {
             .iter()
             .chain(self.ownership.iter().map(|proof| &proof.record))
         {
+            let note = match record.kind {
+                "A" | "AAAA" => "Mail server address",
+                "MX" => "Incoming mail server and priority",
+                "TXT" if record.value.to_ascii_lowercase().starts_with("v=spf1") =>
+                    "SPF: authorized senders. Update the existing SPF TXT if present.",
+                "TXT" if record.value.to_ascii_lowercase().starts_with("v=dmarc1") =>
+                    "DMARC: policy for messages that fail sender authentication",
+                "TXT" if record.fqdn.contains("._domainkey.") => "DKIM: public signing key",
+                "TXT" if record.fqdn.starts_with("_rmail-verify.") => "Domain ownership verification",
+                _ => "DNS record",
+            };
+            zone.push_str("; ");
+            zone.push_str(note);
+            zone.push('\n');
             if let Some(name) = &record.relative_name {
                 zone.push_str(name);
             } else {
@@ -660,7 +674,7 @@ mod tests {
             }];
             assert_eq!(
                 plan.zone_file().unwrap(),
-                format!("$ORIGIN example.com.\n$TTL 3600\nkey IN TXT {expected}\n")
+                format!("$ORIGIN example.com.\n$TTL 3600\n; DNS record\nkey IN TXT {expected}\n")
             );
         }
         // 65,279 content octets and 256 length octets fill the RDATA field.

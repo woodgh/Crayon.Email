@@ -259,7 +259,7 @@ fn export_policy(
     let value = match inspection.state {
         rmail_dns::PolicyState::Missing => inspection.suggestion,
         rmail_dns::PolicyState::Published if inspection.values.len() == 1 =>
-            inspection.values.into_iter().next(),
+            inspection.suggestion.or_else(|| inspection.values.into_iter().next()),
         _ => None,
     };
     let Some(value) = value.filter(|value| inspection.owner == owner && value == expected) else {
@@ -296,15 +296,18 @@ async fn export_checked<S: Store>(
     };
     let settings = plan.settings.as_ref().ok_or(rmail_core::Error::Missing)?;
     let addresses: Vec<_> = settings.published_addresses().collect();
-    let allow_spf_suggestion = (plan.service_dns.is_some() || !addresses.is_empty())
-        && listeners.delivery.for_domain(&plan.domain) != rmail_core::DeliveryMode::Relay;
+    let allow_spf_suggestion = listeners.delivery.for_domain(&plan.domain) != rmail_core::DeliveryMode::Relay;
     let (_permit, resolver) = verification_resolver().await?;
     let (spf, dmarc) = tokio::try_join!(
         async {
             let Some(expected) = expected.spf else {
                 return Ok(None);
             };
-            let inspection = inspect_spf(resolver, &plan, &addresses).await;
+            let inspection = if allow_spf_suggestion {
+                inspect_spf(resolver, &plan, &addresses).await
+            } else {
+                rmail_dns::check_spf(resolver, &plan.domain, &[]).await
+            };
             if inspection.state == rmail_dns::PolicyState::Missing && !allow_spf_suggestion {
                 return Err(ApiError(axum::http::StatusCode::CONFLICT, "zone_policy_changed"));
             }
@@ -455,12 +458,38 @@ fn checked_direct_senders(
     Ok(published)
 }
 
+// Only extend straightforward allow-lists. Qualified exclusions, redirects and
+// other complex policies must retain their administrator-defined ordering.
+fn merge_shared_spf(record: &str, include: &str) -> Option<String> {
+    let mut terms: Vec<_> = record.split_ascii_whitespace().collect();
+    let all = terms.pop()?;
+    if !matches!(all.to_ascii_lowercase().as_str(), "-all" | "~all" | "?all") { return None; }
+    let senders = terms.get(1..)?;
+    if !senders.iter().all(|term| {
+        let term = term.trim_start_matches('+').to_ascii_lowercase();
+        !term.trim_end_matches('.').eq_ignore_ascii_case(include)
+            && ["ip4:", "ip6:", "include:"].iter().any(|prefix| term.starts_with(prefix))
+    }) { return None; }
+    // Each include costs a lookup. A nested policy must still respect the global DNS budget.
+    if senders.iter().filter(|s| s.to_ascii_lowercase().contains("include:")).count() >= 10 { return None; }
+    terms.extend([include, all]);
+    Some(terms.join(" "))
+}
+
 async fn inspect_spf(resolver: Option<&MailDns>, plan: &DnsPlan, addresses: &[std::net::IpAddr]) -> rmail_dns::PolicyInspection {
-    let mut result = rmail_dns::check_spf(resolver, &plan.domain, addresses).await;
-    if let Some(config) = &plan.service_dns {
-        if result.state == rmail_dns::PolicyState::Missing {
-            result.suggestion = Some(format!("v=spf1 include:_spf.{} -all", config.domain));
-        }
+    let service = plan.service_dns.as_ref().map_or("crayon.email", |config| config.domain.as_str());
+    let host = format!("_spf.{service}");
+    let (mut result, shared) = tokio::join!(
+        rmail_dns::check_spf(resolver, &plan.domain, addresses),
+        rmail_dns::check_spf(resolver, &host, &[]),
+    );
+    if shared.state == rmail_dns::PolicyState::Published && plan.domain != host {
+        let include = format!("include:{host}");
+        result.suggestion = match (result.state, result.values.as_slice()) {
+            (rmail_dns::PolicyState::Missing, _) => Some(format!("v=spf1 {include} -all")),
+            (rmail_dns::PolicyState::Published, [record]) => merge_shared_spf(record, &include),
+            _ => None,
+        };
     }
     result
 }
@@ -506,6 +535,17 @@ mod export_tests {
             values: Vec::new(),
             suggestion: value.map(str::to_owned),
         }
+    }
+
+    #[test]
+    fn shared_spf_preserves_existing_senders_and_qualifier() {
+        let include = "include:_spf.crayon.email";
+        let old = "v=spf1 include:_spf.mx.cloudflare.net ~all";
+        let merged = merge_shared_spf(old, include).unwrap();
+        assert_eq!(merged, "v=spf1 include:_spf.mx.cloudflare.net include:_spf.crayon.email ~all");
+        assert!(merge_shared_spf(&merged, include).is_none());
+        assert!(merge_shared_spf("v=spf1 -ip4:192.0.2.4 ~all", include).is_none());
+        assert!(merge_shared_spf("v=spf1 redirect=other.example", include).is_none());
     }
 
     #[test]
@@ -560,7 +600,7 @@ mod export_tests {
         }
         assert_eq!(
             plan.zone_file().unwrap(),
-            "$ORIGIN example.test.\n$TTL 3600\n@ IN TXT \"v=spf1 ip4:8.8.8.8 -all\"\n_dmarc IN TXT \"v=DMARC1; p=none\"\n"
+            "$ORIGIN example.test.\n$TTL 3600\n; SPF: authorized senders. Update the existing SPF TXT if present.\n@ IN TXT \"v=spf1 ip4:8.8.8.8 -all\"\n; DMARC: policy for messages that fail sender authentication\n_dmarc IN TXT \"v=DMARC1; p=none\"\n"
         );
     }
 
