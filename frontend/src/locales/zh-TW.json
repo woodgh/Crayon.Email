@@ -848,7 +848,7 @@
   "queueNoRetry": "不再重試",
   "queuePageRetry": "重試",
   "queueConfirmPageRetry": "要重試此頁中等待或失敗的 {count} 筆投遞嗎？",
-  "queueRetryNow": "立即重試",
+  "queueRetryNow": "重試",
   "queueCancelShort": "取消",
   "securityThisBrowser": "目前的瀏覽器",
   "spamRulesTitle": "垃圾郵件規則",

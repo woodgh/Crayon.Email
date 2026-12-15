@@ -48,6 +48,7 @@
 
 <script lang="ts">
   import Field from "../design/DesignTextField.svelte";
+  import ButtonGroup from "../design/DesignButtonGroup.svelte";
   import Button from "../design/DesignButton.svelte";
   import Badge from "../design/DesignBadge.svelte";
   import Card from "../design/DesignCard.svelte";
@@ -166,10 +167,10 @@
 
 {#snippet actions(entry: Entry)}
   {#if entry.state === "pending" || entry.state === "failed"}
-    <Button variant="secondary" size="small" disabled={busy} onclick={() => act(() => change(entry, "retry"))}>{t("queueRetryNow")}</Button>
-    {#if entry.state === "pending"}
+    <ButtonGroup borderless label={t("mailQueue")}>
+      <Button variant="plain" size="small" disabled={busy} onclick={() => act(() => change(entry, "retry"))}>{t("queueRetryNow")}</Button>
       <Button variant="plain" size="small" destructive disabled={busy} onclick={() => act(() => change(entry, "cancel"))}>{t("queueCancelShort")}</Button>
-    {/if}
+    </ButtonGroup>
   {/if}
 {/snippet}
 

@@ -848,7 +848,7 @@
   "queueNoRetry": "No more retries",
   "queuePageRetry": "Retry",
   "queueConfirmPageRetry": "Retry the {count} pending or failed deliveries on this page?",
-  "queueRetryNow": "Retry now",
+  "queueRetryNow": "Retry",
   "queueCancelShort": "Cancel",
   "securityThisBrowser": "This browser",
   "spamRulesTitle": "Spam rules",

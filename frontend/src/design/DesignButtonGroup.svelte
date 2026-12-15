@@ -1,9 +1,9 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
-  let { label, children }: { label: string; children: Snippet } = $props();
+  let { label, children, borderless = false }: { label: string; borderless?: boolean; children: Snippet } = $props();
 </script>
 
-<div class="button-group" role="group" aria-label={label}>
+<div class="button-group" class:borderless role="group" aria-label={label}>
   {@render children()}
 </div>
 
@@ -18,7 +18,8 @@
     border: 0;
     box-shadow: none;
   }
-  .button-group > :global(button.DesignButton + button.DesignButton) {
+  .button-group.borderless { border: 0; }
+  .button-group:not(.borderless) > :global(button.DesignButton + button.DesignButton) {
     border-inline-start: var(--size-border) solid var(--color-divider);
   }
   .button-group > :global(button:not(:first-child)) {

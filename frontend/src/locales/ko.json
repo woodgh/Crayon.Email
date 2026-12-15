@@ -848,7 +848,7 @@
   "queueNoRetry": "다시 시도 안 함",
   "queuePageRetry": "재시도",
   "queueConfirmPageRetry": "현재 페이지의 대기 또는 실패 항목 {count}건을 다시 발송할까요?",
-  "queueRetryNow": "지금 재시도",
+  "queueRetryNow": "재시도",
   "queueCancelShort": "취소",
   "securityThisBrowser": "지금 이 브라우저",
   "spamRulesTitle": "스팸 규칙",

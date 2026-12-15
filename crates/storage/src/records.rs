@@ -2040,7 +2040,7 @@ impl Records for Db<'_> {
         changed(
             self.0
                 .execute(
-                    "UPDATE delivery_queue SET state='cancelled' WHERE id=? AND state='pending'",
+                    "UPDATE delivery_queue SET state='cancelled' WHERE id=? AND state IN ('pending','failed')",
                     [id],
                 )
                 .db()?,

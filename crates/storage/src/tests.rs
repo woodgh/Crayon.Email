@@ -1089,7 +1089,12 @@ fn queue_controls_require_admin_and_cannot_cancel_inflight_work() {
         .unwrap();
     assert!(f.core.claim_delivery().unwrap().is_none());
     f.core.retry_delivery(&f.admin, jobs[1].id).unwrap();
-    assert_eq!(f.core.claim_delivery().unwrap().unwrap().attempt, 2);
+    let retry = f.core.claim_delivery().unwrap().unwrap();
+    assert_eq!(retry.attempt, 2);
+    let id = retry.id;
+    f.core.finish_delivery(retry, DeliveryOutcome::Permanent(550)).unwrap();
+    f.core.change_account_delivery(&f.admin, id, false).unwrap();
+    assert!(f.core.queue_entries(&f.admin, 0, 10).unwrap().iter().any(|entry| entry.id == id && entry.state == "cancelled"));
 }
 
 #[test]
