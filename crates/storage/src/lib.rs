@@ -704,7 +704,7 @@ impl LocalStore {
             if version < 75 {
                 tx.execute_batch(include_str!("../../../migrations/0075_signup_codes.sql"))?;
             }
-            if version < 76 {
+            if version < 77 {
                 let owners = tx.prepare(
                     "SELECT r.principal,d.id,d.name FROM registered_domains r
                      JOIN domains d ON d.id=r.domain JOIN principals p ON p.id=r.principal

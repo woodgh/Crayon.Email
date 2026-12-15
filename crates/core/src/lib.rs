@@ -313,6 +313,7 @@ pub trait Records: MailboxRecords + DraftRecords + SpamRecords + DestinationReco
     fn mailbox_invite(&self, digest: &[u8]) -> Result<(Id, Id)>;
     fn consume_mailbox_invite(&self, digest: &[u8], account: Id) -> Result<()>;
     fn account(&self, domain: Id, local: &str, verifier: &str, quota: i64) -> Result<Id>;
+    fn local_address_exists(&self, domain: Id, local: &str) -> Result<bool>;
     fn attach_personal_account(&self, principal: Id, domain: Id, local: &str) -> Result<Id>;
     fn principal_login(&self, principal: Id) -> Result<String>;
     fn record_web_mail_creator(&self, account: Id, actor: Id) -> Result<()>;
@@ -733,7 +734,11 @@ impl<S: Store> MailCore<S> {
             if db.domain_name(domain)? != previous {
                 return Err(Error::Conflict);
             }
-            db.edit_domain(actor, domain, &previous, &name, &description)
+            db.edit_domain(actor, domain, &previous, &name, &description)?;
+            if previous != name {
+                attach_matching_mailbox(db, actor, domain, &name)?;
+            }
+            Ok(())
         })
     }
 
@@ -1082,6 +1087,7 @@ pub fn attach_matching_mailbox(db: &dyn Records, owner: Id, domain: Id, name: &s
         Err(Error::Missing) => {}
         Err(error) => return Err(error),
     }
+    if db.local_address_exists(domain, &local)? { return Ok(None); }
     attach_mailbox(db, owner, domain, &local)?;
     Ok(Some(local))
 }

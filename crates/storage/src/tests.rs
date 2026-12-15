@@ -7373,10 +7373,15 @@ fn matching_signup_address_gets_a_mailbox_on_registration_and_upgrade() {
     f.core.delete_domain(&user, domain, "ducky.build").unwrap();
     let user = f.core.login(login, PASSWORD).unwrap();
     let old = f.core.create_domain(&user, "legacy.test", 0).unwrap();
+    f.core.edit_domain(&user, old, "legacy.test", "ducky.build", "").unwrap();
+    assert_eq!(f.core.domain_accounts(&user, old, 0, 10).unwrap().items[0].address, login);
+    f.core.delete_domain(&user, old, "ducky.build").unwrap();
+    let user = f.core.login(login, PASSWORD).unwrap();
+    let old = f.core.create_domain(&user, "legacy.test", 0).unwrap();
     drop(f.core);
     let db = Connection::open(f.dir.path().join("database/mailserver.db")).unwrap();
     db.execute("UPDATE domains SET name='ducky.build' WHERE id=?", [old]).unwrap();
-    db.pragma_update(None, "user_version", 75).unwrap();
+    db.pragma_update(None, "user_version", 76).unwrap();
     drop(db);
     let core = MailCore::new(LocalStore::start(f.dir.path()).unwrap());
     let accounts = core.domain_accounts(&user, old, 0, 10).unwrap().items;

@@ -1177,6 +1177,12 @@ impl Records for Db<'_> {
         }
         Ok(id)
     }
+    fn local_address_exists(&self, domain: Id, local: &str) -> Result<bool> {
+        self.0.query_row(
+            "SELECT EXISTS(SELECT 1 FROM local_addresses WHERE domain=? AND local=?)",
+            params![domain, local], |row| row.get(0),
+        ).db()
+    }
     fn attach_personal_account(&self, principal: Id, domain: Id, local: &str) -> Result<Id> {
         self.0
             .execute(
