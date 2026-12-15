@@ -144,6 +144,17 @@ export function sharedSpfRow(plan: Plan, policy: Policy | undefined) {
     policy: "spf", status: policy.state, statusKey: "spf_" + policy.state};
 }
 
+export function suggestedMailHost(plan: Plan, serverAdmin: boolean): string {
+  const saved = plan.settings?.hostname ?? "";
+  const service = plan.service_dns;
+  const localDefault = saved === "mail." + plan.domain;
+  if (!serverAdmin && service && service.domain !== plan.domain
+      && (!saved || (localDefault && !plan.settings?.ipv4 && !plan.settings?.ipv6))) {
+    return service.mx;
+  }
+  return saved;
+}
+
 export function zoneExportIssues(plan: Plan, rows: RecordRow[]): string[] {
   const issues: string[] = [];
   if (!rows.some(row => row.relative_name === "@")) issues.push("dnsExportNeedsSpf");

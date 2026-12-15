@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { sharedSpfRow, zoneExportIssues, overviewDnsRows, overviewPolicyRows, wizardPolicyRows, copyRecords, inboundGuidance, providerRecord, setupGuide } from "../src/domains/setupGuide.ts";
+import { suggestedMailHost, sharedSpfRow, zoneExportIssues, overviewDnsRows, overviewPolicyRows, wizardPolicyRows, copyRecords, inboundGuidance, providerRecord, setupGuide } from "../src/domains/setupGuide.ts";
 
 test("the handoff uses the selected language, zone ownership and inspected policies", () => {
   const ko = JSON.parse(readFileSync(new URL("../src/locales/ko.json", import.meta.url)));
@@ -182,4 +182,12 @@ test("operator SPF is a separate _spf row and the apex needs no self-include", (
   assert.equal(sharedSpfRow(plan, shared).relative_name, "_spf");
   assert.equal(sharedSpfRow(plan, shared).value, value);
   assert.equal(sharedSpfRow(plan, undefined), null);
+});
+
+test("existing tenant defaults without addresses pick up the shared MX on generation", () => {
+  const plan = {domain:"ducky.build", settings:{hostname:"mail.ducky.build"}, service_dns:{domain:"crayon.email", mx:"mail.crayon.email"}};
+  assert.equal(suggestedMailHost(plan, false), "mail.crayon.email");
+  assert.equal(suggestedMailHost(plan, true), "mail.ducky.build");
+  assert.equal(suggestedMailHost({...plan, settings:{...plan.settings, ipv4:"192.0.2.1"}}, false), "mail.ducky.build");
+  assert.equal(suggestedMailHost({...plan, settings:{hostname:"custom.ducky.build"}}, false), "custom.ducky.build");
 });

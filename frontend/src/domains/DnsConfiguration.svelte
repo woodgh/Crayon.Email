@@ -15,7 +15,7 @@
   import HeadingLabel from "../design/Widgets/HeadingLabel.svelte";
   import PageTitle from "../design/Widgets/PageTitle.svelte";
   import {spfConfirmations,isConfirmed,confirmSenders} from "./spfConfirmation";
-  import { sharedSpfRow, zoneExportIssues, wizardPolicyRows, overviewDnsRows, guides, recordResult, inboundGuidance, publishedMxResult, policyKinds, providerRecord, setupGuide, type Provider } from "./setupGuide";
+  import { suggestedMailHost, sharedSpfRow, zoneExportIssues, wizardPolicyRows, overviewDnsRows, guides, recordResult, inboundGuidance, publishedMxResult, policyKinds, providerRecord, setupGuide, type Provider } from "./setupGuide";
   import { verificationHelp } from "./verification";
   import { copyText } from "../services/clipboard";
   import { onMount, untrack } from "svelte";
@@ -44,7 +44,7 @@
     busy: boolean;
   } = $props();
   let plan = $state(untrack(() => initial));
-  let hostname = $state(untrack(() => plan.settings?.hostname ?? ""));
+  let hostname = $state(untrack(() => suggestedMailHost(plan, serverAdmin)));
   let ipv4 = $state(untrack(() => plan.settings?.ipv4 ?? ""));
   let ipv6 = $state(untrack(() => plan.settings?.ipv6 ?? ""));
   let confirmedFor = $state(
@@ -120,7 +120,7 @@
       .map((record) => record.value),
   );
   let statusDialog = $state<Dialog>();
-  let selectedIssue = $state<{record: string; statusKey: string; help?: string; isOwnership: boolean} | null>(null);
+  let selectedIssue = $state<{record: string; statusKey: string; help?: string; suggested?: RecordRow; isOwnership: boolean} | null>(null);
   let verifying = $state(false);
   const endpoint = $derived("domains/" + domainId + "/dns");
   function resultFor(record: RecordRow) {
@@ -294,7 +294,7 @@
     </div>
     </header>
     {#if exportAttempted && exportIssues.length}
-      <ul role="alert">{#each exportIssues as issue}<li>{t(issue)}</li>{/each}</ul>
+      <ul role="alert">{#each exportIssues as issue}<li>{t(issue === "dnsExportNeedsAddress" && !serverAdmin ? "dnsTenantMxHelp" : issue)}</li>{/each}</ul>
     {/if}
     <DnsProviderGuide {t} bind:selected={provider} />
     <DnsResultTable label={t("dnsRecordsHeading")}
@@ -308,22 +308,26 @@
           {@const checking = verifying || (policyRow?.policy === "spf" && checkingPolicies.spf) || (policyRow?.policy === "dmarc" && checkingPolicies.dmarc)}
           {@const state = checking ? "verifying" : isOwnership ? (ownershipStatus || (ownership?.verified_at != null ? "verified" : "pending")) : policyRow?.status ?? result?.status ?? "pending"}
           {@const statusKey = (!checking && policyRow?.statusKey) || ("dns_" + state)}
+          {@const sourcePolicy = record.relative_name === "_spf" ? spf?.shared : spf}
+          {@const suggested = !checking && policyRow?.policy === "spf" && raw.value && raw.value === sourcePolicy?.suggestion ? record : undefined}
           {@const subtype = isOwnership ? t("dnsOwnership") : policyRow?.policy?.toUpperCase()}
           {@const recordLabel = [record.kind, subtype, record.fqdn].filter(Boolean).join(" · ")}
           {@const help = isOwnership ? "dnsOwnershipHelp" : policyRow ? undefined : verificationHelp(record.kind, state, result?.conflict)}
           {@const success = state === "verified" || state === "published"}
+          {@const tenantSpf = !serverAdmin && policyRow?.policy === "spf" && !success}
+          {@const actionLabel = suggested ? t("dnsRegistrationGuide") : t("wizardStatus")}
           <tr>
             <td>
-              <button class="record-status" class:success type="button" aria-haspopup="dialog"
-                aria-label={recordLabel + " · " + t(statusKey)}
+              <button class="record-status" class:success class:guide={tenantSpf} type="button" aria-haspopup="dialog"
+                aria-label={recordLabel + " · " + (tenantSpf ? actionLabel + " · " : "") + t(statusKey)}
                 onclick={() => {
-                  selectedIssue = {record: recordLabel, statusKey, help, isOwnership};
+                  selectedIssue = {record: recordLabel, statusKey, help, suggested, isOwnership};
                   statusDialog?.open();
-                }}>{success ? "✓" : "!"}</button>
+                }}>{success ? "✓" : tenantSpf ? actionLabel : "!"}</button>
             </td>
             <td>{record.kind}{subtype ? " · " + subtype : ""}</td>
-            {#each [record.fqdn, record.relative_name, record.value] as value}
-              <td>{#if value}<Button size="small" variant="plain" icon="copy" onclick={() => copy(value)}>{value}</Button>
+            {#each [record.fqdn, record.relative_name, record.value] as value, column}
+              <td>{#if column === 2 && suggested}<small>{t("dnsSuggestedValue")}</small>{/if}{#if value}<Button size="small" variant="plain" icon="copy" onclick={() => copy(value)}>{value}</Button>
                 {:else if value === record.value}—{:else}{t(value === null ? "dnsExternal" : "dnsLeaveEmpty")}{/if}</td>
             {/each}
             <td>{plan.ttl_seconds}</td><td>{record.priority ?? "—"}</td>
@@ -334,7 +338,16 @@
     <Dialog bind:this={statusDialog} compact label={t("wizardStatus")} doneLabel={t("closeMenu")}>
       {#if selectedIssue}
         <strong>{selectedIssue.record}</strong>
-        <p>{t(selectedIssue.statusKey)}</p>
+        {#if selectedIssue.suggested}
+          {@const entry = selectedIssue.suggested}
+          <p>{t("dnsPublishSpfHelp")}</p>
+          <dl>
+            <dt>{t("dnsRelative")}</dt><dd><code>{entry.relative_name || t("dnsLeaveEmpty")}</code></dd>
+            <dt>{t("dnsSuggestedValue")}</dt><dd><Button size="small" variant="plain" icon="copy" onclick={() => copy(entry.value)}>{entry.value}</Button></dd>
+          </dl>
+        {:else}
+          <p>{t(selectedIssue.statusKey)}</p>
+        {/if}
         {#if selectedIssue.help}<p>{t(selectedIssue.help)}</p>{/if}
         {#if selectedIssue.isOwnership}
           {#if ownership?.verified_at}<p>{t("dnsLastOwnership")} · {new Date(ownership.verified_at * 1000).toLocaleString(lang)}</p>{/if}
@@ -464,6 +477,13 @@
     color: var(--color-warning);
   }
   .record-status { border: 0; cursor: pointer; font: inherit; font-weight: bold; }
+  .record-status.guide {
+    padding-inline: var(--space-sm);
+    border-radius: var(--radius-sm);
+    background: var(--color-neutral-soft);
+    color: var(--color-on-neutral-soft);
+    white-space: nowrap;
+  }
   .record-status.success { color: var(--color-success); background: color-mix(in srgb, var(--color-success) 14%, transparent); }
 
   .record {
