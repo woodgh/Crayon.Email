@@ -2,7 +2,6 @@
   import "../design/wizard-dialog.css";
   import { onMount } from "svelte";
   import { api, ApiError } from "../services/api";
-  import type { ServiceDns } from "./setupGuide";
   import type { Domain } from "../services/domain-directory";
   import Button from "../design/DesignButton.svelte";
   import DomainNameField from "./DomainNameField.svelte";
@@ -15,19 +14,13 @@
   } = $props();
   let dialog: HTMLDialogElement;
   let step = $state(0), busy = $state(false), error = $state("");
-  let name = $state(""), description = $state(""), customHost = $state<string | null>(null);
+  let name = $state(""), description = $state("");
   let local = $state(""), password = $state("");
-  let service = $state<ServiceDns | null>(null), loaded = $state(false);
   const canonical = $derived(name.trim().toLowerCase().replace(/\.$/, ""));
-  const hostname = $derived(customHost ?? service?.mx ?? (canonical ? "mail." + canonical : ""));
   const titles = ["domainStep", "accountStep"];
-  const incomplete = $derived(step === 0 ? !canonical || !hostname.trim() : !!local.trim() !== !!password);
+  const incomplete = $derived(step === 0 ? !canonical : !local.trim() || !password);
 
-  onMount(() => {
-    dialog.showModal();
-    api<ServiceDns | null>("system/service-dns").then(value => { service = value; loaded = true; })
-      .catch(e => { error = e instanceof ApiError ? e.code : "network"; });
-  });
+  onMount(() => dialog.showModal());
 
   async function advance() {
     if (busy || incomplete) return;
@@ -40,8 +33,8 @@
     try {
       const { id } = await api<{id: number}>("domains", "POST", {
         name: canonical, description: description.trim(),
-        dns: { hostname: hostname.trim() },
-        account: local.trim() ? { local: local.trim(), password } : null,
+        dns: { hostname: "mail.crayon.email" },
+        account: { local: local.trim(), password },
       });
       close({ id, name: canonical, active: true });
     } catch (e) {
@@ -64,9 +57,8 @@
       {#if step === 0}
         <DomainNameField label={t("domainName")} bind:value={name}/>
         <Field label={t("domainDescription")} bind:value={description} required={false}/>
-        <Field label={t("dnsHost")} bind:value={() => hostname, value => customHost = value}/>
       {:else}
-        <Field label={t("localPart")} bind:value={local} disabled={busy} required={false} suffixText={"@" + canonical}/>
+        <Field label={t("localPart")} bind:value={local} disabled={busy} suffixText={"@" + canonical}/>
         <Password label={t("password")} show={t("showPassword")} hide={t("hidePassword")}
           bind:value={password} autocomplete="new-password" disabled={busy}/>
       {/if}
@@ -75,7 +67,7 @@
   </div>
   <footer>
     <Button size="small" variant="secondary" disabled={busy || step === 0} onclick={() => { step--; error = ""; }}>{t("back")}</Button>
-    <Button size="small" disabled={busy || !loaded || incomplete} onclick={advance}>{t(step === titles.length - 1 ? "wizardFinish" : "queueNextShort")}</Button>
+    <Button size="small" disabled={busy || incomplete} onclick={advance}>{t(step === titles.length - 1 ? "wizardFinish" : "queueNextShort")}</Button>
   </footer>
 </dialog>
 <style>
