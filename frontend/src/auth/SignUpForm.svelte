@@ -20,16 +20,9 @@
   const MIN = 12;
   let email = $state(""),
     password = $state("");
-  let challenge = $state(""), code = $state("");
-  async function sendCode() {
-    const result = await api<{ challenge: string }>("signup/code", "POST", { login: email.trim().toLowerCase() });
-    challenge = result.challenge;
-    code = "";
-  }
   async function submit() {
     const name = email.trim().toLowerCase();
-    if (!challenge) return sendCode();
-    await api("signup", "POST", { login: name, password, challenge, code });
+    await api("signup", "POST", { login: name, password });
     const secret = password;
     password = "";
     await done(name, secret);
@@ -37,18 +30,13 @@
 </script>
 
 <form onsubmit={(e) => { e.preventDefault(); void act(submit); }}>
-  <Field label={t("contactEmail")} bind:value={email} type="email" autocomplete="email" disabled={busy || !!challenge}/>
-  {#if challenge}
-    <Field label={t("signupCodeLabel")} hint={t("signupCodeHint")} bind:value={code} inputmode="numeric" autocomplete="one-time-code" disabled={busy}/>
-  {:else}
+  <Field label={t("contactEmail")} bind:value={email} type="email" autocomplete="email" disabled={busy}/>
   <Password label={t("password")} show={t("showPassword")} hide={t("hidePassword")} bind:value={password}
     autocomplete="new-password" disabled={busy}>
     {#snippet hint()}<PasswordRule value={password} min={MIN} text={t("passwordHint")}/>{/snippet}
   </Password>
-  {/if}
   <Button type="submit" size="large" width="fill"
-    disabled={busy || !email.trim() || [...password].length < MIN || (!!challenge && !/^\d{6}$/.test(code))}>{t(busy ? "loading" : challenge ? "signUp" : "forwardSendCode")}</Button>
-  {#if challenge}<Button disabled={busy} onclick={() => act(sendCode)}>{t("forwardSendCode")}</Button>{/if}
+    disabled={busy || !email.trim() || [...password].length < MIN}>{t(busy ? "loading" : "signUp")}</Button>
   <a class="back-link" href={busy ? undefined : "/"} aria-disabled={busy}
     onclick={event => { event.preventDefault(); if (!busy) back(); }}>{t("backToSignIn")}</a>
 </form>

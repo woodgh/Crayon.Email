@@ -17,39 +17,12 @@ use std::net::SocketAddr;
 struct Signup {
     login: String,
     password: String,
-    challenge: String,
-    code: String,
-}
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct StartSignup { login: String }
-
-async fn start<S: Store>(
-    State(core): State<MailCore<S>>,
-    ConnectInfo(peer): ConnectInfo<SocketAddr>, data: Payload<StartSignup>,
-) -> Api<Json<Value>> {
-    let email = payload(data)?.login;
-    if !rmail_net::allow_signup_mail(peer.ip()) {
-        return Err(ApiError(StatusCode::TOO_MANY_REQUESTS, "signup_throttled"));
-    }
-    work(move || {
-        let challenge = rmail_core::SessionToken::generate();
-        let nonce = rmail_core::SessionToken::generate().digest();
-        let value = u64::from_le_bytes(nonce[..8].try_into().expect("eight bytes"));
-        let code = format!("{:06}", value % 1_000_000);
-        core.send_signup_code(&email, &challenge, &code).map_err(|error| match error {
-            Error::SendingLimit => ApiError(StatusCode::TOO_MANY_REQUESTS, "signup_throttled"),
-            other => other.into(),
-        })?;
-        Ok(Json(json!({ "challenge": challenge.bearer() })))
-    }).await
 }
 pub fn routes<S: Store>() -> Router<MailCore<S>> {
     Router::new()
         .route("/api/domains/{domain}/mailbox-invites", post(issue_invite::<S>))
         .route("/api/mailbox-invites/domain", post(invite_domain::<S>))
         .route("/api/mailbox-invites/redeem", post(redeem_invite::<S>))
-        .route("/api/signup/code", post(start::<S>))
         .route("/api/signup", get(state::<S>).post(sign_up::<S>))
         .route("/api/system/users/details", get(details::<S>))
         .route("/api/system/users/{id}", axum::routing::put(set_enabled::<S>).delete(delete_user::<S>))
@@ -66,13 +39,12 @@ async fn sign_up<S: Store>(
     let request = payload(data)?;
     work(move || {
         let tenant = rmail_net::signup_attempt(peer.ip(), || {
-            core.complete_signup(&request.login, &request.password, &rmail_core::SessionToken::from_bearer(request.challenge), &request.code)
+            core.sign_up(&request.login, &request.password)
         })
         .map_err(|error| match error {
             rmail_net::PasswordAttemptError::Throttled => {
                 ApiError(StatusCode::TOO_MANY_REQUESTS, "signup_throttled")
             }
-            rmail_net::PasswordAttemptError::Core(Error::Authentication) => ApiError(StatusCode::BAD_REQUEST, "signupCodeInvalid"),
             rmail_net::PasswordAttemptError::Core(Error::Denied) => {
                 ApiError(StatusCode::FORBIDDEN, "signup_closed")
             }

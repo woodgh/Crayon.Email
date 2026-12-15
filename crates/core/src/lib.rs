@@ -266,10 +266,6 @@ pub trait Records: MailboxRecords + DraftRecords + SpamRecords + DestinationReco
     ) -> Result<()>;
     fn principal(&self, digest: &[u8]) -> Result<Id>;
     fn revoke(&self, digest: &[u8]) -> Result<()>;
-    fn save_signup_code(&self, email: &str, challenge: &[u8], verifier: &[u8]) -> Result<()>;
-    fn consume_signup_code(&self, email: &str, challenge: &[u8], verifier: &[u8]) -> Result<bool>;
-    fn verified_signup_domain(&self, domain: &str) -> Result<bool>;
-    fn signup_mail_owner(&self) -> Result<Id>;
     fn server_admin(&self, principal: Id) -> Result<bool>;
     fn domain_admin(&self, principal: Id, domain: Id) -> Result<bool>;
     fn grant(&self, actor: Id, principal: Id, domain: Id) -> Result<()>;
