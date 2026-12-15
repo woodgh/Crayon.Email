@@ -1,4 +1,5 @@
 {
+  "resetShort": "重設",
   "userResetImpact": "永久刪除一般使用者的帳戶、網域、郵件和附件。管理員資料將保留。",
   "userReset": "重設使用者資料",
   "userResetPrompt": "永久刪除一般使用者的帳戶、網域、郵件和附件？管理員資料將保留。",

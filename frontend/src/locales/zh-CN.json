@@ -1,4 +1,5 @@
 {
+  "resetShort": "重置",
   "userResetImpact": "永久删除普通用户的账户、域名、邮件和附件。管理员数据将保留。",
   "userReset": "重置用户数据",
   "userResetPrompt": "永久删除普通用户的账户、域名、邮件和附件？管理员数据将保留。",

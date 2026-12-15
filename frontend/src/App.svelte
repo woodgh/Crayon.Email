@@ -386,6 +386,16 @@
       screen = "invite";
       return;
     }
+    const savedPage: PageLocation | null = history.state?.mailPage;
+    if (savedPage && !ssoError && !setupRequired) {
+      try {
+        await enter(savedPage);
+        return;
+      } catch (e) {
+        if (!(e instanceof ApiError && e.status === 401)) throw e;
+        roles = null;
+      }
+    }
     screen = ssoError ? "login" : "landing";
     if (ssoError) error = ssoError in resources.en ? ssoError : "sso_failed";
   }

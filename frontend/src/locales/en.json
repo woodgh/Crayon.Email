@@ -1,4 +1,5 @@
 {
+  "resetShort": "Reset",
   "userResetImpact": "Permanently deletes registered users, their domains, mail and attachments. Administrator-owned data is preserved.",
   "userReset": "Reset user data",
   "userResetPrompt": "Permanently delete registered users, their domains, mail and attachments? Administrator-owned data is preserved.",

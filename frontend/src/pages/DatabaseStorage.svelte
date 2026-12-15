@@ -170,13 +170,6 @@
         <Button variant="plain" onclick={() => { usage = readUsage(); }}>{t("retry")}</Button>
       {/await}
     </section>
-    <DangerZone title={t("domainDangerZone")}>
-      <div class="reset-action">
-        <p>{t("userResetImpact")}</p>
-        <Button variant="danger" disabled={checking || migrating || resetting} onclick={() => { resetMessage = ""; resetDialog.open(); }}>{t("userReset")}</Button>
-      {#if resetMessage}<p role="status">{t(resetMessage)}</p>{/if}
-      </div>
-    </DangerZone>
     {#if target !== "sqlite"}
       <form onsubmit={event => { event.preventDefault(); void check(); }}>
         {#if target === "postgres"}
@@ -202,14 +195,22 @@
     {:else if active !== "sqlite"}
       <div class="form-actions"><Button disabled={checking || migrating} onclick={check}>{t("saveShort")}</Button></div>
     {/if}
+    <DangerZone title={t("domainDangerZone")}>
+      <div class="reset-action">
+        <p>{t("userResetImpact")}</p>
+        <Button variant="danger" disabled={checking || migrating || resetting} onclick={() => { resetMessage = ""; resetDialog.open(); }}>{t("userReset")}</Button>
+      {#if resetMessage}<p role="status">{t(resetMessage)}</p>{/if}
+      </div>
+    </DangerZone>
   </div>
 </Card>
 
 <Dialog bind:this={resetDialog} compact headingIcon="warning" label={t("userReset")} doneLabel={t("closeMenu")}>
   <p>{t("userResetPrompt")}</p>
   {#if resetMessage}<p role="alert">{t(resetMessage)}</p>{/if}
-  <div class="form-actions"><Button disabled={resetting} onclick={() => resetDialog.close()}>{t("cancelEdit")}</Button>
-    <Button variant="danger" disabled={resetting} onclick={resetUsers}>{t("userReset")}</Button></div>
+  <div class="form-actions">
+    <Button variant="plain" destructive disabled={resetting} onclick={resetUsers}>{t("resetShort")}</Button>
+  </div>
 </Dialog>
 <Dialog bind:this={statusDialog} compact label={t("dbCheck")} doneLabel={t("closeMenu")}>
   <p role="status" aria-atomic="true">{t(checking ? "dbCheckPending" : result)}</p>
