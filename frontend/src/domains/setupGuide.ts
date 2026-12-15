@@ -127,7 +127,7 @@ export function wizardPolicyRows(plan: Plan, policies: Policies): (RecordRow & {
   return policyKinds.flatMap(kind => {
     const policy = policies[kind];
     const suggestion = policyRecord(plan, kind, policy);
-    if (suggestion) return [{...suggestion, status: policy?.state === "published" ? "includeMissing" : "missing"}];
+    if (suggestion) return [{...suggestion, status: policy?.state === "published" ? "servicePolicyDiffers" : "missing"}];
     const owner = (kind === "spf" ? "" : "_dmarc.") + plan.domain + ".";
     if (policy?.state !== "published" || policy.owner !== owner || policy.values.length !== 1) return [];
     return [{kind: "TXT", fqdn: owner, relative_name: kind === "spf" ? "@" : "_dmarc",

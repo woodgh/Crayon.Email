@@ -56,6 +56,7 @@
   "serviceDomain": "운영 도메인",
   "serviceDnsHelp": "운영 DNS의 _spf 호스트에 실제 발송 경로를 허용하는 SPF TXT를 먼저 게시하세요. 메일 서버 호스트 이름은 신규 도메인의 기본 MX로 사용됩니다.",
   "serviceSpfHelp": "기존 SPF가 있으면 all 앞에 다음 항목을 추가하세요. SPF TXT는 하나만 유지하세요.",
+  "dns_servicePolicyDiffers": "게시된 SPF가 서비스 권장값과 다릅니다",
   "dns_includeMissing": "서비스 include 없음",
   "users": "사용자",
   "storageMenu": "스토리지",

@@ -296,7 +296,9 @@ async fn export_checked<S: Store>(
         work(move || Ok((core.dns_plan(&session, domain)?, core.admin_roles(&session)?.server_admin, session))).await?
     };
     let settings = plan.settings.as_ref().ok_or(rmail_core::Error::Missing)?;
-    let addresses: Vec<_> = settings.published_addresses().collect();
+    let addresses: Vec<_> = if allows_direct_spf(&plan, admin) {
+        settings.published_addresses().collect()
+    } else { Vec::new() };
     let allow_spf_suggestion = listeners.delivery.for_domain(&plan.domain) != rmail_core::DeliveryMode::Relay;
     let (_permit, resolver) = verification_resolver().await?;
     let (spf, dmarc) = tokio::try_join!(
@@ -305,7 +307,16 @@ async fn export_checked<S: Store>(
                 return Ok(None);
             };
             let inspection = if allow_spf_suggestion {
-                inspect_spf(resolver, &plan, &addresses).await.0
+                let (policy, shared) = inspect_spf(resolver, &plan, &addresses).await;
+                if !allows_direct_spf(&plan, admin) && plan.domain != service_domain(&plan) {
+                    if shared.state != rmail_dns::PolicyState::Published {
+                        return Err(ApiError(axum::http::StatusCode::CONFLICT, "zone_lookup_failed"));
+                    }
+                    if expected != format!("v=spf1 include:_spf.{} -all", service_domain(&plan)) {
+                        return Err(ApiError(axum::http::StatusCode::CONFLICT, "zone_policy_changed"));
+                    }
+                }
+                policy
             } else {
                 rmail_dns::check_spf(resolver, &plan.domain, &[]).await
             };
@@ -470,26 +481,23 @@ fn checked_direct_senders(
     Ok(published)
 }
 
-// Only extend straightforward allow-lists. Qualified exclusions, redirects and
-// other complex policies must retain their administrator-defined ordering.
-fn merge_shared_spf(record: &str, include: &str) -> Option<String> {
-    let mut terms: Vec<_> = record.split_ascii_whitespace().collect();
-    let all = terms.pop()?;
-    if !matches!(all.to_ascii_lowercase().as_str(), "-all" | "~all" | "?all") { return None; }
-    let senders = terms.get(1..)?;
-    if !senders.iter().all(|term| {
-        let term = term.trim_start_matches('+').to_ascii_lowercase();
-        !term.trim_end_matches('.').eq_ignore_ascii_case(include)
-            && ["ip4:", "ip6:", "include:"].iter().any(|prefix| term.starts_with(prefix))
-    }) { return None; }
-    // Each include costs a lookup. A nested policy must still respect the global DNS budget.
-    if senders.iter().filter(|s| s.to_ascii_lowercase().contains("include:")).count() >= 10 { return None; }
-    terms.extend([include, all]);
-    Some(terms.join(" "))
+fn hosted_spf_suggestion(policy: &rmail_dns::PolicyInspection, host: &str) -> Option<String> {
+    let expected = format!("v=spf1 include:{host} -all");
+    match (policy.state, policy.values.as_slice()) {
+        (rmail_dns::PolicyState::Missing, _) => Some(expected),
+        (rmail_dns::PolicyState::Published, [current]) if current != &expected => Some(expected),
+        _ => None,
+    }
 }
 
 fn service_domain(plan: &DnsPlan) -> &str {
     plan.service_dns.as_ref().map_or("crayon.email", |config| config.domain.as_str())
+}
+
+// Hosted subscribers inherit the shared SPF. Their inbound MX addresses are not
+// evidence of which IPs send outbound mail, even when shared DNS is unavailable.
+fn allows_direct_spf(plan: &DnsPlan, admin: bool) -> bool {
+    admin && (plan.service_dns.is_none() || plan.domain == service_domain(plan))
 }
 
 fn ip_only_policy(value: &str) -> bool {
@@ -519,12 +527,7 @@ async fn inspect_spf(resolver: Option<&MailDns>, plan: &DnsPlan, addresses: &[st
                 .filter(|value| ip_only_policy(value));
         }
     } else if shared.state == rmail_dns::PolicyState::Published && plan.domain != host {
-        let include = format!("include:{host}");
-        result.suggestion = match (result.state, result.values.as_slice()) {
-            (rmail_dns::PolicyState::Missing, _) => Some(format!("v=spf1 {include} -all")),
-            (rmail_dns::PolicyState::Published, [record]) => merge_shared_spf(record, &include),
-            _ => None,
-        };
+        result.suggestion = hosted_spf_suggestion(&result, &host);
     }
     (result, shared)
 }
@@ -551,6 +554,9 @@ async fn spf<S: Store>(
     let senders = if requested.is_empty() {
         requested
     } else {
+        if !allows_direct_spf(&plan, admin) {
+            return Err(rmail_core::Error::Invalid.into());
+        }
         let settings = plan.settings.as_ref().ok_or(rmail_core::Error::Invalid)?;
         if listeners.delivery.for_domain(&plan.domain) == rmail_core::DeliveryMode::Relay {
             return Err(rmail_core::Error::Invalid.into());
@@ -582,14 +588,19 @@ mod export_tests {
     }
 
     #[test]
-    fn shared_spf_preserves_existing_senders_and_qualifier() {
-        let include = "include:_spf.crayon.email";
-        let old = "v=spf1 include:_spf.mx.cloudflare.net ~all";
-        let merged = merge_shared_spf(old, include).unwrap();
-        assert_eq!(merged, "v=spf1 include:_spf.mx.cloudflare.net include:_spf.crayon.email ~all");
-        assert!(merge_shared_spf(&merged, include).is_none());
-        assert!(merge_shared_spf("v=spf1 -ip4:192.0.2.4 ~all", include).is_none());
-        assert!(merge_shared_spf("v=spf1 redirect=other.example", include).is_none());
+    fn hosted_domains_export_one_service_policy_regardless_of_previous_senders() {
+        let host = "_spf.crayon.email";
+        let expected = "v=spf1 include:_spf.crayon.email -all";
+        let missing = check(PolicyState::Missing, "latchy.app.", None);
+        assert_eq!(hosted_spf_suggestion(&missing, host).as_deref(), Some(expected));
+        let mut old = check(PolicyState::Published, "reclips.app.", None);
+        old.values.push("v=spf1 ip4:115.68.220.120 include:_spf.mx.cloudflare.net include:_spf.crayon.email ~all".into());
+        old.suggestion = hosted_spf_suggestion(&old, host);
+        let exported = export_policy(expected, "reclips.app.", "@", old).ok().unwrap();
+        assert_eq!(exported.value, expected);
+        let mut current = check(PolicyState::Published, "reclips.app.", None);
+        current.values.push(expected.into());
+        assert!(hosted_spf_suggestion(&current, host).is_none());
     }
 
     #[test]

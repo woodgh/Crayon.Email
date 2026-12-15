@@ -56,6 +56,7 @@
   "serviceDomain": "Service domain",
   "serviceDnsHelp": "First publish an SPF TXT record authorizing your outbound senders at _spf under the service domain. The mail hostname is the default MX for new domains.",
   "serviceSpfHelp": "Add this mechanism before all in your existing SPF policy. Keep a single SPF TXT record.",
+  "dns_servicePolicyDiffers": "Published SPF differs from the service policy",
   "dns_includeMissing": "Service include missing",
   "users": "Users",
   "storageMenu": "Storage",

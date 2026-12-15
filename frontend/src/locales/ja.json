@@ -56,6 +56,7 @@
   "serviceDomain": "運営ドメイン",
   "serviceDnsHelp": "運営ドメインの _spf に送信元を許可する SPF TXT を公開してください。メールホスト名は新規ドメインの既定の MX です。",
   "serviceSpfHelp": "既存の SPF の all の前に追加してください。SPF TXT は一つだけにしてください。",
+  "dns_servicePolicyDiffers": "公開済み SPF がサービスの推奨値と異なります",
   "dns_includeMissing": "サービス include なし",
   "users": "ユーザー",
   "storageMenu": "ストレージ",

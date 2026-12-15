@@ -121,7 +121,7 @@
       .map((record) => record.value),
   );
   let statusDialog = $state<Dialog>();
-  let selectedIssue = $state<{record: string; statusKey: string; help?: string; suggested?: RecordRow; isOwnership: boolean} | null>(null);
+  let selectedIssue = $state<{record: string; statusKey: string; help?: string; suggested?: RecordRow; published?: string; isOwnership: boolean} | null>(null);
   let verifying = $state(false);
   const endpoint = $derived("domains/" + domainId + "/dns");
   function resultFor(record: RecordRow) {
@@ -324,7 +324,7 @@
               <button class="record-status" class:success class:guide={tenantSpf} type="button" aria-haspopup="dialog"
                 aria-label={recordLabel + " · " + t(statusKey)} title={t(statusKey)}
                 onclick={() => {
-                  selectedIssue = {record: recordLabel, statusKey, help, suggested, isOwnership};
+                  selectedIssue = {record: recordLabel, statusKey, help, suggested, published: suggested ? sourcePolicy?.values[0] : undefined, isOwnership};
                   statusDialog?.open();
                 }}>
                 {#if success}✓{:else if tenantSpf}<Icon name={suggested || checking || state === "pending" || state === "missing" ? "clock" : "search"}/>{:else}!{/if}
@@ -348,6 +348,7 @@
           <p>{t("dnsPublishSpfHelp")}</p>
           <dl>
             <dt>{t("dnsRelative")}</dt><dd><code>{entry.relative_name || t("dnsLeaveEmpty")}</code></dd>
+            {#if selectedIssue.published}<dt>{t("dnsObservedTxt")}</dt><dd><code>{selectedIssue.published}</code></dd>{/if}
             <dt>{t("dnsSuggestedValue")}</dt><dd><Button size="small" variant="plain" icon="copy" onclick={() => copy(entry.value)}>{entry.value}</Button></dd>
           </dl>
         {:else}

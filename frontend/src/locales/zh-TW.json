@@ -56,6 +56,7 @@
   "serviceDomain": "服務網域",
   "serviceDnsHelp": "請先在服務網域的 _spf 發布允許實際寄件來源的 SPF TXT。郵件主機名稱用作新網域的預設 MX。",
   "serviceSpfHelp": "在既有 SPF 的 all 之前加入此項，僅保留一筆 SPF TXT。",
+  "dns_servicePolicyDiffers": "已發佈的 SPF 與服務建議值不同",
   "dns_includeMissing": "缺少服務 include",
   "users": "使用者",
   "storageMenu": "儲存空間",

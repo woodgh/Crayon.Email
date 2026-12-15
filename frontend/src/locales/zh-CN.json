@@ -56,6 +56,7 @@
   "serviceDomain": "服务域名",
   "serviceDnsHelp": "请先在服务域名的 _spf 发布允许实际发信源的 SPF TXT。邮件主机名用作新域名的默认 MX。",
   "serviceSpfHelp": "在现有 SPF 的 all 之前添加此项，仅保留一条 SPF TXT。",
+  "dns_servicePolicyDiffers": "已发布的 SPF 与服务建议值不同",
   "dns_includeMissing": "缺少服务 include",
   "users": "用户",
   "storageMenu": "存储",
