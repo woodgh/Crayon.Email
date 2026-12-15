@@ -24,6 +24,7 @@ pub fn routes<S: Store>() -> Router<MailCore<S>> {
         .route("/api/mailbox-invites/domain", post(invite_domain::<S>))
         .route("/api/mailbox-invites/redeem", post(redeem_invite::<S>))
         .route("/api/signup", get(state::<S>).post(sign_up::<S>))
+        .route("/api/system/storage/reset-users", post(reset_registered_data::<S>))
         .route("/api/system/users/details", get(details::<S>))
         .route("/api/system/users/{id}", axum::routing::put(set_enabled::<S>).delete(delete_user::<S>))
         .route("/api/system/users", get(users::<S>))
@@ -67,6 +68,10 @@ async fn set_enabled<S: Store>(State(core): State<MailCore<S>>, Path(id): Path<i
     let session = token(&headers)?;
     let state = payload(data)?;
     work(move || Ok(core.manage_registered_user(&session, id, Some(state.enabled))?)).await
+}
+async fn reset_registered_data<S: Store>(State(core): State<MailCore<S>>, headers: HeaderMap) -> Api<()> {
+    let session = token(&headers)?;
+    work(move || Ok(core.reset_registered_data(&session)?)).await
 }
 async fn delete_user<S: Store>(State(core): State<MailCore<S>>, Path(id): Path<i64>, headers: HeaderMap) -> Api<()> {
     let session = token(&headers)?;

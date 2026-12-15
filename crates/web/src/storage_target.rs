@@ -178,6 +178,31 @@ async fn prepared<S: Store>(
     ))
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct MigrationStep {
+    account: String,
+    database: String,
+    bucket: String,
+    after: String,
+}
+
+async fn migrate<S: Store>(
+    State(core): State<MailCore<S>>, headers: HeaderMap, data: Payload<MigrationStep>,
+) -> Api<Json<Option<String>>> {
+    let session = token(&headers)?;
+    let step = payload(data)?;
+    work(move || Ok(Json(core.migrate_local_original(&session, step.account, step.database, step.bucket, step.after)?))).await
+}
+
+async fn stage_metadata<S: Store>(
+    State(core): State<MailCore<S>>, headers: HeaderMap, data: Payload<MigrationStep>,
+) -> Api<Json<rmail_core::MetadataStage>> {
+    let session = token(&headers)?;
+    let step = payload(data)?;
+    work(move || Ok(Json(core.stage_control_metadata(&session, step.account, step.database, step.bucket)?))).await
+}
+
 async fn use_local<S: Store>(
     State(core): State<MailCore<S>>,
     headers: HeaderMap,
@@ -295,5 +320,7 @@ pub(super) fn routes<S: Store>() -> Router<MailCore<S>> {
             "/api/system/storage/pilot",
             post(super::storage_pilot::run::<S>),
         )
+        .route("/api/system/storage/migrate/metadata", post(stage_metadata::<S>))
+        .route("/api/system/storage/migrate", post(migrate::<S>))
         .route("/api/system/storage/initialize", post(check::<S>))
 }

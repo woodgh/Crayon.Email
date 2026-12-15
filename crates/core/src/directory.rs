@@ -109,6 +109,12 @@ impl<S: Store> MailCore<S> {
             Ok(tenant)
         })
     }
+    pub fn reset_registered_data(&self, token: &SessionToken) -> Result<()> {
+        self.authorized(token, |db, actor| {
+            require(db.server_admin(actor)?)?;
+            db.reset_registered_data(actor)
+        })
+    }
     pub fn registered_users(&self, token: &SessionToken) -> Result<Vec<String>> {
         self.authorized(token, |db, actor| {
             require(db.server_admin(actor)?)?;

@@ -1,4 +1,4 @@
-"""Build changed development sources and run the latest release on the configured dashboard addresses."""
+"""Build changed development sources and run the latest debug build on the configured dashboard addresses."""
 import ipaddress
 import os
 import shutil
@@ -9,7 +9,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 FRONT = ROOT / "frontend"
-BINARY = ROOT / "target/release/mailserver"
+BINARY = ROOT / "target/debug/mailserver"
 if os.name == "nt":
     BINARY = BINARY.with_suffix(".exe")
 
@@ -115,7 +115,7 @@ def watch():
                         subprocess.run([npm, "ci"], cwd=FRONT, check=True)
                     subprocess.run([npm, "run", "build"], cwd=FRONT, check=True)
                     installed = current[1]
-                subprocess.run(["cargo", "build", "--release", "--locked"], cwd=ROOT, check=True)
+                subprocess.run(["cargo", "build", "--locked"], cwd=ROOT, check=True)
             except (OSError, subprocess.CalledProcessError) as exc:
                 print(f"Build failed, retrying in {build_delay}s: {exc}", flush=True)
                 build_retry_at = time.monotonic() + build_delay

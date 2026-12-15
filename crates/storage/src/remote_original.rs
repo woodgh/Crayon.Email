@@ -30,7 +30,16 @@ pub(super) struct Remote {
 }
 
 impl Remote {
-    fn parse(descriptor: &str) -> Result<Option<Self>> {
+    pub(super) fn current_d1(db: &Connection, root: &Path, account: &str, database: &str, bucket: &str) -> Result<Self> {
+        let descriptor = Db(db, root).prepared_storage()?.ok_or(Error::Invalid)?;
+        let config: Value = serde_json::from_str(&descriptor).map_err(|_| Error::Integrity)?;
+        if config["provider"] != "d1" || config["account"] != account || config["database"] != database || config["bucket"] != bucket {
+            return Err(Error::Invalid);
+        }
+        Self::parse(&descriptor)?.ok_or(Error::Invalid)
+    }
+
+    pub(super) fn parse(descriptor: &str) -> Result<Option<Self>> {
         let config: Value = serde_json::from_str(descriptor).map_err(|_| Error::Integrity)?;
         let Some(token) = config["credential"].as_str() else {
             return Ok(None);
@@ -94,23 +103,13 @@ impl Remote {
         self.query(sql, json!([]))
     }
 
-    fn query(&self, sql: String, params: Value) -> Result<Value> {
+    pub(super) fn query(&self, sql: String, params: Value) -> Result<Value> {
         let body = if self.d1 {
             json!({"sql":sql,"params":params})
         } else {
             json!({"query":sql})
         };
-        let reply = HTTP
-            .as_ref()
-            .ok_or(Error::Storage)?
-            .post(&self.url)
-            .bearer_auth(&self.token)
-            .json(&body)
-            .send()
-            .and_then(|r| r.error_for_status())
-            .map_err(|_| Error::Storage)?;
-        let value: Value =
-            serde_json::from_reader(reply.take(2 * 1024 * 1024)).map_err(|_| Error::Storage)?;
+        let value = self.request(&body)?;
         if !self.d1 {
             return Ok(value);
         }
@@ -118,6 +117,30 @@ impl Remote {
             return Err(Error::Storage);
         }
         Ok(value["result"][0]["results"].clone())
+    }
+
+    fn request(&self, body: &Value) -> Result<Value> {
+        let reply = HTTP
+            .as_ref()
+            .ok_or(Error::Storage)?
+            .post(&self.url)
+            .bearer_auth(&self.token)
+            .json(body)
+            .send()
+            .and_then(|r| r.error_for_status())
+            .map_err(|_| Error::Storage)?;
+        let value: Value =
+            serde_json::from_reader(reply.take(48 * 1024 * 1024)).map_err(|_| Error::Storage)?;
+        Ok(value)
+    }
+
+    pub(super) fn batch(&self, statements: &[Value]) -> Result<()> {
+        let result = self.request(&json!({"batch": statements}))?;
+        if result["success"] != true || !result["result"].as_array().is_some_and(|rows|
+            rows.len() == statements.len() && rows.iter().all(|r| r["success"] == true)) {
+            return Err(Error::Storage);
+        }
+        Ok(())
     }
 
     fn table(&self, name: &str) -> String {
@@ -128,7 +151,7 @@ impl Remote {
         }
     }
 
-    fn settings_key(&self) -> String {
+    pub(super) fn settings_key(&self) -> String {
         format!(
             "original-store:{}",
             hex::encode(ring::digest::digest(
@@ -348,6 +371,47 @@ pub(super) fn migrate(db: &Connection, root: &Path, descriptor: &str) -> Result<
     }
     db.execute("INSERT OR REPLACE INTO settings(key,value) SELECT ?,value FROM settings WHERE key='prepared_storage'", [&key]).db()?;
     Ok(())
+}
+
+/// Process one MIME original per request. The store worker serializes this with delivery.
+pub(super) fn migrate_local_object(
+    db: &mut Connection, root: &Path, account: &str, database: &str, bucket: &str, after: &str,
+) -> Result<Option<String>> {
+    if !after.is_empty() && !original_name(after) { return Err(Error::Invalid); }
+    let remote = Remote::current_d1(db, root, account, database, bucket)?;
+    let key = remote.settings_key();
+    let row: Option<(String, i64, Option<Vec<u8>>)> = db.query_row(
+        "SELECT id,bytes,sha256 FROM originals WHERE id>? AND NOT EXISTS
+         (SELECT 1 FROM settings WHERE key='original-target:'||originals.id) ORDER BY id LIMIT 1",
+        [after], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).optional().db()?;
+    let Some((id, size, expected)) = row else { return Ok(None); };
+    if !original_name(&id) { return Err(Error::Integrity); }
+    let mut file = maintenance_original(db, root, &id)?;
+    let (actual, digest) = super::digest_stream(&mut file, None).map_err(io_error)?;
+    if Some(size) != i64::try_from(actual).ok() || expected.as_deref().is_some_and(|h| h != digest.as_ref()) {
+        return Err(Error::Integrity);
+    }
+    file.rewind().map_err(io_error)?;
+    let prior = remote.query(
+        "SELECT bytes,lower(hex(sha256)) AS hash FROM originals WHERE id=?".into(), json!([id]),
+    )?;
+    if let Some(row) = prior.as_array().ok_or(Error::Integrity)?.first()
+        && (row["bytes"] != size || row["hash"] != hex::encode(digest.as_ref())) {
+        return Err(Error::Integrity);
+    }
+    let body_hash = remote.upload(&id, &mut file, size, digest.as_ref())?.ok_or(Error::Integrity)?;
+    let tx = db.transaction().db()?;
+    tx.execute("UPDATE originals SET sha256=? WHERE id=?", rusqlite::params![digest.as_ref(), id]).db()?;
+    for (setting, value) in [
+        (format!("original-target:{id}"), &key),
+        (format!("body-sha256:{id}"), &body_hash),
+    ] {
+        tx.execute("INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)", rusqlite::params![setting,value]).db()?;
+    }
+    tx.commit().db()?;
+    // The control database still serves local accounts and folders. Keep the source
+    // until the complete storage cutover, including its restart checks, succeeds.
+    Ok(Some(id))
 }
 
 pub(super) fn reserve(db: &mut Connection, root: &Path, id: &str) -> Result<Option<Remote>> {

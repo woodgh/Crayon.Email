@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Landing from "./pages/Landing.svelte";
   import AccountWithdrawal from "./auth/AccountWithdrawal.svelte";
   import RegisteredUsers from "./pages/RegisteredUsers.svelte";
   import ServiceDnsSettings from "./pages/ServiceDnsSettings.svelte";
@@ -86,6 +87,7 @@
     | "loading"
     | "setup"
     | "login"
+    | "landing"
     | "signup"
     | "invite"
     | "security"
@@ -364,6 +366,7 @@
     login = result.address;
     go("login");
   }
+  let setupRequired = $state(false);
   async function initialize() {
     screen = "loading";
     // SSO가 실패하면 서버가 /?sso_error=코드 로 돌려보낸다. 알림으로 보이고 주소에서는 지운다.
@@ -375,10 +378,7 @@
     }>("setup");
     serverLang = setup.default_locale;
     lang = chooseLocale(tags, null, navigator.languages, serverLang);
-    if (setup.setup_required) {
-      screen = "setup";
-      return;
-    }
+    setupRequired = setup.setup_required;
     inviteToken = new URLSearchParams(location.hash.slice(1)).get("invite") ?? "";
     if (inviteToken) {
       const result = await api<{domain: string}>("mailbox-invites/domain", "POST", { token: inviteToken });
@@ -386,15 +386,11 @@
       screen = "invite";
       return;
     }
-    try {
-      await enter(history.state?.mailPage);
-    } catch (e) {
-      if (e instanceof ApiError && e.status === 401) {
-        roles = null;
-        screen = "login";
-        if (ssoError) error = ssoError in resources.en ? ssoError : "sso_failed";
-      } else throw e;
-    }
+    screen = ssoError ? "login" : "landing";
+    if (ssoError) error = ssoError in resources.en ? ssoError : "sso_failed";
+  }
+  function openLandingAction(destination: "login" | "signup") {
+    screen = setupRequired ? "setup" : destination;
   }
   onMount(() => {
     function browserLanguageChanged() {
@@ -531,7 +527,7 @@
   });
   const navItems = $derived(
     ((roles?.server_admin ? ["overview", "domainOverview", "accounts", "dns", "mailbox", "contacts", "spam", "queue", "audit", "users", "storage", "applications", "system"]
-      : roles?.tenant || roles?.domain_admin ? ["overview", "domainOverview", "accounts", "dns", "mailbox", "contacts", "spam", "queue", "audit"]
+      : roles?.tenant || roles?.domain_admin ? ["overview", "domainOverview", "accounts", "mailbox", "contacts", "spam", "queue", "audit"]
       : roles ? ["overview", "mailbox", "contacts", "spam", "queue", "audit"] : []) as (Section | "domainOverview" | "accounts" | "dns" | "limits" | "mailbox")[])
       .map((id) => ({
         id,
@@ -897,7 +893,7 @@
   {#if roles}
     {#if currentTitle || screen==="domainDetail"}<h1 class="sr-only">{screen==="domainDetail"?selected?.name:currentTitle}</h1>{/if}
   {/if}
-  <main class="single" class:domains-page={screen === "domains"} class:auth-page={screen === "login" || screen === "signup" || screen === "invite"}>
+  <main class="single" class:domains-page={screen === "domains"} class:landing-page={screen === "landing"} class:auth-page={screen === "login" || screen === "signup" || screen === "invite"}>
     <article aria-busy={busy} class:wide class:full>
       {#snippet addContactButton()}
         <ButtonGroup label={t("contacts")}>
@@ -994,6 +990,8 @@
         <Button disabled={busy} onclick={() => act(initialize)}>
           {t("retry")}
         </Button>
+      {:else if screen === "landing"}
+        <Landing {t} login={() => openLandingAction("login")} signup={() => openLandingAction("signup")}/>
       {:else if screen === "login"}
         <AuthPanel icon="signIn" title={t("signIn")}
           notice={passwordChanged ? t("securityChanged") : undefined} error={error ? t(error) : undefined}>
@@ -1223,6 +1221,9 @@
   }
   .preference-settings dd { margin: 0; }
   .preference-settings dd :global(.DesignDropdownButton) { min-width: 0; }
+  main.single.landing-page article { width: min(100%, var(--breakpoint-wide)); padding-inline: var(--space-lg); }
+  main.single.landing-page { align-content: start; }
+
   .signup-prompt { margin: 0; text-align: center; color: var(--color-text-secondary); }
   .signup-prompt button { padding: 0; border: 0; background: transparent; color: var(--color-text); font: inherit; text-decoration: underline; cursor: pointer; }
   .signup-prompt button:disabled { opacity: var(--state-disabled); cursor: default; }

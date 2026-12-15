@@ -1680,6 +1680,26 @@ impl Records for Db<'_> {
         }
         Ok(())
     }
+    fn reset_registered_data(&self, actor: Id) -> Result<()> {
+        let domains = self.0.prepare("SELECT r.domain FROM registered_domains r
+            JOIN principals p ON p.id=r.principal WHERE p.server_admin=0").db()?
+            .query_map([], |row| row.get::<_, Id>(0)).db()?
+            .collect::<rusqlite::Result<Vec<_>>>().db()?;
+        for domain in domains {
+            let protected: bool = self.0.query_row("SELECT EXISTS(SELECT 1 FROM accounts a
+                JOIN principals p ON p.id=a.owner WHERE a.domain=? AND p.server_admin=1)",
+                [domain], |row| row.get(0)).db()?;
+            if protected { return Err(Error::Conflict); }
+            self.delete_domain(actor, domain, None)?;
+        }
+        for user in self.registered_user_details()? {
+            let account = self.0.query_row("SELECT id FROM accounts WHERE owner=?", [user.id],
+                |row| row.get::<_, Id>(0)).optional().db()?;
+            if let Some(id) = account { self.delete_account_with_queue(actor, id, true, true)?; }
+            self.remove_principal(user.id)?;
+        }
+        Ok(())
+    }
     fn withdraw(&self, principal: Id) -> Result<()> {
         if self.server_admin(principal)? {
             return Err(Error::Denied);

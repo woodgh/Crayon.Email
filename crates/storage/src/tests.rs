@@ -7335,6 +7335,22 @@ fn tenant_can_update_own_hostname_and_public_ipv4() {
 }
 
 #[test]
+fn storage_reset_preserves_admin_and_removes_registered_domains() {
+    let f = setup(0, 0);
+    f.core.sign_up("visitor@example.net", PASSWORD).unwrap();
+    let visitor = f.core.login("visitor@example.net", PASSWORD).unwrap();
+    f.core.create_domain(&visitor, "example.net", 0).unwrap();
+    assert!(matches!(f.core.reset_registered_data(&visitor), Err(Error::Denied)));
+    f.core.reset_registered_data(&f.admin).unwrap();
+    assert!(f.core.registered_user_details(&f.admin).unwrap().is_empty());
+    assert!(f.core.login("visitor@example.net", PASSWORD).is_err());
+    assert!(f.core.admin_roles(&f.admin).unwrap().server_admin);
+    let db = Connection::open(f.dir.path().join("database/mailserver.db")).unwrap();
+    let count: i64 = db.query_row("SELECT count(*) FROM domains WHERE name='example.net'", [], |row| row.get(0)).unwrap();
+    assert_eq!(count, 0);
+}
+
+#[test]
 fn administrators_can_suspend_restore_and_delete_registered_tenants() {
     let f = setup(0, 0);
     let id = f.core.sign_up("visitor@example.net", PASSWORD).unwrap();
@@ -7386,6 +7402,70 @@ fn r2_original_stays_remote_across_restart_and_is_included_in_backup() {
     let path = fs::read_dir(snapshot.join("messages")).unwrap().next().unwrap().unwrap().path();
     assert_eq!(fs::read(path).unwrap(), MESSAGE);
     assert_eq!(fs::read_dir(f.dir.path().join("messages")).unwrap().count(), 0);
+}
+
+#[test]
+fn local_original_migration_checks_scope_and_resumes_without_duplicates() {
+    let (_server, port) = super::remote_original::object_tests::fixture();
+    let f = setup(0, 0);
+    let uid = f.core.append(&f.user, f.mailbox, MESSAGE).unwrap();
+    let account = "00000000000000000000000000000000";
+    let database = "a6da6df4-7648-43d9-9c42-e5b79c2ad2ba";
+    let descriptor = serde_json::json!({"provider":"d1","account":account,"database":database,
+        "bucket":"private","credential":"fixture","fixture_port":port});
+    f.core.set_prepared_storage(&f.admin, descriptor.to_string()).unwrap();
+    let step = |session, bucket: &str| f.core.migrate_local_original(session, account.into(), database.into(), bucket.into(), String::new());
+    assert!(step(&f.user, "private").is_err());
+    assert!(step(&f.admin, "other").is_err());
+    let original = fs::read_dir(f.dir.path().join("messages")).unwrap().next().unwrap().unwrap().path();
+    fs::write(&original, b"damaged").unwrap();
+    assert!(step(&f.admin, "private").is_err());
+    assert!(original.is_file());
+    fs::write(&original, MESSAGE).unwrap();
+    assert!(step(&f.admin, "private").unwrap().is_some());
+    assert_eq!(step(&f.admin, "private").unwrap(), None);
+    assert!(original.is_file());
+    let mut bytes = Vec::new();
+    f.core.open(&f.user, f.mailbox, uid).unwrap().read_to_end(&mut bytes).unwrap();
+    assert_eq!(bytes, MESSAGE);
+}
+
+#[test]
+fn d1_metadata_stage_verifies_existing_users_domains_settings_and_mailbox_ids() {
+    let (_server, port) = super::remote_original::object_tests::fixture();
+    let f = setup(0, 0);
+    let account = "00000000000000000000000000000000";
+    let database = "a6da6df4-7648-43d9-9c42-e5b79c2ad2ba";
+    let descriptor = serde_json::json!({"provider":"d1","account":account,"database":database,
+        "bucket":"private","credential":"fixture","fixture_port":port});
+    let uid = f.core.append(&f.user, f.mailbox, MESSAGE).unwrap();
+    let user = f.core.sign_up("owner@example.test", PASSWORD).unwrap();
+    f.core.set_prepared_storage(&f.admin, descriptor.to_string()).unwrap();
+    let stage = |token| f.core.stage_control_metadata(token,account.into(),database.into(),"private".into());
+    assert!(stage(&f.user).is_err());
+    let staged = stage(&f.admin).unwrap();
+    assert!(staged.tables > 40);
+    let db = Connection::open(f.dir.path().join("database/mailserver.db")).unwrap();
+    let remote = super::remote_original::Remote::current_d1(&db,f.dir.path(),account,database,"private").unwrap();
+    let generation = &staged.generation;
+    let users = remote.query("SELECT id FROM crayon_meta_principals WHERE crayon_generation=? AND login=?".into(),serde_json::json!([generation,"owner@example.test"])).unwrap();
+    assert_eq!(users[0]["id"],user);
+    let entries = remote.query("SELECT uid FROM crayon_meta_entries WHERE crayon_generation=? AND mailbox=?".into(),serde_json::json!([generation,f.mailbox])).unwrap();
+    assert_eq!(entries[0]["uid"],uid);
+    let schema = super::d1_metadata::Schema::capture(&db).unwrap();
+    let open = || {
+        let remote = super::remote_original::Remote::current_d1(&db, f.dir.path(), account, database, "private").unwrap();
+        super::d1_metadata::Primary::open(remote, &schema, generation).unwrap()
+    };
+    let (writer, mut primary) = open();
+    let (stale, mut previous) = open();
+    writer.execute("UPDATE principals SET login=? WHERE id=?", ("changed@example.test", user)).unwrap();
+    primary.flush(&writer).unwrap();
+    stale.execute("UPDATE principals SET login=? WHERE id=?", ("stale@example.test", user)).unwrap();
+    assert!(previous.flush(&stale).is_err());
+    let (restored, _) = open();
+    let login: String = restored.query_row("SELECT login FROM principals WHERE id=?", [user], |row| row.get(0)).unwrap();
+    assert_eq!(login, "changed@example.test");
 }
 
 #[test]

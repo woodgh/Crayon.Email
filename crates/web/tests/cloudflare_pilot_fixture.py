@@ -37,9 +37,14 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         query = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-        rows = [dict(r) for r in db.execute(query["sql"], query["params"])]
-        db.commit()
-        self.reply({"success": True, "result": [{"success": True, "results": rows}]})
+        try:
+            with db:
+                db.execute("BEGIN")
+                results = [{"success": True, "results": [dict(r) for r in db.execute(q["sql"], q["params"])]}
+                           for q in query.get("batch", [query])]
+            self.reply({"success": True, "result": results})
+        except sqlite3.Error:
+            self.reply({"success": False, "result": []}, 400)
 
 
 with HTTPServer(("127.0.0.1", 0), Handler) as server:

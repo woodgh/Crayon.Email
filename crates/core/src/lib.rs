@@ -271,6 +271,7 @@ pub trait Records: MailboxRecords + DraftRecords + SpamRecords + DestinationReco
     fn grant(&self, actor: Id, principal: Id, domain: Id) -> Result<()>;
     fn cached_favicon(&self, domain: Id) -> Result<Option<Vec<u8>>>;
     /// The id of an active domain that accepts sign-up, by its lower-case name.
+    fn reset_registered_data(&self, actor: Id) -> Result<()>;
     fn withdraw(&self, principal: Id) -> Result<()>;
     fn registered_user_details(&self) -> Result<Vec<RegisteredUser>>;
     fn set_tenant_enabled(&self, id: Id, enabled: bool) -> Result<()>;
@@ -407,12 +408,21 @@ pub trait Records: MailboxRecords + DraftRecords + SpamRecords + DestinationReco
     fn mail_envelopes(&self, ids: &[String]) -> Result<std::collections::HashMap<String, MailEnvelope>>;
 }
 
+#[derive(serde::Serialize)]
+pub struct MetadataStage {
+    pub generation: String,
+    pub tables: usize,
+    pub rows: u64,
+}
+
 pub trait Store: Clone + Send + Sync + 'static {
     fn account_mail_archive(&self, actor: Id, period: Option<(i64, i64)>, address: Option<&str>) -> Result<File>;
     fn backup_names(&self, after: &str, limit: u16) -> Result<Vec<String>>;
     fn restore_server_snapshot(&self, actor: Id, name: &str) -> Result<()>;
     fn verify_server_snapshot(&self, actor: Id, name: &str) -> Result<()>;
     fn backup_to_server(&self, actor: Id, id: &str) -> Result<()>;
+    fn stage_control_metadata(&self, session: [u8; 32], account: String, database: String, bucket: String) -> Result<MetadataStage>;
+    fn migrate_local_original(&self, session: [u8; 32], account: String, database: String, bucket: String, after: String) -> Result<Option<String>>;
     fn volume_capacity(&self) -> Option<(u64, u64)> { None }
     fn available_disk_bytes(&self) -> Option<u64> {
         None
@@ -477,6 +487,14 @@ impl<S: Store> MailCore<S> {
             db.record_change(actor, AdminChange::RelayTestRequested(domain))?;
             Ok(name)
         })
+    }
+
+    pub fn stage_control_metadata(&self, session: &SessionToken, account: String, database: String, bucket: String) -> Result<MetadataStage> {
+        self.0.stage_control_metadata(session.digest(), account, database, bucket)
+    }
+
+    pub fn migrate_local_original(&self, session: &SessionToken, account: String, database: String, bucket: String, after: String) -> Result<Option<String>> {
+        self.0.migrate_local_original(session.digest(), account, database, bucket, after)
     }
 
     pub fn local_volume_capacity(&self, session: &SessionToken) -> Result<Option<(u64, u64)>> {

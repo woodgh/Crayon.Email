@@ -19,7 +19,7 @@
     act: (fn: () => Promise<void>) => Promise<void>;
     children: Snippet;
   } = $props();
-  const dangerTitle = $props.id();
+  import DangerZone from "../design/Widgets/DangerZone.svelte";
   setSectionLoader(createSectionLoader());
 </script>
 
@@ -34,9 +34,7 @@
 
   </Card>
   {@render children()}
-  <section class="danger" aria-labelledby={dangerTitle}>
-    <div class="danger-box">
-      <h2 id={dangerTitle}><HeadingLabel icon="warning" text={t("domainDangerZone")}/></h2>
+  <DangerZone title={t("domainDangerZone")}>
       <div class="danger-row">
         <div>
           <h3>{t(domain.active ? "actionDisable" : "actionEnable")}</h3>
@@ -51,8 +49,7 @@
         </div>
         <DeletionButton scope="domains" id={domain.id} name={domain.name} accountCount={domain.account_count} membership={domain.membership} {busy} {act} {t} {refresh}/>
       </div>
-    </div>
-  </section>
+  </DangerZone>
 </div>
 
 <style>
@@ -61,16 +58,8 @@
     gap: var(--space-xl);
     min-width: 0;
   }
-  .danger { display: grid; gap: var(--space-md); }
-  .danger h2, .danger h3, .danger p { margin: 0; }
-  .danger h2 { padding: var(--space-lg) var(--space-lg) 0; color: var(--color-danger); font-size: var(--text-title-size); }
-  .danger h3 { font-size: var(--text-body-size); }
-  .danger p { margin-top: var(--space-xs); color: var(--color-text-secondary); }
-  .danger-box {
-    border: var(--size-border) solid var(--color-danger);
-    border-radius: var(--radius-lg);
-    background: var(--color-surface-raised);
-  }
+  .danger-row h3 { margin: 0; font-size: var(--text-body-size); }
+  .danger-row p { margin: var(--space-xs) 0 0; color: var(--color-text-secondary); }
   .danger-row {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;

@@ -18,6 +18,7 @@ mod forwarding;
 mod spam;
 mod storage_secret;
 mod remote_original;
+mod d1_metadata;
 use records::{Db, DbResult};
 use rmail_core::{Error, Records, Result, Store};
 use rmail_system::{DataDirectory, MESSAGE_LIMIT, SCHEMA_VERSION};
@@ -842,6 +843,30 @@ impl LocalStore {
 }
 
 impl Store for LocalStore {
+    fn stage_control_metadata(&self, session: [u8; 32], account: String, database: String, bucket: String) -> Result<rmail_core::MetadataStage> {
+        let root = &self.0.directory.path;
+        let mut db = Connection::open_with_flags(root.join("database/mailserver.db"), OpenFlags::SQLITE_OPEN_READ_ONLY).db()?;
+        // Keep a WAL read snapshot. Network calls do not occupy the mail database worker.
+        let snapshot = db.transaction().db()?;
+        let records = Db(&snapshot, root);
+        rmail_core::require(records.server_admin(records.principal(&session)?)?)?;
+        let remote = remote_original::Remote::current_d1(&snapshot, root, &account, &database, &bucket)?;
+        let schema = d1_metadata::Schema::capture(&snapshot)?;
+        let staged = d1_metadata::stage(&snapshot, &remote, &Uuid::new_v4().to_string())?;
+        let restored = schema.load(&remote, &staged.generation)?;
+        rmail_core::require(Db(&restored, root).server_admin(Db(&restored, root).principal(&session)?)?)?;
+        Ok(staged)
+    }
+
+    fn migrate_local_original(&self, session: [u8; 32], account: String, database: String, bucket: String, after: String) -> Result<Option<String>> {
+        let root = self.0.directory.path.clone();
+        self.dispatch(move |db| {
+            let records = Db(db, &root);
+            rmail_core::require(records.server_admin(records.principal(&session)?)?)?;
+            remote_original::migrate_local_object(db, &root, &account, &database, &bucket, &after)
+        })
+    }
+
     fn account_mail_archive(&self, actor: i64, period: Option<(i64, i64)>, address: Option<&str>) -> Result<File> { self.export_account_mail(actor, period, address) }
     fn backup_names(&self, after: &str, limit: u16) -> Result<Vec<String>> {
         backup::names(&self.0.directory.path.join("backups"), after, limit).map_err(io_error)

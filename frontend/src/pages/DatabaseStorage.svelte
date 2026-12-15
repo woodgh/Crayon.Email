@@ -8,6 +8,7 @@
   import Card from "../design/DesignCard.svelte";
   import Dropdown from "../design/DesignDropdownButton.svelte";
 
+  import DangerZone from "../design/Widgets/DangerZone.svelte";
   import HeadingLabel from "../design/Widgets/HeadingLabel.svelte";
   import DesignTable from "../design/DesignTable.svelte";
   import { formatBytes } from "../services/format";
@@ -31,6 +32,31 @@
   }
   let clipboardStatus = $state("");
   let checking = $state(false), result = $state("");
+  let migrated = $state(0), migrating = $state(false), migrationStatus = $state("");
+  let savedD1 = $state<{account: string; database: string; bucket: string} | null>(null);
+  const destinationReady = $derived(target === "d1r2" && savedD1 && savedD1.account === account.trim().toLowerCase() && savedD1.database === database.trim().toLowerCase() && savedD1.bucket === bucket.trim());
+  async function migrateLocal() {
+    if (!destinationReady || !savedD1 || migrating || checking) return;
+    const destination = { ...savedD1 };
+    migrating = true;
+    migrated = 0;
+    migrationStatus = "migrationRunning";
+    let after = "";
+    try {
+      for (;;) {
+        const next = await api<string | null>("system/storage/migrate", "POST", { ...destination, after });
+        if (next === null) break;
+        after = next;
+        migrated++;
+      }
+      migrationStatus = "migrationDone";
+    } catch {
+      migrationStatus = "migrationFailed";
+    } finally {
+      migrating = false;
+      usage = readUsage();
+    }
+  }
   let loading = $state(true);
   let loadFailed = $state(false);
   type Prepared = { provider: "d1"; account: string; database: string; bucket?: string } | { provider: "postgres"; project: string };
@@ -46,7 +72,7 @@
         if (saved.provider === "d1") {
           target = "d1r2";
           bucket = saved.bucket ?? "";
-          if (credential && bucket) active = target;
+          if (credential && bucket) { active = target; savedD1 = {account: saved.account, database: saved.database, bucket}; }
           account = saved.account;
           database = saved.database;
         } else {
@@ -60,6 +86,21 @@
     }
   }
   onMount(() => { void loadPrepared(); });
+  let resetDialog: Dialog;
+  let resetting = $state(false), resetMessage = $state("");
+  async function resetUsers() {
+    if (resetting) return;
+    resetting = true;
+    resetMessage = "";
+    try {
+      await api("system/storage/reset-users", "POST");
+      usage = readUsage();
+      resetDialog.close();
+      resetMessage = "userResetDone";
+    } catch (error) {
+      resetMessage = error instanceof ApiError ? error.code : "network";
+    } finally { resetting = false; }
+  }
   let statusDialog: Dialog;
   async function check() {
     statusDialog.open();
@@ -70,6 +111,7 @@
       if (target === "sqlite") {
         await api("system/storage/prepared", "DELETE");
         active = "sqlite";
+        savedD1 = null;
         usage = readUsage();
         result = "dbCheckPassed";
         return;
@@ -77,6 +119,8 @@
       const scope: Prepared = target === "postgres" ? {provider: "postgres", project: project.trim()} : {provider: "d1", account: account.trim(), database: database.trim(), bucket: bucket.trim()};
       await api("system/storage/initialize", "POST", {...scope, credential});
       active = target;
+      savedD1 = scope.provider === "d1" && scope.bucket ? {account: scope.account.toLowerCase(), database: scope.database.toLowerCase(), bucket: scope.bucket} : null;
+      migrationStatus = "";
       usage = readUsage();
       result = target === "d1r2" ? "objectStoreReady" : "dbCheckPassed";
     } catch (error) {
@@ -103,7 +147,7 @@
       {:else if loading}
         <progress aria-label={t("dbTarget")}></progress>
       {:else}
-      <Dropdown options={databases} selected={target} label={t("dbTarget")} disabled={checking} change={value => { target = value; credential = ""; result = ""; }}/>
+      <Dropdown options={databases} selected={target} label={t("dbTarget")} disabled={checking || migrating} change={value => { target = value; credential = ""; result = ""; }}/>
       {/if}
     </div>
     <section class="usage" aria-label={t("storageStats")}>
@@ -126,35 +170,55 @@
         <Button variant="plain" onclick={() => { usage = readUsage(); }}>{t("retry")}</Button>
       {/await}
     </section>
+    <DangerZone title={t("domainDangerZone")}>
+      <div class="reset-action">
+        <p>{t("userResetImpact")}</p>
+        <Button variant="danger" disabled={checking || migrating || resetting} onclick={() => { resetMessage = ""; resetDialog.open(); }}>{t("userReset")}</Button>
+      {#if resetMessage}<p role="status">{t(resetMessage)}</p>{/if}
+      </div>
+    </DangerZone>
     {#if target !== "sqlite"}
       <form onsubmit={event => { event.preventDefault(); void check(); }}>
         {#if target === "postgres"}
-          <Field label="Supabase Project Ref" bind:value={project} disabled={checking}/>
+          <Field label="Supabase Project Ref" bind:value={project} disabled={checking || migrating}/>
         {:else}
-          <Field label="Cloudflare Account ID" bind:value={account} disabled={checking}/>
-          <Field label="D1 Database ID" bind:value={database} disabled={checking}/>
+          <Field label="Cloudflare Account ID" bind:value={account} disabled={checking || migrating}/>
+          <Field label="D1 Database ID" bind:value={database} disabled={checking || migrating}/>
         {/if}
         {#if target === "d1r2"}
           <p>{t("objectStoreHelp")}</p>
-          <Field label={t("pilotBucket")} bind:value={() => bucket, setBucket} disabled={checking}/>
+          <Field label={t("pilotBucket")} bind:value={() => bucket, setBucket} disabled={checking || migrating}/>
         {/if}
         <Password label={target === "postgres" ? "Supabase Management API Token" : "Cloudflare API Token"}
           copyLabel={t("copyMail")} copyStatus={status => { clipboardStatus = status; }}
-          bind:value={credential} show={t("showToken")} hide={t("hideToken")} autocomplete="new-password" disabled={checking}/>
+          bind:value={credential} show={t("showToken")} hide={t("hideToken")} autocomplete="new-password" disabled={checking || migrating}/>
         {#if clipboardStatus}<p role="status">{t(clipboardStatus)}</p>{/if}
-        <div class="form-actions"><Button type="submit" variant="secondary" disabled={checking || !credential.trim()}>{t(checking ? "dbCheckPending" : "dbCheck")}</Button></div>
+        <div class="form-actions"><Button type="submit" variant="secondary" disabled={checking || migrating || !credential.trim()}>{t(checking ? "dbCheckPending" : "dbCheck")}</Button></div>
       </form>
+      {#if target === "d1r2"}
+        <div class="form-actions"><Button variant="secondary" disabled={!destinationReady || checking || migrating} onclick={migrateLocal}>{t("migrateLocal")}</Button></div>
+        {#if migrationStatus}<p role="status">{t(migrationStatus).replace("{count}", migrated.toLocaleString(lang))}</p>{/if}
+      {/if}
     {:else if active !== "sqlite"}
-      <div class="form-actions"><Button disabled={checking} onclick={check}>{t("saveShort")}</Button></div>
+      <div class="form-actions"><Button disabled={checking || migrating} onclick={check}>{t("saveShort")}</Button></div>
     {/if}
   </div>
 </Card>
 
+<Dialog bind:this={resetDialog} compact headingIcon="warning" label={t("userReset")} doneLabel={t("closeMenu")}>
+  <p>{t("userResetPrompt")}</p>
+  {#if resetMessage}<p role="alert">{t(resetMessage)}</p>{/if}
+  <div class="form-actions"><Button disabled={resetting} onclick={() => resetDialog.close()}>{t("cancelEdit")}</Button>
+    <Button variant="danger" disabled={resetting} onclick={resetUsers}>{t("userReset")}</Button></div>
+</Dialog>
 <Dialog bind:this={statusDialog} compact label={t("dbCheck")} doneLabel={t("closeMenu")}>
   <p role="status" aria-atomic="true">{t(checking ? "dbCheckPending" : result)}</p>
 </Dialog>
 
 <style>
+  .reset-action { display: grid; gap: var(--space-md); padding: var(--space-lg); }
+  .reset-action p { margin: 0; color: var(--color-text-secondary); }
+  .reset-action > :global(button) { justify-self: end; }
   .options, .options > div, form { display: grid; gap: var(--space-sm); }
   p[role="status"] { white-space: pre-line; }
   .usage { display: grid; gap: var(--space-sm); }
