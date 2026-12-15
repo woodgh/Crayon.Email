@@ -10,6 +10,7 @@
 </script>
 
 <script lang="ts">
+  import Icon from "../design/DesignIcon.svelte";
   import Dialog from "../design/DesignDialog.svelte";
   import DnsResultTable from "../design/Widgets/DnsResultTable.svelte";
   import HeadingLabel from "../design/Widgets/HeadingLabel.svelte";
@@ -315,15 +316,16 @@
           {@const help = isOwnership ? "dnsOwnershipHelp" : policyRow ? undefined : verificationHelp(record.kind, state, result?.conflict)}
           {@const success = state === "verified" || state === "published"}
           {@const tenantSpf = !serverAdmin && policyRow?.policy === "spf" && !success}
-          {@const actionLabel = suggested ? t("dnsRegistrationGuide") : t("wizardStatus")}
           <tr>
             <td>
               <button class="record-status" class:success class:guide={tenantSpf} type="button" aria-haspopup="dialog"
-                aria-label={recordLabel + " · " + (tenantSpf ? actionLabel + " · " : "") + t(statusKey)}
+                aria-label={recordLabel + " · " + t(statusKey)} title={t(statusKey)}
                 onclick={() => {
                   selectedIssue = {record: recordLabel, statusKey, help, suggested, isOwnership};
                   statusDialog?.open();
-                }}>{success ? "✓" : tenantSpf ? actionLabel : "!"}</button>
+                }}>
+                {#if success}✓{:else if tenantSpf}<Icon name={suggested || checking || state === "pending" || state === "missing" ? "clock" : "search"}/>{:else}!{/if}
+              </button>
             </td>
             <td>{record.kind}{subtype ? " · " + subtype : ""}</td>
             {#each [record.fqdn, record.relative_name, record.value] as value, column}
@@ -478,11 +480,8 @@
   }
   .record-status { border: 0; cursor: pointer; font: inherit; font-weight: bold; }
   .record-status.guide {
-    padding-inline: var(--space-sm);
-    border-radius: var(--radius-sm);
     background: var(--color-neutral-soft);
     color: var(--color-on-neutral-soft);
-    white-space: nowrap;
   }
   .record-status.success { color: var(--color-success); background: color-mix(in srgb, var(--color-success) 14%, transparent); }
 

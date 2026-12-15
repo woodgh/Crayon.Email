@@ -362,7 +362,6 @@
   "dnsFullName": "전체 이름",
   "dnsLeaveEmpty": "비워 두세요",
   "dnsRelative": "상대 호스트 이름",
-  "dnsRegistrationGuide": "등록 안내",
   "dnsSuggestedValue": "등록할 값",
   "dnsPublishSpfHelp": "DNS 제공업체에 아래 TXT 레코드를 등록하세요. 같은 이름에 SPF가 이미 있으면 기존 레코드를 수정하세요. DNS 반영 후 갱신하면 게시 상태를 확인할 수 있습니다.",
   "dnsValue": "값",

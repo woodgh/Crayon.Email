@@ -362,7 +362,6 @@
   "dnsFullName": "完全名",
   "dnsLeaveEmpty": "空欄のまま",
   "dnsRelative": "相対ホスト名",
-  "dnsRegistrationGuide": "登録案内",
   "dnsSuggestedValue": "登録する値",
   "dnsPublishSpfHelp": "DNS プロバイダーにこの TXT レコードを登録してください。同じ名前の SPF がある場合は既存のレコードを編集し、DNS 反映後に更新してください。",
   "dnsValue": "値",

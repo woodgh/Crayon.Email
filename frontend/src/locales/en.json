@@ -362,7 +362,6 @@
   "dnsFullName": "Full name",
   "dnsLeaveEmpty": "Leave empty",
   "dnsRelative": "Relative host",
-  "dnsRegistrationGuide": "Setup guide",
   "dnsSuggestedValue": "Value to publish",
   "dnsPublishSpfHelp": "Publish this TXT record at your DNS provider. If an SPF record already exists at this name, edit it. Refresh after DNS updates to verify publication.",
   "dnsValue": "Value",

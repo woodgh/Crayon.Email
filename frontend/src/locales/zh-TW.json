@@ -362,7 +362,6 @@
   "dnsFullName": "完整名稱",
   "dnsLeaveEmpty": "留白",
   "dnsRelative": "相對主機名稱",
-  "dnsRegistrationGuide": "設定指南",
   "dnsSuggestedValue": "待發佈的值",
   "dnsPublishSpfHelp": "請在 DNS 服務商處發佈此 TXT 記錄。若已有同名 SPF，請編輯現有記錄。DNS 生效後重新整理以確認狀態。",
   "dnsValue": "記錄值",
