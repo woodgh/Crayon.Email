@@ -1,4 +1,5 @@
 {
+  "dcUnavailable": "도메인 연결을 시작할 수 없습니다. 운영자에게 문의해 주세요.",
   "cfConnect": "Cloudflare로 연결",
   "cfTokenHelp": "이 도메인에만 Zone Read와 DNS Edit 권한이 있는 Cloudflare API 토큰을 입력하세요. 토큰은 서버에 저장하지 않습니다.",
   "cfReview": "적용할 DNS 변경을 확인하세요. MX 변경 후 새 메일은 표시된 수신 서버로 전달됩니다.",

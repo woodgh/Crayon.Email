@@ -1,4 +1,5 @@
 {
+  "dcUnavailable": "Domain connection is unavailable. Contact your administrator.",
   "cfConnect": "Connect Cloudflare",
   "cfTokenHelp": "Enter a Cloudflare token limited to this zone with Zone Read and DNS Edit. The server does not store it.",
   "cfReview": "Review these DNS changes. Changing MX routes incoming mail to the displayed server.",

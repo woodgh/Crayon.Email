@@ -9,7 +9,26 @@
   let dialog: Dialog;
   let credential = $state(""), message = $state(""), busy = $state(false);
   let preview = $state<Change[] | null>(null);
-  onMount(() => { if (startDns()) dialog.open(); });
+  let approvalUrl = $state("");
+  let manual = $state(false);
+  async function begin() {
+    if (busy) return;
+    credential = "";
+    preview = null;
+    message = "";
+    manual = false;
+    approvalUrl = "";
+    busy = true;
+    dialog.open();
+    try {
+      const url = await api<string | null>("domains/" + domain + "/dns/domain-connect", "POST");
+      if (url) approvalUrl = url;
+      else manual = true;
+    } catch (e) {
+      message = e instanceof ApiError ? e.code : "network";
+    } finally { busy = false; }
+  }
+  onMount(() => { if (startDns()) void begin(); });
   async function connect() {
     if (busy || !credential.trim()) return;
     busy = true;
@@ -29,10 +48,13 @@
   }
 </script>
 
-<Button variant="secondary" icon="dns" disabled={busy} onclick={() => { credential = ""; preview = null; message = ""; dialog.open(); }}>{t("cfConnect")}</Button>
+<Button variant="secondary" icon="dns" disabled={busy} onclick={begin}>{t("cfConnect")}</Button>
 {#if message === "cfReady"}<p role="status">{t(message)}</p>{/if}
 <Dialog bind:this={dialog} compact label={t("cfConnect")} doneLabel={t("closeMenu")}>
-  {#if preview === null}
+  {#if !manual}
+    {#if busy}<p role="status">{t("loading")}</p>
+    {:else if approvalUrl}<Button onclick={() => window.location.assign(approvalUrl)}>{t("cfConnect")}</Button>{/if}
+  {:else if preview === null}
     <p>{t("cfTokenHelp")}</p>
     <Password label="Cloudflare API Token" show={t("showToken")} hide={t("hideToken")} bind:value={credential} disabled={busy} autocomplete="off"/>
   {:else}
@@ -42,7 +64,7 @@
     {/each}</ul>
   {/if}
   {#if message}<p role="alert">{t(message)}</p>{/if}
-  <Button disabled={busy || !credential.trim()} onclick={connect}>{t(busy ? "loading" : preview === null ? "cfPreview" : "cfApply")}</Button>
+  {#if manual}<Button disabled={busy || !credential.trim()} onclick={connect}>{t(busy ? "loading" : preview === null ? "cfPreview" : "cfApply")}</Button>{/if}
 </Dialog>
 
 <style>

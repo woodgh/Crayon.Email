@@ -9,6 +9,7 @@ pub use client_settings::{ClientListeners, ManagedCertificate};
 mod directory;
 mod dns;
 mod cloudflare_dns;
+mod domain_connect;
 mod domain_test;
 mod drafts;
 mod favicon;

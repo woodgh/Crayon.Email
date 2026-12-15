@@ -1,4 +1,5 @@
 {
+  "dcUnavailable": "無法連接網域，請聯絡管理員。",
   "cfConnect": "連接 Cloudflare",
   "cfTokenHelp": "請輸入限此網域的 Zone Read 和 DNS Edit 權杖。伺服器不會儲存權杖。",
   "cfReview": "請確認 DNS 變更。變更 MX 將切換收件伺服器。",

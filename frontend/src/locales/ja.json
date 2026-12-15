@@ -1,4 +1,5 @@
 {
+  "dcUnavailable": "ドメイン接続を開始できません。管理者にお問い合わせください。",
   "cfConnect": "Cloudflare に接続",
   "cfTokenHelp": "このゾーンの Zone Read と DNS Edit 権限を持つトークンを入力してください。サーバーには保存しません。",
   "cfReview": "DNS の変更を確認してください。MX の変更により受信先が変わります。",

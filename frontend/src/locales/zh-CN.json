@@ -1,4 +1,5 @@
 {
+  "dcUnavailable": "无法连接域名，请联系管理员。",
   "cfConnect": "连接 Cloudflare",
   "cfTokenHelp": "输入仅限此域名的 Zone Read 和 DNS Edit 令牌。服务器不会保存令牌。",
   "cfReview": "请确认 DNS 更改。MX 更改将切换收件服务器。",

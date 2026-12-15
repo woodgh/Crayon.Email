@@ -2882,6 +2882,7 @@ dependencies = [
  "percent-encoding",
  "rcgen",
  "reqwest",
+ "ring",
  "rmail-core",
  "rmail-dns",
  "rmail-net",
