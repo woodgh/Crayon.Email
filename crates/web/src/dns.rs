@@ -240,6 +240,7 @@ async fn export<S: Store>(
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ExportPolicies {
+    shared_spf: Option<String>,
     spf: Option<String>,
     dmarc: Option<String>,
 }
@@ -290,9 +291,9 @@ async fn export_checked<S: Store>(
     if expected.spf.is_none() && expected.dmarc.is_none() {
         return Err(rmail_core::Error::Invalid.into());
     }
-    let (plan, session) = {
+    let (plan, admin, session) = {
         let core = core.clone();
-        work(move || Ok((core.dns_plan(&session, domain)?, session))).await?
+        work(move || Ok((core.dns_plan(&session, domain)?, core.admin_roles(&session)?.server_admin, session))).await?
     };
     let settings = plan.settings.as_ref().ok_or(rmail_core::Error::Missing)?;
     let addresses: Vec<_> = settings.published_addresses().collect();
@@ -304,7 +305,7 @@ async fn export_checked<S: Store>(
                 return Ok(None);
             };
             let inspection = if allow_spf_suggestion {
-                inspect_spf(resolver, &plan, &addresses).await
+                inspect_spf(resolver, &plan, &addresses).await.0
             } else {
                 rmail_dns::check_spf(resolver, &plan.domain, &[]).await
             };
@@ -327,6 +328,13 @@ async fn export_checked<S: Store>(
             .map(Some)
         },
     )?;
+    let shared = if let Some(value) = expected.shared_spf {
+        if !admin || !allow_spf_suggestion || plan.domain != service_domain(&plan) {
+            return Err(rmail_core::Error::Denied.into());
+        }
+        let (_, inspection) = inspect_spf(resolver, &plan, &addresses).await;
+        Some(export_policy(&value, &format!("_spf.{}.", plan.domain), "_spf", inspection)?)
+    } else { None };
     work(move || {
         let mut current = core.dns_plan(&session, domain)?;
         if current.service_dns != plan.service_dns || current.records != plan.records || current.domain != plan.domain {
@@ -336,6 +344,7 @@ async fn export_checked<S: Store>(
             ));
         }
         current.records.extend(spf);
+        current.records.extend(shared);
         current.records.extend(dmarc);
         Ok(Json(current.zone_file()?))
     })
@@ -476,14 +485,37 @@ fn merge_shared_spf(record: &str, include: &str) -> Option<String> {
     Some(terms.join(" "))
 }
 
-async fn inspect_spf(resolver: Option<&MailDns>, plan: &DnsPlan, addresses: &[std::net::IpAddr]) -> rmail_dns::PolicyInspection {
-    let service = plan.service_dns.as_ref().map_or("crayon.email", |config| config.domain.as_str());
+fn service_domain(plan: &DnsPlan) -> &str {
+    plan.service_dns.as_ref().map_or("crayon.email", |config| config.domain.as_str())
+}
+
+fn ip_only_policy(value: &str) -> bool {
+    let mut terms = value.split_ascii_whitespace();
+    if terms.next() != Some("v=spf1") || terms.next_back() != Some("-all") || terms.clone().next().is_none() { return false; }
+    terms.all(|term| term.strip_prefix("ip4:").is_some_and(|ip| ip.parse::<std::net::Ipv4Addr>().is_ok())
+        || term.strip_prefix("ip6:").is_some_and(|ip| ip.parse::<std::net::Ipv6Addr>().is_ok()))
+}
+
+async fn inspect_spf(resolver: Option<&MailDns>, plan: &DnsPlan, addresses: &[std::net::IpAddr]) -> (rmail_dns::PolicyInspection, rmail_dns::PolicyInspection) {
+    let service = service_domain(plan);
     let host = format!("_spf.{service}");
-    let (mut result, shared) = tokio::join!(
+    let (mut result, mut shared) = tokio::join!(
         rmail_dns::check_spf(resolver, &plan.domain, addresses),
         rmail_dns::check_spf(resolver, &host, &[]),
     );
-    if shared.state == rmail_dns::PolicyState::Published && plan.domain != host {
+    if plan.domain == service {
+        if shared.state == rmail_dns::PolicyState::Missing {
+            let source = match (result.state, result.values.as_slice()) {
+                (rmail_dns::PolicyState::Published, [record]) => Some(record.as_str()),
+                (rmail_dns::PolicyState::Missing, _) => result.suggestion.as_deref(),
+                _ => None,
+            };
+            let own_include = format!("include:{host}");
+            shared.suggestion = source.map(|record| record.split_ascii_whitespace()
+                .filter(|term| !term.eq_ignore_ascii_case(&own_include)).collect::<Vec<_>>().join(" "))
+                .filter(|value| ip_only_policy(value));
+        }
+    } else if shared.state == rmail_dns::PolicyState::Published && plan.domain != host {
         let include = format!("include:{host}");
         result.suggestion = match (result.state, result.values.as_slice()) {
             (rmail_dns::PolicyState::Missing, _) => Some(format!("v=spf1 {include} -all")),
@@ -491,7 +523,15 @@ async fn inspect_spf(resolver: Option<&MailDns>, plan: &DnsPlan, addresses: &[st
             _ => None,
         };
     }
-    result
+    (result, shared)
+}
+
+#[derive(serde::Serialize)]
+struct SpfResponse {
+    #[serde(flatten)]
+    policy: rmail_dns::PolicyInspection,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    shared: Option<rmail_dns::PolicyInspection>,
 }
 
 async fn spf<S: Store>(
@@ -500,11 +540,11 @@ async fn spf<S: Store>(
     headers: HeaderMap,
     axum::Extension(listeners): axum::Extension<super::ClientListeners>,
     data: Payload<SpfRequest>,
-) -> Api<Json<rmail_dns::PolicyInspection>> {
+) -> Api<Json<SpfResponse>> {
     let session = token(&headers)?;
     let domain = id(&raw, "invalid_domain_id")?;
     let requested = payload(data)?.direct_senders;
-    let plan = work(move || Ok(core.dns_plan(&session, domain)?)).await?;
+    let (plan, admin) = work(move || Ok((core.dns_plan(&session, domain)?, core.admin_roles(&session)?.server_admin))).await?;
     let senders = if requested.is_empty() {
         requested
     } else {
@@ -516,9 +556,10 @@ async fn spf<S: Store>(
     };
     let (_permit, resolver) = verification_resolver().await?;
     let inspection = if listeners.delivery.for_domain(&plan.domain) == rmail_core::DeliveryMode::Relay {
-        rmail_dns::check_spf(resolver, &plan.domain, &[]).await
+        SpfResponse { policy: rmail_dns::check_spf(resolver, &plan.domain, &[]).await, shared: None }
     } else {
-        inspect_spf(resolver, &plan, &senders).await
+        let (policy, shared) = inspect_spf(resolver, &plan, &senders).await;
+        SpfResponse { policy, shared: (admin && plan.domain == service_domain(&plan)).then_some(shared) }
     };
     Ok(Json(inspection))
 }

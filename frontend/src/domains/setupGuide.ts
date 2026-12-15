@@ -56,6 +56,7 @@ export type Policy = {
   state: string;
   values: string[];
   suggestion: string | null;
+  shared?: Policy;
 };
 
 export const guides = {
@@ -111,7 +112,7 @@ export function policyRecord(plan: Plan, kind: "spf" | "dmarc", policy: Policy |
 }
 
 export function serviceSpf(plan: Plan): string | null {
-  return plan.service_dns && plan.delivery_mode !== "relay" ? "include:_spf." + plan.service_dns.domain : null;
+  return plan.service_dns && plan.domain !== plan.service_dns.domain && plan.delivery_mode !== "relay" ? "include:_spf." + plan.service_dns.domain : null;
 }
 
 export function hasServiceInclude(value: string, mechanism: string): boolean {
@@ -133,6 +134,14 @@ export function wizardPolicyRows(plan: Plan, policies: Policies): (RecordRow & {
       value: policy.values[0], priority: null, status: kind === "spf" && serviceSpf(plan)
         && !hasServiceInclude(policy.values[0], serviceSpf(plan)!) ? "includeMissing" : "published"}];
   });
+}
+
+export function sharedSpfRow(plan: Plan, policy: Policy | undefined) {
+  if (!policy || policy.owner !== "_spf." + plan.domain + ".") return null;
+  const published = policy.state === "published" && policy.values.length === 1;
+  const value = published ? policy.values[0] : policy.suggestion ?? "";
+  return {kind: "TXT", fqdn: policy.owner, relative_name: "_spf", priority: null, value,
+    policy: "spf", status: policy.state, statusKey: "spf_" + policy.state};
 }
 
 export function zoneExportIssues(plan: Plan, rows: RecordRow[]): string[] {

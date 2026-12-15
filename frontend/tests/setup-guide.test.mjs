@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { zoneExportIssues, overviewDnsRows, overviewPolicyRows, wizardPolicyRows, copyRecords, inboundGuidance, providerRecord, setupGuide } from "../src/domains/setupGuide.ts";
+import { sharedSpfRow, zoneExportIssues, overviewDnsRows, overviewPolicyRows, wizardPolicyRows, copyRecords, inboundGuidance, providerRecord, setupGuide } from "../src/domains/setupGuide.ts";
 
 test("the handoff uses the selected language, zone ownership and inspected policies", () => {
   const ko = JSON.parse(readFileSync(new URL("../src/locales/ko.json", import.meta.url)));
@@ -171,4 +171,15 @@ test("zone downloads require SPF and an address for an in-zone MX host", () => {
   assert.deepEqual(zoneExportIssues(plan, []), ["dnsExportNeedsSpf", "dnsExportNeedsAddress"]);
   assert.deepEqual(zoneExportIssues({...plan, records:[{kind:"AAAA", fqdn:"mail.ducky.build."}]}, spf), []);
   assert.deepEqual(zoneExportIssues({...plan, settings:{hostname:"mail.shared.example"}}, spf), []);
+});
+
+test("operator SPF is a separate _spf row and the apex needs no self-include", () => {
+  const plan = {domain:"crayon.email", service_dns:{domain:"crayon.email"}};
+  const value = "v=spf1 ip4:115.68.220.120 -all";
+  const apex = {owner:"crayon.email.", state:"published", values:[value], suggestion:null};
+  const shared = {owner:"_spf.crayon.email.", state:"missing", values:[], suggestion:value};
+  assert.equal(wizardPolicyRows(plan, {spf:apex, dmarc:null})[0].status, "published");
+  assert.equal(sharedSpfRow(plan, shared).relative_name, "_spf");
+  assert.equal(sharedSpfRow(plan, shared).value, value);
+  assert.equal(sharedSpfRow(plan, undefined), null);
 });
