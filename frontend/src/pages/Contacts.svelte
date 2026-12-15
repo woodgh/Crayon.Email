@@ -2,29 +2,59 @@
   import Field from "../design/DesignTextField.svelte";
   import Button from "../design/DesignButton.svelte";
 
+  import Dropdown from "../design/DesignDropdownButton.svelte";
   import Dialog from "../design/DesignDialog.svelte";
 
-  type Contact = { name: string; email: string; description: string };
-  let { t, contacts, add }: {
-    t: (key: string) => string;
-    contacts: Contact[];
-    add: (contact: Contact) => void;
+  import { contactBook, type Contact } from "./contactBook";
+
+  let { t, scope, activeGroup, contacts, loadFailed, saved }: {
+    t: (key: string) => string; scope: string; activeGroup: string; contacts: Contact[];
+    loadFailed: boolean; saved: (scope: string, contacts: Contact[]) => void;
   } = $props();
+  let saving = $state(false);
+  let failed = $state(false);
   let input = $state("");
   let query = $state("");
   let dialog: Dialog;
   let email = $state(""), name = $state(""), description = $state("");
-  export function openAdd() {
+  let mode = $state<"group" | "email">("email");
+  let editingId = $state<number>();
+  let groupId = $state("");
+  const groups = $derived(contacts.filter(contact => contact.kind === "group"));
+  export function openAdd(kind: "group" | "email" = "email") {
+    editingId = undefined;
+    mode = kind;
+    groupId = activeGroup;
     email = name = description = "";
     dialog.open();
   }
-  function save(event: SubmitEvent) {
-    event.preventDefault();
-    add({ email: email.trim(), name: name.trim(), description: description.trim() });
-    input = query = "";
-    dialog.close();
+  export function openEdit(contact: Contact) {
+    editingId = contact.id;
+    mode = contact.kind ?? "email";
+    email = contact.email;
+    name = contact.name;
+    description = contact.description;
+    groupId = contact.groupId ?? "";
+    dialog.open();
   }
-  const rows = $derived(contacts.filter(({ name, email }) =>
+  async function save(event: SubmitEvent) {
+    event.preventDefault();
+    if (saving) return;
+    saving = true;
+    try {
+      const rows = await contactBook(scope, { id: editingId, email: email.trim(), name: name.trim(), description: description.trim(), ...(mode === "group" ? { kind: "group", groupId: editingId !== undefined ? groupId : crypto.randomUUID() } : { groupId }) });
+      saved(scope, rows);
+      failed = false;
+      input = query = "";
+      dialog.close();
+    } catch {
+      failed = true;
+    } finally {
+      saving = false;
+    }
+  }
+  const rows = $derived(contacts.filter(({ name, email, groupId, kind }) =>
+    kind !== "group" && (!activeGroup || groupId === activeGroup) &&
     [name, email].some(value => value.toLowerCase().includes(query))));
 </script>
 
@@ -32,27 +62,36 @@
   <Field type="search" label={t("contactSearch")} placeholder={t("contactSearch")} hideLabel required={false} bind:value={input}/>
   <Button type="submit" variant="secondary" size="small">{t("searchMail")}</Button>
 </form>
+{#if failed || loadFailed}<p role="alert">{t("contactStorageError")}</p>{/if}
 <div class="frame">
   <table aria-label={t("contacts")}>
-    <thead><tr><th scope="col">{t("contactName")}</th><th scope="col">{t("contactEmail")}</th></tr></thead>
+    <colgroup><col class="name-column"/><col class="group-column"/><col/></colgroup>
+    <thead><tr><th scope="col">{t("contactName")}</th><th scope="col">{t("contactGroup")}</th><th scope="col">{t("contactEmail")}</th></tr></thead>
     <tbody>
       {#each rows as contact}
-        <tr><td>{contact.name}{#if contact.description}<small>{contact.description}</small>{/if}</td><td>{contact.email}</td></tr>
+        <tr><td class="name-cell"><button type="button" onclick={() => openEdit(contact)}>{contact.name}</button></td><td>{groups.find(group => group.groupId === contact.groupId)?.name ?? "—"}</td><td>{contact.email}</td></tr>
       {:else}
-        <tr><td colspan="2" class="empty"><span role="status">{t(query ? "contactNoResults" : "contactsEmpty")}</span></td></tr>
+        <tr><td colspan="3" class="empty"><span role="status">{t(query ? "contactNoResults" : "contactsEmpty")}</span></td></tr>
       {/each}
     </tbody>
   </table>
 </div>
 
-<Dialog compact bind:this={dialog} label={t("addContact")} doneLabel={t("closeMenu")}>
+<Dialog compact bind:this={dialog} label={t(editingId !== undefined ? (mode === "group" ? "renameContactGroup" : "editContact") : mode === "group" ? "addContactGroup" : "addContactEmail")} doneLabel={t("closeMenu")}>
   <form class="editor" onsubmit={save}>
-    <Field type="email" label={t("contactEmail")} bind:value={email}/>
+    {#if mode === "email"}
+      <Field type="email" label={t("contactEmail")} bind:value={email}/>
+      {#if groups.length}
+        <Dropdown label={t("contactGroup")} selected={groupId} change={value => groupId = value}
+          options={[{value: "", name: t("noContactGroup")}, ...groups.map(group => ({ value: group.groupId!, name: group.name }))]}/>
+      {/if}
+    {/if}
     <Field label={t("contactName")} bind:value={name}/>
     <Field label={t("domainDescription")} required={false} bind:value={description}/>
+    {#if failed || loadFailed}<p role="alert">{t("contactStorageError")}</p>{/if}
     <div class="actions">
       <Button variant="secondary" onclick={() => dialog.close()}>{t("cancelEdit")}</Button>
-      <Button type="submit" disabled={!name.trim() || !email.trim()}>{t("actionAdd")}</Button>
+      <Button type="submit" disabled={saving || !name.trim() || (mode === "email" && !email.trim())}>{t(editingId !== undefined ? "saveShort" : "actionAdd")}</Button>
     </div>
   </form>
 </Dialog>
@@ -60,10 +99,14 @@
 <style>
   .editor { grid-template-columns: 1fr; gap: var(--space-md); }
   .actions { display: flex; justify-content: flex-end; gap: var(--space-sm); }
-  small { display: block; color: var(--color-text-secondary); }
+  td.name-cell { padding: 0; }
+  .name-cell button { width: 100%; padding: var(--space-sm) var(--space-md); border: 0; background: transparent; color: inherit; font: inherit; text-align: start; overflow-wrap: anywhere; cursor: pointer; }
+  .name-cell button:hover { text-decoration: underline; }
   form { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-sm); }
   .frame { margin-top: var(--space-md); border: var(--size-border) solid var(--color-divider); border-radius: var(--radius-lg); overflow: hidden; }
   table { width: 100%; table-layout: fixed; border-collapse: collapse; }
+  .name-column { width: 30%; }
+  .group-column { width: 28%; }
   thead { background: var(--color-surface); }
   th, td { text-align: start; padding: var(--space-sm) var(--space-md); overflow-wrap: anywhere; }
   tbody tr { border-top: var(--size-border) solid var(--color-divider); }

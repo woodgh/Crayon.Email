@@ -4,6 +4,7 @@
   import ServiceDnsSettings from "./pages/ServiceDnsSettings.svelte";
   import DatabaseStorage from "./pages/DatabaseStorage.svelte";
   import MailBackup from "./pages/MailBackup.svelte";
+  import { contactBook, type Contact } from "./pages/contactBook";
   import Contacts from "./pages/Contacts.svelte";
   import HeadingLabel from "./design/Widgets/HeadingLabel.svelte";
   import PageTitle from "./design/Widgets/PageTitle.svelte";
@@ -47,7 +48,8 @@
   import Limits, {type LimitsView,type Usage} from "./pages/Limits.svelte";
   import AdminMailbox, { adminFolders } from "./mailbox/AdminMailbox.svelte";
   import Mailbox from "./mailbox/Mailbox.svelte";
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
+  import ButtonGroup from "./design/DesignButtonGroup.svelte";
   import Button from "./design/DesignButton.svelte";
   import Field from "./design/DesignTextField.svelte";
   import Password from "./design/DesignPasswordField.svelte";
@@ -327,7 +329,6 @@
 
   async function enter(page?: PageLocation) {
     selected = null;
-    contactLists = {};
     scopeDomainsLoaded = false;
     scopeDomains = [];
     mailDomain = "";
@@ -505,6 +506,29 @@
   const scopeValue = $derived(screen === "mailbox" && domainMail ? mailDomain : selected ? String(selected.id) : "");
   const needsDomain = $derived(managesDomains && !scopeValue);
   const mailboxNeedsDomain = $derived(needsDomain && (domainMail || !roles?.has_mailbox));
+  const contactScope = $derived(roles && selected ? JSON.stringify([roles.login, selected.id]) : "");
+  let contactRows = $state<Contact[]>([]);
+  let contactLoadFailed = $state(false);
+  let activeGroup = $state("");
+  const contactTree = $derived(contactRows.filter(row => row.kind === "group").map(row => ({
+    id: "contacts:" + row.groupId, icon: "accounts" as IconName, text: row.name,
+    rename: async () => {
+      openRail("contacts:" + row.groupId);
+      await tick();
+      contactsPage?.openEdit(row);
+    },
+  })));
+  $effect(() => {
+    const scope = contactScope;
+    let current = true;
+    activeGroup = "";
+    contactRows = [];
+    contactLoadFailed = false;
+    if (scope) contactBook(scope).then(rows => {
+      if (current) contactRows = rows;
+    }).catch(() => { if (current) contactLoadFailed = true; });
+    return () => { current = false; };
+  });
   const navItems = $derived(
     ((roles?.server_admin ? ["overview", "domainOverview", "accounts", "dns", "mailbox", "contacts", "spam", "queue", "audit", "users", "storage", "applications", "system"]
       : roles?.tenant || roles?.domain_admin ? ["overview", "domainOverview", "accounts", "dns", "mailbox", "contacts", "spam", "queue", "audit"]
@@ -526,7 +550,7 @@
         ),
         disabledHint: (needsDomain || (id === "contacts" && !selected)) ? t("selectDomainHint") : undefined,
         disabled: id === "contacts" ? !selected : id === "mailbox" ? mailboxNeedsDomain : needsDomain && (id === "domainOverview" || id === "accounts" || id === "dns"),
-        children: id === "mailbox" && (domainMail || !roles?.client_mail_only) && !mailboxNeedsDomain && (domainMail || roles?.has_mailbox) ? mailTree : undefined,
+        children: id === "mailbox" && (domainMail || !roles?.client_mail_only) && !mailboxNeedsDomain && (domainMail || roles?.has_mailbox) ? mailTree : id === "contacts" && contactTree.length ? [{ id: "contacts:", icon: "contacts" as IconName, text: t("allContacts") }, ...contactTree] : undefined,
       })),
   );
   /** 사이드바 '메일함' 아래 줄. 서버 관리자는 전체 계정 아웃룩 메일함 폴더, 일반 사용자는 본인 메일함 기본 폴더를 보여 준다. */
@@ -557,7 +581,7 @@
       sectionScreens[key].includes(screen) && !(key === "domains" && screen === "senderRules" && !selected)) ?? null,
   );
   const railCurrent = $derived(
-    screen === "mailbox" ? (mailTree.some((m) => m.id === "mailbox:" + mailView) ? "mailbox:" + mailView : "mailbox")
+    screen === "contacts" && contactTree.length ? "contacts:" + activeGroup : screen === "mailbox" ? (mailTree.some((m) => m.id === "mailbox:" + mailView) ? "mailbox:" + mailView : "mailbox")
       : screen === "accounts" || screen === "allAccounts" || screen === "account" ? "accounts"
       : screen === "domainDetail" ? "domainOverview"
       : screen === "limits" && (!limitsView || limitsView.domain) ? "limits"
@@ -575,8 +599,6 @@
     }
   }
   let contactsPage = $state<Contacts>();
-  let contactLists = $state<Record<string, { email: string; name: string; description: string }[]>>({});
-  const contactScope = $derived(String(selected?.id ?? "personal"));
 
   function openSection(id: string) {
     if (id === "overview") go("overview");
@@ -614,6 +636,10 @@
     }
   }
   function openRail(id: string) {
+    if (id === "contacts" || id.startsWith("contacts:")) {
+      if (selected) { activeGroup = id.slice("contacts:".length); go("contacts"); }
+      return;
+    }
     if (id.startsWith("mailbox:")) {
       if (mailboxNeedsDomain) return;
       const view = id.slice("mailbox:".length);
@@ -803,7 +829,13 @@
           }
           return;
         }
-        void act(() => found ? openDomainDetail(found) : loadDomains());
+        if (!found) return;
+        if (screen === "domainDetail") void act(() => openDomainDetail(found));
+        else if (screen === "dns") void act(() => loadDns(found));
+        else if (screen === "aliases") void act(() => loadAliases(found));
+        else if (screen === "domainTraffic") void act(() => loadTraffic(found));
+        else if (screen === "administrators") void act(() => loadAdmins(found));
+        else selected = found;
       }}
     />
   {/if}
@@ -868,7 +900,10 @@
   <main class="single" class:domains-page={screen === "domains"} class:auth-page={screen === "login" || screen === "signup" || screen === "invite"}>
     <article aria-busy={busy} class:wide class:full>
       {#snippet addContactButton()}
-        <Button variant="plain" size="small" icon="plus" label={t("addContact")} onclick={() => contactsPage?.openAdd()}/>
+        <ButtonGroup label={t("contacts")}>
+          <Button variant="secondary" size="small" icon="accounts" iconOnCompact showDesktopIcon label={t("addContactGroup")} onclick={() => contactsPage?.openAdd("group")}>{t("addContactGroup")}</Button>
+          <Button variant="secondary" size="small" icon="mailbox" iconOnCompact showDesktopIcon label={t("addContactEmail")} onclick={() => contactsPage?.openAdd()}>{t("addContactEmail")}</Button>
+        </ButtonGroup>
       {/snippet}
       {#if selected && ((domainHeader && screen !== "limits") || screen === "queue" || screen === "mailbox" || screen === "contacts")}<DomainHeader {act} domain={selected} description={(selectedSummary ?? scopeDomains.find(domain => domain.id === selected?.id))?.description}
           action={screen === "contacts" ? addContactButton : undefined}
@@ -1063,7 +1098,7 @@
         {@render accountControls("security")}
       {:else if screen==="users" && roles?.server_admin}
         <PageTitle icon="accounts" title={t("users")}/>
-        <RegisteredUsers {t}/>
+        <RegisteredUsers {t} {lang}/>
       {:else if screen==="storage" && roles?.server_admin}
         <DatabaseStorage {t} {lang}/>
       {:else if screen==="applications" && roles?.server_admin}
@@ -1096,8 +1131,8 @@
       {:else if screen==="overview" && roles}
         <Overview {t} {lang} expired={()=>{roles=null;go("login")}}/>
       {:else if screen==="contacts" && roles && selected}
-        <PageTitle icon="contacts" title={t("contacts")}/>
-        {#key selected?.id}<Contacts bind:this={contactsPage} {t} contacts={contactLists[contactScope] ?? []} add={contact => { (contactLists[contactScope] ??= []).push(contact); }}/>{/key}
+        <PageTitle icon="contacts" title={contactTree.find(item => item.id === "contacts:" + activeGroup)?.text ?? t("contacts")}/>
+        {#key JSON.stringify([contactScope, activeGroup])}<Contacts bind:this={contactsPage} {t} scope={contactScope} {activeGroup} contacts={contactRows} loadFailed={contactLoadFailed} saved={(scope, rows) => { if (scope === contactScope) { contactRows = rows; contactLoadFailed = false; } }}/>{/key}
       {:else if screen==="backups" && roles}
         <PageTitle icon="backups" title={t("backups")}/>
         <MailBackup {t}/>

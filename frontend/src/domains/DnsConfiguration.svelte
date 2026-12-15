@@ -16,7 +16,7 @@
   import HeadingLabel from "../design/Widgets/HeadingLabel.svelte";
   import PageTitle from "../design/Widgets/PageTitle.svelte";
   import {spfConfirmations,isConfirmed,confirmSenders} from "./spfConfirmation";
-  import { suggestedMailHost, sharedSpfRow, zoneExportIssues, wizardPolicyRows, overviewDnsRows, guides, recordResult, inboundGuidance, publishedMxResult, policyKinds, providerRecord, setupGuide, type Provider } from "./setupGuide";
+  import { suggestedMailHost, sharedSpfRow, zoneExportIssues, wizardPolicyRows, overviewDnsRows, guides, recordResult, inboundGuidance, policyKinds, providerRecord, setupGuide, type Provider } from "./setupGuide";
   import { verificationHelp } from "./verification";
   import { copyText } from "../services/clipboard";
   import { onMount, untrack } from "svelte";
@@ -74,7 +74,18 @@
     }
     return true;
   }
-  let provider = $state<Provider>("Generic");
+  const providerKey = $derived(`crayon.dns.provider.${domainId}.${plan.domain}`);
+  let provider = $state<Provider>(untrack(() => {
+    try {
+      const saved = localStorage.getItem(providerKey);
+      if (saved && Object.hasOwn(guides, saved)) return saved as Provider;
+    } catch { /* Browser storage may be unavailable. */ }
+    return "Generic";
+  }));
+  function selectProvider(value: Provider) {
+    provider = value;
+    try { localStorage.setItem(providerKey, value); } catch { /* Keep the in-memory selection. */ }
+  }
   function previousChecks(current: Plan): CheckedRecord[] {
     const snapshot = current.verification;
     if (!snapshot || snapshot.results.length !== current.records.length) return [];
@@ -169,6 +180,7 @@
         api<CheckedRecord[]>(endpoint + "/verify", "POST").then(results => { checked = results; }),
         ...policyKinds.map(inspectPolicy),
         checkOwnership(),
+        inspectMx(),
       ]);
       for (const result of results) {
         if (result.status === "rejected") throw result.reason;
@@ -300,7 +312,7 @@
     {#if exportAttempted && exportIssues.length}
       <ul role="alert">{#each exportIssues as issue}<li>{t(issue === "dnsExportNeedsAddress" && !serverAdmin ? "dnsTenantMxHelp" : issue)}</li>{/each}</ul>
     {/if}
-    <DnsProviderGuide {t} bind:selected={provider} />
+    <DnsProviderGuide {t} bind:selected={() => provider, selectProvider} />
     <DnsResultTable label={t("dnsRecordsHeading")}
       headers={[t("wizardStatus"), t("wizardType"), t("dnsFullName"), t("dnsRelative"), t("dnsValue"), t("dnsTtlSeconds"), t("dnsPriority")]}>
       {#snippet body()}
@@ -371,6 +383,22 @@
         {/if}
       {/if}
     </Dialog>
+    <div class="client-services">
+  {#each clientServices as service}
+    <section class="client-service" aria-label={t(service)}>
+      <h2><HeadingLabel icon={service === "imap" ? "mailbox" : "send"} text={t(service)}/></h2>
+      {#each plan.client_listeners[service] as listener}
+        <p>{[
+          t("inboundPort").replace("{port}", String(listener.port)),
+          t(listener.implicit_tls ? "clientTls" : "clientStarttls"),
+          ...(listener.loopback ? [t("clientLoopback")] : []),
+        ].join(" · ")}</p>
+      {:else}
+        <p>{t("clientDisabled")}</p>
+      {/each}
+    </section>
+  {/each}
+    </div>
     <div class="actions export-actions">
       {#if guides[provider]}
         <a href={guides[provider]} target="_blank" rel="noopener noreferrer">{t("dnsProviderDocs")}</a>
@@ -417,29 +445,9 @@
     {#each inboundGuidance(plan.inbound_smtp, t) as line}
       <p>{line}</p>
     {/each}
-    <Button variant="secondary" disabled={busy} onclick={() => act(inspectMx)}>{t("dnsInspectMx")}</Button>
-    {#if mx}
-      {@const result = publishedMxResult(mx, t)}
-      {#if result.records.length}
-        <DnsResultTable label={t("dnsPublishedMx")} headers={[t("dnsPriority"), t("dnsHost")]} rows={result.records}/>
-      {/if}
-      <p role="status">{result.note}</p>
-    {/if}
+
   </section>
-  {#each clientServices as service}
-    <section class="record" aria-label={t(service)}>
-      <h2><HeadingLabel icon={service === "imap" ? "mailbox" : "send"} text={t(service)}/></h2>
-      {#each plan.client_listeners[service] as listener}
-        <p>{[
-          t("inboundPort").replace("{port}", String(listener.port)),
-          t(listener.implicit_tls ? "clientTls" : "clientStarttls"),
-          ...(listener.loopback ? [t("clientLoopback")] : []),
-        ].join(" · ")}</p>
-      {:else}
-        <p>{t("clientDisabled")}</p>
-      {/each}
-    </section>
-  {/each}
+
   {#if serverAdmin && plan.delivery_mode === "relay"}
     <div class="actions"><Button variant="secondary" disabled={busy} onclick={() => act(testRelay)}>{t("testRelay")}</Button></div>
     {#if relayPassed}<p role="status">{t("relayTestPassed")}</p>{/if}
@@ -466,6 +474,9 @@
   .records-panel { border-top: var(--size-border) solid var(--color-divider); padding-top: var(--space-lg); }
   .record-actions { display: flex; gap: var(--space-xs); margin-inline-start: auto; }
   .settings-heading { justify-content: space-between; }
+  .client-services { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: var(--space-md); }
+  .client-service { display: grid; align-content: start; gap: var(--space-sm); padding: var(--space-md); border: var(--size-border) solid var(--color-divider); border-radius: var(--space-sm); }
+  .client-service p { margin: 0; color: var(--color-text-secondary); }
   .export-actions { justify-content: flex-end; }
   .settings-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-sm); }
   .settings-heading span { color: var(--color-text-secondary); overflow-wrap: anywhere; }

@@ -1,10 +1,11 @@
 <script module lang="ts">
   import type { IconName } from "./DesignIcon.svelte";
   /** 목록 한 줄. children이 있으면 누를 때 아래 줄을 펼치고 접는 나무 모양이 된다. */
-  export type NavItem = { id: string; text: string; icon?: IconName; disabled?: boolean; disabledHint?: string; dividerAfter?: boolean; children?: NavItem[] };
+  export type NavItem = { id: string; text: string; icon?: IconName; disabled?: boolean; disabledHint?: string; dividerAfter?: boolean; rename?: () => void; children?: NavItem[] };
 </script>
 
 <script lang="ts">
+  import { onDestroy } from "svelte";
   import Icon from "./DesignIcon.svelte";
   type Item = NavItem;
   let {
@@ -32,13 +33,27 @@
     select: (id: string) => void;
   } = $props();
   // 사람이 접거나 편 상태. 없으면 아래 줄 중 하나가 현재 화면일 때 펼친다.
-  let opened = $state<Record<string, boolean>>({});
-  const isOpen = (item: Item) => opened[item.id] ?? !!item.children?.some((c) => c.id === current);
+  let opened = $state<Record<string, true | string[]>>({});
+  function isOpen(item: Item) {
+    const saved = opened[item.id];
+    if (saved === true) return true;
+    if (saved) return !!item.children?.some(child => !saved.includes(child.id));
+    return !!item.children?.some(child => child.id === current);
+  }
+  let pending: ReturnType<typeof setTimeout> | undefined;
+  onDestroy(() => clearTimeout(pending));
+  function activate(event: MouseEvent, item: Item) {
+    event.preventDefault();
+    clearTimeout(pending);
+    if (item.rename && event.detail && matchMedia("(max-width: 600px)").matches) {
+      pending = setTimeout(() => choose(item), 400);
+    } else choose(item);
+  }
   function choose(item: Item) {
     if (disabled || item.disabled) return;
     if (!item.children?.length) return select(item.id);
     const was = isOpen(item);
-    opened[item.id] = !was;
+    opened[item.id] = was ? item.children.map(child => child.id) : true;
     if (!was) select(item.id);
   }
 </script>
@@ -67,10 +82,9 @@
             aria-expanded={parent ? isOpen(item) : undefined}
             aria-disabled={itemDisabled || undefined}
             tabindex={item.disabled ? -1 : undefined}
-            onclick={(e) => {
-              e.preventDefault();
-              choose(item);
-            }}>{@render content(item)}</a>
+            onclick={event => activate(event, item)}
+            ondblclick={() => { clearTimeout(pending); if (!itemDisabled) item.rename?.(); }}
+            onkeydown={event => { if (!itemDisabled && item.rename && event.key === "F2") { event.preventDefault(); item.rename(); } }}>{@render content(item)}</a>
         {:else}
           <button
             class="item"
