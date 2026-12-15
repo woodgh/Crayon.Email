@@ -716,19 +716,17 @@
 
 {#snippet passwordRule()}<PasswordRule value={password} text={t("passwordHint")}/>{/snippet}
 {#snippet accountPreference(setting: "language" | "appearance")}
-      <dt><label for={"account-" + setting + "-select"}>{t(setting === "appearance" ? "changeAppearance" : "changeLanguage")}</label></dt>
-      <dd>
-        <select id={"account-" + setting + "-select"} value={setting === "appearance" ? theme : pref ?? ""} disabled={busy}
-          onchange={event => {
-            const value = event.currentTarget.value;
-            if (setting === "appearance") theme = selectTheme(value);
-            else void act(() => language(value));
-          }}>
-          {#each (setting === "appearance" ? themes.map(value => ({value, name: t("theme_" + value)})) : [{value:"", name:t("automatic")}, ...names]) as option}
-            <option value={option.value}>{option.name}</option>
-          {/each}
-        </select>
-      </dd>
+  {@const label = t(setting === "appearance" ? "changeAppearance" : "changeLanguage")}
+  <dt>{label}</dt>
+  <dd>
+    {#if setting === "appearance"}
+      <Dropdown {label} selected={theme} disabled={busy}
+        options={themes.map(value => ({value, name: t("theme_" + value)}))}
+        change={value => { theme = selectTheme(value); }}/>
+    {:else}
+      {@render languageMenu("field", undefined, "end", label)}
+    {/if}
+  </dd>
 {/snippet}
 {#snippet accountControls(setting: AccountSetting)}
   {#if setting === "general"}
@@ -1189,17 +1187,7 @@
     margin: 0;
   }
   .preference-settings dd { margin: 0; }
-  .preference-settings select {
-    width: 100%;
-    min-width: 0;
-    height: var(--button-medium-height);
-    padding-inline: var(--space-sm);
-    border: var(--input-border-width) solid var(--input-border);
-    border-radius: var(--input-radius);
-    background-color: var(--input-background);
-    color: var(--color-text);
-    font: inherit;
-  }
+  .preference-settings dd :global(.DesignDropdownButton) { min-width: 0; }
   .signup-prompt { margin: 0; text-align: center; color: var(--color-text-secondary); }
   .signup-prompt button { padding: 0; border: 0; background: transparent; color: var(--color-text); font: inherit; text-decoration: underline; cursor: pointer; }
   .signup-prompt button:disabled { opacity: var(--state-disabled); cursor: default; }
