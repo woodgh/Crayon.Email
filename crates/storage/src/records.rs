@@ -1660,14 +1660,23 @@ impl Records for Db<'_> {
     }
     fn service_dns(&self) -> Result<Option<rmail_core::ServiceDns>> {
         let json: Option<String> = self.0.query_row("SELECT value FROM settings WHERE key='service_dns'", [], |r| r.get(0)).optional().db()?;
-        json.map(|s| serde_json::from_str(&s).map_err(|_| Error::Integrity)).transpose()
+        if let Some(json) = json {
+            return serde_json::from_str(&json).map_err(|_| Error::Integrity);
+        }
+        // Existing Crayon installations may already have the operator MX in domain DNS.
+        self.0.query_row(
+            "SELECT d.name, dns.hostname FROM domains d JOIN domain_dns dns ON dns.domain=d.id
+             JOIN registered_domains r ON r.domain=d.id JOIN principals p ON p.id=r.principal
+             WHERE d.name='crayon.email' AND d.active=1 AND p.server_admin=1",
+            [], |row| Ok(rmail_core::ServiceDns { domain: row.get(0)?, mx: row.get(1)? }),
+        ).optional().db()
     }
     fn set_service_dns(&self, service: Option<&rmail_core::ServiceDns>) -> Result<()> {
         if let Some(config) = service {
             let json = serde_json::to_string(config).map_err(|_| Error::Integrity)?;
             self.0.execute("INSERT INTO settings(key,value) VALUES('service_dns',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", [json]).db()?;
         } else {
-            self.0.execute("DELETE FROM settings WHERE key='service_dns'", []).db()?;
+            self.0.execute("INSERT INTO settings(key,value) VALUES('service_dns','null') ON CONFLICT(key) DO UPDATE SET value=excluded.value", []).db()?;
         }
         Ok(())
     }

@@ -54,6 +54,23 @@ fn service_dns_is_shared_and_only_administrators_can_change_it() {
 }
 
 #[test]
+fn tenant_zone_download_uses_operator_mx_without_regeneration() {
+    let f = setup(0, 0);
+    let settings = |host: &str| rmail_core::DnsSettings {
+        hostname: host.into(), ipv4: None, ipv6: None, ipv6_confirmed: false,
+    };
+    let login = "admin@ducky.build";
+    f.core.sign_up(login, PASSWORD).unwrap();
+    let user = f.core.login(login, PASSWORD).unwrap();
+    let tenant = f.core.register_domain(&user, "ducky.build", 0, "", Some(settings("mail.ducky.build")), None).unwrap();
+    f.core.register_domain(&f.admin, "crayon.email", 0, "", Some(settings("mail.crayon.email")), None).unwrap();
+    let zone = || f.core.dns_plan(&user, tenant).unwrap().zone_file().unwrap();
+    assert!(zone().contains("@ IN MX 10 mail.crayon.email."));
+    f.core.configure_service_dns(&f.admin, None).unwrap();
+    assert!(zone().contains("@ IN MX 10 mail.ducky.build."));
+}
+
+#[test]
 fn wizard_registration_commits_domain_dns_and_account_together() {
     let f = setup(0, 0);
     let db = Connection::open(f.dir.path().join("database/mailserver.db")).unwrap();

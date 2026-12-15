@@ -217,13 +217,25 @@ impl DnsPlan {
             // Keep the saved value editable but suppress obsolete AAAA guidance.
             settings.ipv6_confirmed = false;
         }
-        Ok(Self::new(
+        let service = db.service_dns()?;
+        if let (Some(settings), Some(shared)) = (&mut config, &service)
+            && name != shared.domain
+            && settings.hostname == format!("mail.{name}")
+            && settings.ipv4.is_none() && settings.ipv6.is_none()
+            && let Some(owner) = db.registered_domain_owner(domain)?
+            && !db.server_admin(owner)?
+        {
+            settings.hostname = shared.mx.clone();
+        }
+        let mut plan = Self::new(
             name,
             active,
             config,
             db.dkim_record(domain, false)?,
             db.saved_ownership_challenge(domain)?,
-        ))
+        );
+        plan.service_dns = service;
+        Ok(plan)
     }
 
     fn new(
@@ -273,7 +285,6 @@ impl DnsPlan {
         domain: Id,
         hosted: bool,
     ) -> Result<Self> {
-        self.service_dns = db.service_dns()?;
         if hosted {
             self.forwarding_ownership = Some(db.forwarding_ownership(domain)?);
         }
@@ -519,21 +530,15 @@ impl<S: Store> MailCore<S> {
         let hosted = self.schedules_ownership_checks();
         self.authorized(session, move |db, actor| {
             manage(db, actor, domain)?;
-            let (name, active, current) = db.dns_settings(domain)?;
+            let (_, _, current) = db.dns_settings(domain)?;
             if !db.server_admin(actor)? {
                 config.ipv6 = current.as_ref().and_then(|settings| settings.ipv6);
                 config.ipv6_confirmed = current.is_some_and(|settings| settings.ipv6_confirmed);
             }
             config.normalize()?;
             db.set_dns_settings(domain, &config)?;
-            DnsPlan::new(
-                name,
-                active,
-                Some(config),
-                db.dkim_record(domain, true)?,
-                db.saved_ownership_challenge(domain)?,
-            )
-            .load_verification(db, domain, hosted)
+            db.dkim_record(domain, true)?;
+            DnsPlan::from_records(db, domain)?.load_verification(db, domain, hosted)
         })
     }
 }
