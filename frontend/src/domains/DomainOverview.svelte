@@ -1,5 +1,6 @@
 <script lang="ts">
   import HeadingLabel from "../design/Widgets/HeadingLabel.svelte";
+  import CloudflareConnect from "./CloudflareConnect.svelte";
   import DomainProfileForm from "./DomainProfileForm.svelte";
   import Card from "../design/DesignCard.svelte";
   import Badge from "../design/DesignBadge.svelte";
@@ -29,6 +30,7 @@
       {#if !domain.active}<Badge tone="danger">{t("inactive")}</Badge>{/if}
     {/snippet}
     {#key domain.id}
+      <CloudflareConnect {t} domain={domain.id}/>
       <DomainProfileForm {lang} {domain} {t} {busy} {act} {saved}/>
     {/key}
 

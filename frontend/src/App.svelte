@@ -1021,7 +1021,13 @@
         <AuthPanel icon="accounts" title={t("signupLink")}
           error={error ? t(error) : undefined}>
           <SignUpForm {t} {busy} {act} back={() => { error = ""; screen = "login"; }}
-            done={async (name, secret) => { login = name; password = secret; screen = "login"; await submit(); }}/>
+            done={async (name, secret) => {
+              login = name;
+              password = secret;
+              screen = "login";
+              await submit();
+              wizard = true;
+            }}/>
         </AuthPanel>
       {:else if screen === "setup"}<div class="setup">
           <header>
@@ -1201,10 +1207,8 @@
       selected = domain;
       if (screen === "mailbox" && domainMail) mailDomain = String(domain.id);
       void act(async () => {
-        const keepOverview = screen === "overview";
         roles = await api("session");
         await openDomainDetail(domain);
-        if (keepOverview) screen = "overview";
       });
     }}/>
 {/if}

@@ -1,0 +1,48 @@
+<script lang="ts">
+  import { api, ApiError } from "../services/api";
+  import Button from "../design/DesignButton.svelte";
+  import Dialog from "../design/DesignDialog.svelte";
+  import Password from "../design/DesignPasswordField.svelte";
+  let { domain, t }: { domain: number; t: (key: string) => string } = $props();
+  type Change = {type: string; name: string; before: string | null; after: string | null};
+  let dialog: Dialog;
+  let credential = $state(""), message = $state(""), busy = $state(false);
+  let preview = $state<Change[] | null>(null);
+  async function connect() {
+    if (busy || !credential.trim()) return;
+    busy = true;
+    message = "";
+    try {
+      const applying = preview !== null;
+      const changes = await api<Change[]>("domains/" + domain + "/dns/cloudflare", "POST", {credential, approved: preview});
+      if (applying || changes.length === 0) {
+        credential = "";
+        message = "cfReady";
+        dialog.close();
+      } else preview = changes;
+    } catch (e) {
+      preview = null;
+      message = e instanceof ApiError ? e.code : "network";
+    } finally { busy = false; }
+  }
+</script>
+
+<Button variant="secondary" icon="dns" disabled={busy} onclick={() => { credential = ""; preview = null; message = ""; dialog.open(); }}>{t("cfConnect")}</Button>
+{#if message === "cfReady"}<p role="status">{t(message)}</p>{/if}
+<Dialog bind:this={dialog} compact label={t("cfConnect")} doneLabel={t("closeMenu")}>
+  {#if preview === null}
+    <p>{t("cfTokenHelp")}</p>
+    <Password label="Cloudflare API Token" show={t("showToken")} hide={t("hideToken")} bind:value={credential} disabled={busy} autocomplete="off"/>
+  {:else}
+    <p>{t("cfReview")}</p>
+    <ul>{#each preview as change}
+      <li><b>{change.type} · {change.name}</b><br/>{change.before ?? "—"} → {change.after ?? "—"}</li>
+    {/each}</ul>
+  {/if}
+  {#if message}<p role="alert">{t(message)}</p>{/if}
+  <Button disabled={busy || !credential.trim()} onclick={connect}>{t(busy ? "loading" : preview === null ? "cfPreview" : "cfApply")}</Button>
+</Dialog>
+
+<style>
+  li { overflow-wrap: anywhere; margin-bottom: var(--space-sm); }
+</style>

@@ -1,4 +1,13 @@
 {
+  "cfConnect": "連接 Cloudflare",
+  "cfTokenHelp": "請輸入限此網域的 Zone Read 和 DNS Edit 權杖。伺服器不會儲存權杖。",
+  "cfReview": "請確認 DNS 變更。變更 MX 將切換收件伺服器。",
+  "cfPreview": "預覽變更",
+  "cfApply": "核准並套用",
+  "cfReady": "Cloudflare 已設定，DNS 生效可能需要一些時間。",
+  "cfConnectFailed": "請確認網域狀態與權杖權限。",
+  "cfNoMx": "請先設定 MX。",
+  "cfDnsConflict": "DNS 記錄衝突或已變更，請確認後再試。",
   "resetShort": "重設",
   "userResetImpact": "永久刪除一般使用者的帳戶、網域、郵件和附件。管理員資料將保留。",
   "userReset": "重設使用者資料",

@@ -1,4 +1,13 @@
 {
+  "cfConnect": "连接 Cloudflare",
+  "cfTokenHelp": "输入仅限此域名的 Zone Read 和 DNS Edit 令牌。服务器不会保存令牌。",
+  "cfReview": "请确认 DNS 更改。MX 更改将切换收件服务器。",
+  "cfPreview": "预览更改",
+  "cfApply": "批准并应用",
+  "cfReady": "Cloudflare 已配置，DNS 生效可能需要一些时间。",
+  "cfConnectFailed": "请检查域名状态和令牌权限。",
+  "cfNoMx": "请先配置 MX。",
+  "cfDnsConflict": "DNS 记录冲突或已更改，请检查后重试。",
   "resetShort": "重置",
   "userResetImpact": "永久删除普通用户的账户、域名、邮件和附件。管理员数据将保留。",
   "userReset": "重置用户数据",

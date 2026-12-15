@@ -20,7 +20,7 @@
     copyLabel?: string;
     copyStatus?: (status: string) => void;
     value?: string;
-    autocomplete: "current-password" | "new-password";
+    autocomplete: "current-password" | "new-password" | "off";
     disabled?: boolean;
     /** 입력란 아래 작은 안내 글(조건, 예시). */
     hint?: string | Snippet;

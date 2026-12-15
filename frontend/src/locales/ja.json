@@ -1,4 +1,13 @@
 {
+  "cfConnect": "Cloudflare に接続",
+  "cfTokenHelp": "このゾーンの Zone Read と DNS Edit 権限を持つトークンを入力してください。サーバーには保存しません。",
+  "cfReview": "DNS の変更を確認してください。MX の変更により受信先が変わります。",
+  "cfPreview": "変更を確認",
+  "cfApply": "承認して適用",
+  "cfReady": "Cloudflare の設定が完了しました。DNS の反映には時間がかかる場合があります。",
+  "cfConnectFailed": "ゾーンとトークンの権限を確認してください。",
+  "cfNoMx": "先に MX を設定してください。",
+  "cfDnsConflict": "DNS レコードを確認して再試行してください。",
   "resetShort": "初期化",
   "userResetImpact": "一般ユーザーのアカウント、ドメイン、メール、添付ファイルを完全に削除します。管理者のデータは保持されます。",
   "userReset": "データを初期化",

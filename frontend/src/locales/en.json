@@ -1,4 +1,13 @@
 {
+  "cfConnect": "Connect Cloudflare",
+  "cfTokenHelp": "Enter a Cloudflare token limited to this zone with Zone Read and DNS Edit. The server does not store it.",
+  "cfReview": "Review these DNS changes. Changing MX routes incoming mail to the displayed server.",
+  "cfPreview": "Preview changes",
+  "cfApply": "Approve and apply",
+  "cfReady": "Cloudflare is configured. Public DNS propagation may take time.",
+  "cfConnectFailed": "Check the zone status and token permissions.",
+  "cfNoMx": "Configure the domain MX first.",
+  "cfDnsConflict": "DNS conflict or changed records. Review Cloudflare and try again.",
   "resetShort": "Reset",
   "userResetImpact": "Permanently deletes registered users, their domains, mail and attachments. Administrator-owned data is preserved.",
   "userReset": "Reset user data",

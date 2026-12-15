@@ -12,6 +12,7 @@ pub(super) const RELAY_TEST_PATH: &str = "/api/domains/{domain}/relay-test";
 
 pub fn routes<S: Store>() -> Router<MailCore<S>> {
     Router::new()
+        .route("/api/domains/{domain}/dns/cloudflare", post(super::cloudflare_dns::connect::<S>))
         .route("/api/system/service-dns", get(service_dns::<S>).put(configure_service_dns::<S>))
         .route(
             "/api/system/public-addresses",

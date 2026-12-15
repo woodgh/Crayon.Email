@@ -1,4 +1,13 @@
 {
+  "cfConnect": "Cloudflare로 연결",
+  "cfTokenHelp": "이 도메인에만 Zone Read와 DNS Edit 권한이 있는 Cloudflare API 토큰을 입력하세요. 토큰은 서버에 저장하지 않습니다.",
+  "cfReview": "적용할 DNS 변경을 확인하세요. MX 변경 후 새 메일은 표시된 수신 서버로 전달됩니다.",
+  "cfPreview": "변경 내용 확인",
+  "cfApply": "승인하고 적용",
+  "cfReady": "Cloudflare 설정이 적용되어 있습니다. 공개 DNS에 반영되기까지 시간이 걸릴 수 있습니다.",
+  "cfConnectFailed": "Cloudflare 연결에 실패했습니다. 도메인의 활성 상태와 토큰 권한을 확인하세요.",
+  "cfNoMx": "먼저 도메인의 MX를 설정하세요.",
+  "cfDnsConflict": "기존 레코드가 충돌하거나 변경되었습니다. Cloudflare에서 확인 후 다시 시도하세요.",
   "resetShort": "초기화",
   "userResetImpact": "일반 사용자의 계정, 도메인, 메일과 첨부파일을 영구 삭제합니다. 관리자 소유 데이터는 유지됩니다.",
   "userReset": "데이터 초기화",
