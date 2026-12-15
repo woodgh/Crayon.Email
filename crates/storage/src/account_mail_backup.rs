@@ -51,8 +51,7 @@ impl LocalStore {
                 if !original_name(&original) {
                     return Err(Error::Integrity);
                 }
-                let mut file = File::open(root.join("messages").join(original))
-                    .map_err(|_| Error::Integrity)?;
+                let mut file = super::remote_original::maintenance_original(&tx, root, &original)?;
                 let size: i64 = row.get(7).db()?;
                 let hash: Option<Vec<u8>> = row.get(8).db()?;
                 super::verify_original_file(&mut file, size, hash.as_deref())?;

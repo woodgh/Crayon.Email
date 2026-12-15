@@ -1,5 +1,5 @@
 //! Persist immutable MIME originals in the configured provider. The local copy
-//! remains available for full server backups and offline integrity checks.
+//! is retained for chunk stores; R2-backed originals are fetched on demand.
 use super::{Db, DbResult, io_error, original_name, storage_secret, verify_original_file};
 use reqwest::blocking::Client;
 use rmail_core::{Error, Records, Result};
@@ -76,6 +76,11 @@ impl Remote {
             ))
         } else {
             None
+        };
+        #[cfg(test)]
+        let (url, bucket) = match config["fixture_port"].as_u64().and_then(|p| u16::try_from(p).ok()) {
+            Some(port) => (format!("http://127.0.0.1:{port}/query"), Some(format!("http://127.0.0.1:{port}/private/objects"))),
+            None => (url, bucket),
         };
         Ok(Some(Self {
             bucket,
@@ -220,6 +225,12 @@ impl Remote {
         Ok(body_hash)
     }
 
+    pub(super) fn read_for_maintenance(&self, id: &str, size: i64, hash: &[u8]) -> Result<File> {
+        // Offline commands may be called from inside the server's async runtime.
+        std::thread::scope(|scope| scope.spawn(|| self.read(id, size, hash)).join())
+            .map_err(|_| Error::Storage)?
+    }
+
     fn read(&self, id: &str, size: i64, hash: &[u8]) -> Result<File> {
         let mut file = tempfile::tempfile().map_err(io_error)?;
         if let Some(bucket) = &self.bucket {
@@ -264,6 +275,30 @@ fn location(db: &Connection, root: &Path, id: &str) -> Result<Option<Remote>> {
     let raw: Option<String> = db.query_row("SELECT target.value FROM settings link JOIN settings target ON target.key=link.value WHERE link.key=?", [format!("original-target:{id}")], |r|r.get(0)).optional().db()?;
     raw.map(|value| Remote::parse(&storage_secret::open(root, value)?)?.ok_or(Error::Integrity))
         .transpose()
+}
+
+pub(super) fn object_store(db: &Connection, root: &Path, id: &str) -> Result<Option<Remote>> {
+    Ok(location(db, root, id)?.filter(|remote| remote.bucket.is_some()))
+}
+
+/// Read a regular local original if present; otherwise fetch verified remote bytes
+/// into an anonymous temporary file. Never repopulate the messages directory.
+pub(super) fn maintenance_original(db: &Connection, root: &Path, id: &str) -> Result<File> {
+    if !original_name(id) {
+        return Err(Error::Integrity);
+    }
+    let path = root.join("messages").join(id);
+    match path.symlink_metadata() {
+        Ok(metadata) if metadata.is_file() => File::open(path).map_err(io_error),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            let remote = location(db, root, id)?.ok_or(Error::Integrity)?;
+            let (size, hash): (i64, Vec<u8>) = db.query_row(
+                "SELECT bytes,sha256 FROM originals WHERE id=?", [id], |r| Ok((r.get(0)?,r.get(1)?)),
+            ).db()?;
+            remote.read_for_maintenance(id, size, &hash)
+        }
+        _ => Err(Error::Integrity),
+    }
 }
 
 /// The caller holds the metadata transaction until every existing original verifies.
@@ -457,9 +492,7 @@ pub(super) fn restore_cache(
     };
     let hash = hash.ok_or(Error::Integrity)?;
     // Startup can be called directly from an asynchronous server runtime.
-    let mut original =
-        std::thread::scope(|scope| scope.spawn(|| remote.read(id, size, &hash)).join())
-            .map_err(|_| Error::Storage)??;
+    let mut original = remote.read_for_maintenance(id, size, &hash)?;
     let dir = root.join("messages");
     let mut staging = tempfile::NamedTempFile::new_in(&dir).map_err(io_error)?;
     std::io::copy(&mut original, staging.as_file_mut()).map_err(io_error)?;
@@ -511,12 +544,12 @@ pub(super) fn remove(db: &Connection, root: &Path, id: &str) -> Result<()> {
 }
 
 #[cfg(test)]
-mod object_tests {
+pub(super) mod object_tests {
     use super::*;
     use std::io::{BufRead, BufReader};
     use std::process::{Child, Command, Stdio};
 
-    struct Fixture(Child);
+    pub(crate) struct Fixture(Child);
     impl Drop for Fixture {
         fn drop(&mut self) {
             let _ = self.0.kill();
@@ -524,8 +557,7 @@ mod object_tests {
         }
     }
 
-    #[test]
-    fn new_original_writes_d1_envelope_and_r2_body_and_raw() {
+    pub(crate) fn fixture() -> (Fixture, u16) {
         let python = if cfg!(windows) { "python" } else { "python3" };
         let mut server = Fixture(
             Command::new(python)
@@ -541,17 +573,29 @@ mod object_tests {
         BufReader::new(server.0.stdout.take().unwrap())
             .read_line(&mut port)
             .unwrap();
-        let base = format!("http://127.0.0.1:{}", port.trim());
-        let bucket = format!("{base}/private/objects");
-        let remote = Remote {
-            url: format!("{base}/query"),
-            token: "fixture".into(),
-            d1: true,
-            bucket: Some(bucket.clone()),
-        };
+        let port = port.trim().parse::<u16>().unwrap();
+        let remote = test_remote(port);
+
         for sql in include_str!("d1_object_store.sql").split(';').filter(|s| !s.trim().is_empty()) {
             remote.sql(sql.into()).unwrap();
         }
+        (server, port)
+    }
+
+    fn test_remote(port: u16) -> Remote {
+        Remote {
+            url: format!("http://127.0.0.1:{port}/query"),
+            token: "fixture".into(),
+            d1: true,
+            bucket: Some(format!("http://127.0.0.1:{port}/private/objects")),
+        }
+    }
+
+    #[test]
+    fn new_original_writes_d1_envelope_and_r2_body_and_raw() {
+        let (_server, port) = fixture();
+        let remote = test_remote(port);
+        let bucket = remote.bucket.as_ref().unwrap();
         let id = "a6da6df4-7648-43d9-9c42-e5b79c2ad2ba";
         let bytes =
             b"From: User <user@example.test>\r\nSubject: New message\r\n\r\nObject body\r\n";

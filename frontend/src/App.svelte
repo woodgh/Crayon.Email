@@ -691,20 +691,23 @@
   // 로그인한 뒤의 모든 기능 화면은 같은 너비를 써서 화면을 옮겨도 제목 자리가 움직이지 않는다.
   const wide = $derived(!!roles && !setupSteps);
   // 넓은 배치로 짠 화면만 내용이 그 너비를 다 쓴다. 나머지 화면은 같은 자리에서 좁은 폭으로 놓인다.
-  type AccountSetting = "general" | "security" | "accountSecurityMenu";
+  type AccountSetting = "general" | "security" | "accountSecurityMenu" | "subscription";
   const accountItems: {value: AccountSetting; icon: IconName; key: string}[] = [
     {value: "general", icon: "settings", key: "generalSettings"},
     {value: "security", icon: "security", key: "securityMenu"},
     {value: "accountSecurityMenu", icon: "accounts", key: "accountSecurityMenu"},
+    {value: "subscription", icon: "limits", key: "subscriptionMenu"},
   ];
   const accountOptions = $derived(accountItems
+    .filter(item => item.value !== "subscription" || (roles && !roles.server_admin))
     .map(item => ({...item, name: t(item.key)})));
   let accountDialog = $state<Dialog>();
   let accountSetting = $state<AccountSetting>("general");
   function openAccountSetting(value: string) {
-    if (value === "general" || value === "security" || value === "accountSecurityMenu") {
+    const item = accountOptions.find(item => item.value === value);
+    if (item) {
       error = "";
-      accountSetting = value;
+      accountSetting = item.value;
       accountDialog?.open();
     }
   }
@@ -737,8 +740,12 @@
     <dl class="preference-settings"><dt>{t("currentEmail")}</dt><dd><bdi>{roles.login}</bdi></dd></dl>
     <AccountPassword {t} {busy} {act} signedOut={afterPasswordChange}/>
     {#if roles && !roles.server_admin}
-      <AccountWithdrawal login={roles.login} {t} {busy} {act} {signedOut}/>
+      <Card borderless icon="trash" title={t("withdrawAccount")}>
+        <AccountWithdrawal {t} {busy} {act} {signedOut}/>
+      </Card>
     {/if}
+  {:else if setting === "subscription" && roles && !roles.server_admin}
+    <dl class="preference-settings"><dt>{t("userSubscription")}</dt><dd>{t("userSubscriptionUnknown")}</dd></dl>
   {:else if setting === "security" && roles}
     <AccountSecurity mailbox={roles.has_mailbox} {lang} {t} {busy} {act} signOut={()=>act(logout)}/>
   {/if}
@@ -847,10 +854,12 @@
                   onclick={() => { accountSetting = item.value; error = ""; }} disabled={busy}>{item.name}</Button>
               {/each}
             </nav>
-            <section aria-label={accountOptions.find(item => item.value === accountSetting)?.name}>
+            {#key accountSetting}
+            <section class="settings-pane" aria-label={accountOptions.find(item => item.value === accountSetting)?.name}>
               {@render accountControls(accountSetting)}
               {#if error}<p role="alert">{t(error)}</p>{/if}
             </section>
+            {/key}
           </div>
         </Dialog>
       {/if}
@@ -1165,10 +1174,12 @@
   .account-settings nav { overflow-y: auto; display: grid; align-content: start; gap: var(--space-xs); border-inline-end: var(--size-border) solid var(--color-divider); padding-inline-end: var(--space-sm); }
   .account-settings nav :global(button) { justify-content: flex-start; }
   .account-settings nav :global([aria-pressed="true"]) { background: var(--color-selected); color: var(--color-text); }
-  .account-settings > section { min-width: 0; overflow-y: auto; overscroll-behavior: contain; }
+  .settings-pane { min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: grid; align-content: start; gap: var(--space-lg); padding: var(--space-xs); }
+  .settings-pane bdi { overflow-wrap: anywhere; }
   @media (max-width: 600px) {
-    .account-settings { grid-template-columns: 3.5rem minmax(0, 1fr); }
-    .account-settings nav :global(.label) { display: none; }
+    .account-settings { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: var(--space-sm); }
+    .account-settings nav { grid-auto-flow: column; grid-auto-columns: minmax(max-content, 1fr); overflow-x: auto; border-inline-end: 0; border-bottom: var(--size-border) solid var(--color-divider); padding: 0 0 var(--space-sm); }
+    .account-settings nav :global(button) { justify-content: center; padding-inline: var(--space-xs); }
   }
   .preference-settings {
     display: grid;

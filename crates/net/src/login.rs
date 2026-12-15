@@ -13,6 +13,12 @@ static ATTEMPTS: LazyLock<Mutex<HashMap<IpAddr, (Instant, u8)>>> = LazyLock::new
 // Self-service sign-ups per address. Unlike sign-in attempts, a success still counts.
 static SIGNUPS: LazyLock<Mutex<HashMap<IpAddr, (Instant, u8)>>> = LazyLock::new(Mutex::default);
 
+static SIGNUP_MAIL: LazyLock<Mutex<HashMap<IpAddr, (Instant, u8)>>> = LazyLock::new(Mutex::default);
+
+pub fn allow_signup_mail(peer: IpAddr) -> bool {
+    reserve(&SIGNUP_MAIL, peer, Duration::from_secs(3600), 5)
+}
+
 fn reserve_attempt(peer: IpAddr) -> bool {
     reserve(&ATTEMPTS, peer, Duration::from_secs(300), 10)
 }

@@ -151,6 +151,19 @@ fn inspect(db: &Connection, root: &Path, recover: bool) -> Result<Health> {
         } else {
             intact
         };
+        if !intact && original_name(&id)
+            && fs::symlink_metadata(&path).is_err_and(|e| e.kind() == io::ErrorKind::NotFound)
+            && let Some(remote) = remote_original::object_store(db, root, &id)?
+        {
+            // A routine restart needs only the durable mapping. Doctor verifies remote bytes.
+            if !recover {
+                let hash: Vec<u8> = row.get(2).db()?;
+                if remote.read_for_maintenance(&id, bytes as i64, &hash).is_err() {
+                    health.damaged_originals += 1;
+                }
+            }
+            continue;
+        }
         if !intact && recover && original_name(&id)
             && remote_original::restore_cache(db, root, &id, bytes as i64, row.get(2).db()?)? {
             continue;
@@ -688,6 +701,9 @@ impl LocalStore {
             if version < 74 {
                 tx.execute_batch(include_str!("../../../migrations/0074_disabled_tenants.sql"))?;
             }
+            if version < 75 {
+                tx.execute_batch(include_str!("../../../migrations/0075_signup_codes.sql"))?;
+            }
             tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
             tx.commit()?;
         }
@@ -960,12 +976,16 @@ impl Store for LocalStore {
             let result = record(&records, &id, bytes)?;
             search::insert(&tx, &id, &document)?;
             search::insert_addresses(&tx, &id, &addresses)?;
-            if let Some(remote) = remote {
-                if let Some(body_hash) = remote.upload(&id, &mut file.reopen().map_err(io_error)?, bytes, digest.as_ref())? {
-                    tx.execute("INSERT INTO settings(key,value) VALUES(?,?)", [format!("body-sha256:{id}"),body_hash]).db()?;
-                }
+            let body_hash = match remote {
+                Some(remote) => remote.upload(&id, &mut file.reopen().map_err(io_error)?, bytes, digest.as_ref())?,
+                None => None,
+            };
+            if let Some(hash) = body_hash {
+                // R2 verified the raw MIME bytes; the staged file expires after commit.
+                tx.execute("INSERT INTO settings(key,value) VALUES(?,?)", [format!("body-sha256:{id}"), hash]).db()?;
+            } else {
+                publish_file(file, &folder, &id).map_err(io_error)?;
             }
-            publish_file(file, &folder, &id).map_err(io_error)?;
             #[cfg(test)]
             crash("published");
             tx.commit().db()?;

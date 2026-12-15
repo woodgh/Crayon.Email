@@ -7331,3 +7331,72 @@ fn legacy_login_requires_an_operator_assigned_email() {
     let owner = f.core.login("owner@example.net", PASSWORD).unwrap();
     assert!(f.core.admin_roles(&owner).unwrap().server_admin);
 }
+
+#[test]
+fn r2_original_stays_remote_across_restart_and_is_included_in_backup() {
+    let (_server, port) = super::remote_original::object_tests::fixture();
+    let f = setup(0, 0);
+    let target = serde_json::json!({"provider":"d1","account":"00000000000000000000000000000000",
+        "database":"a6da6df4-7648-43d9-9c42-e5b79c2ad2ba","bucket":"private","credential":"fixture",
+        "fixture_port":port});
+    f.core.set_prepared_storage(&f.admin, target.to_string()).unwrap();
+    let uid = f.core.append(&f.user, f.mailbox, MESSAGE).unwrap();
+    assert_eq!(fs::read_dir(f.dir.path().join("messages")).unwrap().count(), 0);
+    drop(f.core);
+    let core = MailCore::new(LocalStore::start(f.dir.path()).unwrap());
+    let mut bytes = Vec::new();
+    core.open(&f.user, f.mailbox, uid).unwrap().read_to_end(&mut bytes).unwrap();
+    assert_eq!(&bytes, MESSAGE);
+    let dest = tempdir().unwrap();
+    let snapshot = dest.path().join("snapshot");
+    backup(f.dir.path(), &snapshot).unwrap();
+    verify_backup(&snapshot).unwrap();
+    let path = fs::read_dir(snapshot.join("messages")).unwrap().next().unwrap().unwrap().path();
+    assert_eq!(fs::read(path).unwrap(), MESSAGE);
+    assert_eq!(fs::read_dir(f.dir.path().join("messages")).unwrap().count(), 0);
+}
+
+#[test]
+fn signup_verification_persists_and_commits_with_account() {
+    let f = setup(0, 0);
+    let email = "new@example.com";
+    let token = SessionToken::generate();
+    f.core.send_signup_code(email, &token, "001234").unwrap();
+    let db = Connection::open(f.dir.path().join("database/mailserver.db")).unwrap();
+    let queued: i64 = db.query_row(
+        "SELECT count(*) FROM delivery_queue WHERE recipient=? AND sender='support@crayon.email'",
+        [email], |row| row.get(0),
+    ).unwrap();
+    assert_eq!(queued, 1); // The local domain is registered but has no DNS ownership proof.
+    assert!(matches!(f.core.send_signup_code(email, &SessionToken::generate(), "654321"), Err(Error::SendingLimit)));
+    drop(f.core);
+    let core = MailCore::new(LocalStore::start(f.dir.path()).unwrap());
+    let finish = |code| core.complete_signup(email, PASSWORD, &token, code);
+    assert!(matches!(finish("999999"), Err(Error::Authentication)));
+    db.execute_batch("CREATE TRIGGER fail_signup BEFORE INSERT ON tenants BEGIN SELECT RAISE(ABORT,'rollback'); END;").unwrap();
+    assert!(finish("001234").is_err());
+    assert!(core.login(email, PASSWORD).is_err());
+    db.execute_batch("DROP TRIGGER fail_signup").unwrap();
+    finish("001234").unwrap();
+    core.login(email, PASSWORD).unwrap();
+    assert!(matches!(finish("001234"), Err(Error::Authentication)));
+}
+
+#[test]
+fn signup_verification_limits_attempts_and_replaces_expired_codes() {
+    let f = setup(0, 0);
+    let email = "new@example.net";
+    let old = SessionToken::generate();
+    f.core.send_signup_code(email, &old, "001234").unwrap();
+    for _ in 0..5 {
+        assert!(matches!(f.core.complete_signup(email, PASSWORD, &old, "999999"), Err(Error::Authentication)));
+    }
+    assert!(matches!(f.core.complete_signup(email, PASSWORD, &old, "001234"), Err(Error::Authentication)));
+    let db = Connection::open(f.dir.path().join("database/mailserver.db")).unwrap();
+    db.execute("UPDATE signup_codes SET issued=unixepoch()-600, remaining=5", []).unwrap();
+    assert!(matches!(f.core.complete_signup(email, PASSWORD, &old, "001234"), Err(Error::Authentication)));
+    let new = SessionToken::generate();
+    f.core.send_signup_code(email, &new, "567890").unwrap();
+    assert!(matches!(f.core.complete_signup(email, PASSWORD, &old, "001234"), Err(Error::Authentication)));
+    f.core.complete_signup(email, PASSWORD, &new, "567890").unwrap();
+}

@@ -1,5 +1,5 @@
 //! One searchable document per immutable original, shared by all folder entries.
-use super::{DbResult, Error, Result, io_error, original_name};
+use super::{DbResult, Result};
 pub(super) use rmail_core::extract_search_document as extract;
 use rusqlite::{Connection, params};
 use std::{fs::File, path::Path};
@@ -31,19 +31,8 @@ pub(super) fn insert_addresses(db: &Connection, id: &str, fields: &(String, Stri
     Ok(())
 }
 
-fn open_original(root: &Path, id: &str) -> Result<File> {
-    if !original_name(id) {
-        return Err(Error::Integrity);
-    }
-    let path = root.join("messages").join(id);
-    if !path.symlink_metadata().map_err(io_error)?.is_file() {
-        return Err(Error::Integrity);
-    }
-    File::open(path).map_err(io_error)
-}
-
-fn verified_original(root: &Path, id: &str, size: i64, hash: Option<Vec<u8>>) -> Result<File> {
-    let mut file = open_original(root, id)?;
+fn verified_original(db: &Connection, root: &Path, id: &str, size: i64, hash: Option<Vec<u8>>) -> Result<File> {
+    let mut file = super::remote_original::maintenance_original(db, root, id)?;
     super::verify_original_file(&mut file, size, hash.as_deref())?;
     Ok(file)
 }
@@ -58,7 +47,7 @@ pub(super) fn backfill_addresses(db: &Connection, root: &Path) -> Result<()> {
     let mut rows = stmt.query([]).db()?;
     while let Some(row) = rows.next().db()? {
         let id: String = row.get(0).db()?;
-        let file = verified_original(root, &id, row.get(1).db()?, row.get(2).db()?)?;
+        let file = verified_original(db, root, &id, row.get(1).db()?, row.get(2).db()?)?;
         let fields = rmail_core::extract_search_addresses(file)?;
         insert_addresses(db, &id, &fields)?;
     }
@@ -74,7 +63,7 @@ fn backfill(db: &Connection, root: &Path) -> Result<()> {
     let mut rows = stmt.query([]).db()?;
     while let Some(row) = rows.next().db()? {
         let id: String = row.get(0).db()?;
-        let file = verified_original(root, &id, row.get(1).db()?, row.get(2).db()?)?;
+        let file = verified_original(db, root, &id, row.get(1).db()?, row.get(2).db()?)?;
         insert(db, &id, &extract(file)?)?;
     }
     Ok(())

@@ -3,8 +3,7 @@
   import Password from "../design/DesignPasswordField.svelte";
   import { api } from "../services/api";
 
-  let { login, t, busy, act, signedOut }: {
-    login: string;
+  let { t, busy, act, signedOut }: {
     t: (key: string) => string;
     busy: boolean;
     act: (fn: () => Promise<void>) => Promise<void>;
@@ -19,7 +18,6 @@
 </script>
 
 <form onsubmit={event => { event.preventDefault(); if (current) void act(withdraw); }}>
-  <strong>{login}</strong>
   <p>{t("withdrawHelp")}</p>
   <Password label={t("securityOld")} show={t("showPassword")} hide={t("hidePassword")}
     bind:value={current} autocomplete="current-password" disabled={busy}/>

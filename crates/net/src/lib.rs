@@ -1,7 +1,7 @@
 //! Bounded TCP sessions shared by the mail protocols.
 mod login;
 pub use login::{
-    Login, PasswordAttemptError, SignInError, password_attempt, plain_credentials, signup_attempt,
+    allow_signup_mail, Login, PasswordAttemptError, SignInError, password_attempt, plain_credentials, signup_attempt,
 };
 use std::{
     future::Future,

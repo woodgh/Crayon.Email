@@ -1,4 +1,4 @@
-:is(.SideBar .item, .heading-label, .account-bar .lead, .account-bar [role="menuitemradio"]) > .DesignIcon {
+:is(.SideBar .item, .heading-label, .account-bar .lead, .account-bar [role="menuitemradio"], .account-settings nav button) > .DesignIcon {
   --icon-ink: var(--color-primary);
   color: var(--icon-ink);
   color: light-dark(
@@ -17,4 +17,14 @@
 }
 :is(.SideBar .item, .heading-label) > :is([data-icon="audit"], [data-icon="signOut"], [data-icon="trash"]) {
   --icon-ink: var(--color-pink-ink);
+}
+
+:is(.account-bar [role="menuitemradio"], .account-settings nav button) > [data-icon="settings"] {
+  --icon-ink: var(--color-primary);
+}
+:is(.account-bar [role="menuitemradio"], .account-settings nav button) > [data-icon="security"] {
+  --icon-ink: var(--color-leaf-ink);
+}
+:is(.account-bar [role="menuitemradio"], .account-settings nav button) > [data-icon="accounts"] {
+  --icon-ink: var(--color-plum-ink);
 }

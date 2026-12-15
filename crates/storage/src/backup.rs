@@ -133,7 +133,15 @@ fn stream(
     checksum: &mut Context,
 ) -> io::Result<(u64, ring::digest::Digest)> {
     regular(source)?;
-    let mut src = File::open(source)?;
+    stream_file(File::open(source)?, destination, relative, checksum)
+}
+
+fn stream_file(
+    mut src: File,
+    destination: Option<&Path>,
+    relative: &str,
+    checksum: &mut Context,
+) -> io::Result<(u64, ring::digest::Digest)> {
     let mut dst = destination.map(private_file).transpose()?;
     let (size, digest) = super::digest_stream(&mut src, dst.as_mut())?;
     if let Some(file) = dst {
@@ -194,6 +202,7 @@ fn visit_originals(
     target: Option<&Path>,
     sum: &mut Context,
     mut legacy: Option<&mut BufWriter<File>>,
+    live: Option<&Connection>,
 ) -> StartupResult<()> {
     let mut stmt = db.prepare(if schema >= 47 {
         "SELECT id, bytes, sha256 FROM originals ORDER BY id"
@@ -208,12 +217,13 @@ fn visit_originals(
         }
         let relative = format!("messages/{id}");
         let expected = u64::try_from(row.get::<_, i64>(1)?)?;
-        let (actual, digest) = stream(
-            &root.join(&relative),
-            target.map(|base| base.join(&relative)).as_deref(),
-            &relative,
-            sum,
-        )
+        let destination = target.map(|base| base.join(&relative));
+        let (actual, digest) = if let Some(live) = live {
+            let file = super::remote_original::maintenance_original(live, root, &id)?;
+            stream_file(file, destination.as_deref(), &relative, sum)
+        } else {
+            stream(&root.join(&relative), destination.as_deref(), &relative, sum)
+        }
         .map_err(|error| {
             io::Error::new(
                 error.kind(),
@@ -317,7 +327,7 @@ pub fn verify_backup(source: &Path) -> StartupResult<()> {
     stream(&root.join(DATABASE), Some(&database), DATABASE, &mut sum)?;
     let db = readonly(&database)?;
     let schema = snapshot_schema(&db)?;
-    visit_originals(&db, schema, &root, None, &mut sum, None)?;
+    visit_originals(&db, schema, &root, None, &mut sum, None, None)?;
     visit_identities(&db, &root, None, &mut sum)?;
     verify_seal(&root, &hex::encode(sum.finish().as_ref()))
 }
@@ -422,7 +432,8 @@ fn snapshot(source: &Path, destination: &Path, kind: SnapshotKind<'_>) -> Startu
     } else {
         None
     };
-    visit_originals(&db, schema, &root, Some(target), &mut sum, legacy.as_mut())?;
+    let live = if restoring { None } else { Some(readonly(&root.join(DATABASE))?) };
+    visit_originals(&db, schema, &root, Some(target), &mut sum, legacy.as_mut(), live.as_ref())?;
     drop(guard);
     if matches!(kind, SnapshotKind::Scoped(_)) {
         // Only a selected domain with a published DKIM key carries a signing identity.
