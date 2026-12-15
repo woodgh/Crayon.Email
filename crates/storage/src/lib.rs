@@ -704,6 +704,19 @@ impl LocalStore {
             if version < 75 {
                 tx.execute_batch(include_str!("../../../migrations/0075_signup_codes.sql"))?;
             }
+            if version < 76 {
+                let owners = tx.prepare(
+                    "SELECT r.principal,d.id,d.name FROM registered_domains r
+                     JOIN domains d ON d.id=r.domain JOIN principals p ON p.id=r.principal
+                     WHERE NOT EXISTS(SELECT 1 FROM accounts WHERE owner=p.id)
+                     AND NOT EXISTS(SELECT 1 FROM local_addresses l WHERE l.domain=d.id
+                                    AND l.local||'@'||d.name=p.login COLLATE NOCASE)"
+                )?.query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get::<_, String>(2)?)))?
+                    .collect::<rusqlite::Result<Vec<_>>>()?;
+                for (owner, domain, name) in owners {
+                    rmail_core::attach_matching_mailbox(&Db(&tx, &directory.path), owner, domain, &name)?;
+                }
+            }
             tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
             tx.commit()?;
         }

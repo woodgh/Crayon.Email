@@ -669,7 +669,10 @@ impl<S: Store> MailCore<S> {
             let domain = db.domain(&name, quota, &description)?;
             db.register_domain_owner(p, domain, !admin)?;
             db.record_change(p, AdminChange::DomainCreated(domain))?;
-            if let Some((local, verifier)) = account {
+            let personal = attach_matching_mailbox(db, p, domain, &name)?;
+            if let Some((local, verifier)) = account
+                && personal.as_deref() != Some(&local)
+            {
                 let account = provision_account(db, p, domain, &local, &verifier, 0)?;
                 db.record_web_mail_creator(account, p)?;
             }
@@ -1067,6 +1070,31 @@ fn manage_account(db: &dyn Records, p: Id, account: Id) -> Result<()> {
     })?;
     manage(db, p, domain)
 }
+/// Attach the dashboard login only to its own exact address on its registered domain.
+pub fn attach_matching_mailbox(db: &dyn Records, owner: Id, domain: Id, name: &str) -> Result<Option<String>> {
+    require(db.registered_domain_owner(domain)? == Some(owner))?;
+    let login = db.principal_login(owner)?;
+    let Some((local, suffix)) = login.rsplit_once('@') else { return Ok(None) };
+    if !suffix.eq_ignore_ascii_case(name) { return Ok(None); }
+    let Ok(local) = normalize_local(local) else { return Ok(None) };
+    match db.owned_account(owner) {
+        Ok(_) => return Ok(None),
+        Err(Error::Missing) => {}
+        Err(error) => return Err(error),
+    }
+    attach_mailbox(db, owner, domain, &local)?;
+    Ok(Some(local))
+}
+
+fn attach_mailbox(db: &dyn Records, owner: Id, domain: Id, local: &str) -> Result<()> {
+    let account = db.attach_personal_account(owner, domain, local)?;
+    db.record_web_mail_creator(account, owner)?;
+    for folder in DEFAULT_FOLDERS {
+        db.set_subscription(account, folder, true)?;
+    }
+    db.record_change(owner, AdminChange::AccountCreated(account))
+}
+
 fn provision_account(db: &dyn Records, p: Id, domain: Id, local: &str, verifier: &str, quota: i64) -> Result<Id> {
     let account = db.account(domain, local, verifier, quota)?;
     for folder in DEFAULT_FOLDERS {

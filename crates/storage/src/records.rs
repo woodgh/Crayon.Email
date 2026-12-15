@@ -870,7 +870,8 @@ impl Records for Db<'_> {
             // Personal mailboxes can belong to an existing admin or tenant login.
             // Only account logins derived from the old mail address move with it.
             self.0.execute("UPDATE principals AS p SET login=a.local||'@'||?1 FROM accounts AS a
-                WHERE p.id=a.owner AND a.domain=?2 AND p.login=a.local||'@'||?3", (name, domain, old)).db()?;
+                WHERE p.id=a.owner AND a.domain=?2 AND p.login=a.local||'@'||?3
+                AND p.server_admin=0 AND NOT EXISTS(SELECT 1 FROM tenants t WHERE t.principal=p.id)", (name, domain, old)).db()?;
             self.0.execute("UPDATE draft_senders SET address=substr(address,1,length(address)-length(?1))||?2
                 WHERE draft IN (SELECT w.id FROM web_drafts w JOIN accounts a ON a.id=w.account WHERE a.domain=?3)
                 AND substr(address,-length(?1)-1)='@'||?1", (old,name,domain)).db()?;
@@ -2325,7 +2326,7 @@ impl Db<'_> {
         self.0
             .execute("DELETE FROM accounts WHERE id=?", [account])
             .db()?;
-        if !keep_principal {
+        if !keep_principal && !self.tenant(owner)? {
             self.remove_principal(owner)?;
         }
         self.0

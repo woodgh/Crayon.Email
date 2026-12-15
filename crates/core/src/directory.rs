@@ -174,12 +174,7 @@ impl<S: Store> MailCore<S> {
             let login = db.principal_login(actor)?;
             let raw_local = login.split('@').next().unwrap_or("admin");
             let local = super::normalize_local(raw_local).unwrap_or_else(|_| "admin".to_owned());
-            let account = db.attach_personal_account(actor, domain, &local)?;
-            db.record_web_mail_creator(account, actor)?;
-            for folder in super::DEFAULT_FOLDERS {
-                db.set_subscription(account, folder, true)?;
-            }
-            db.record_change(actor, AdminChange::AccountCreated(account))
+            super::attach_mailbox(db, actor, domain, &local)
         })
     }
     pub fn admin_roles(&self, token: &SessionToken) -> Result<AdminRoles> {

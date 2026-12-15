@@ -7355,3 +7355,26 @@ fn r2_original_stays_remote_across_restart_and_is_included_in_backup() {
     assert_eq!(fs::read(path).unwrap(), MESSAGE);
     assert_eq!(fs::read_dir(f.dir.path().join("messages")).unwrap().count(), 0);
 }
+
+#[test]
+fn matching_signup_address_gets_a_mailbox_on_registration_and_upgrade() {
+    let f = setup(0, 0);
+    let login = "admin@ducky.build";
+    f.core.sign_up(login, PASSWORD).unwrap();
+    let user = f.core.login(login, PASSWORD).unwrap();
+    let domain = f.core.create_domain(&user, "ducky.build", 0).unwrap();
+    let account = f.core.domain_accounts(&user, domain, 0, 10).unwrap().items[0].id;
+    assert_eq!(f.core.mailboxes(&user, account).unwrap().len(), 6);
+    f.core.delete_domain(&user, domain, "ducky.build").unwrap();
+    let user = f.core.login(login, PASSWORD).unwrap();
+    let old = f.core.create_domain(&user, "legacy.test", 0).unwrap();
+    drop(f.core);
+    let db = Connection::open(f.dir.path().join("database/mailserver.db")).unwrap();
+    db.execute("UPDATE domains SET name='ducky.build' WHERE id=?", [old]).unwrap();
+    db.pragma_update(None, "user_version", 75).unwrap();
+    drop(db);
+    let core = MailCore::new(LocalStore::start(f.dir.path()).unwrap());
+    let accounts = core.domain_accounts(&user, old, 0, 10).unwrap().items;
+    assert_eq!(accounts.len(), 1);
+    core.mailboxes(&user, accounts[0].id).unwrap();
+}
