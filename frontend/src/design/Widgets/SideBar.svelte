@@ -1,6 +1,5 @@
 <script lang="ts">
   import { onMount, type Snippet } from "svelte";
-  import favicon from "../assets/crayon-favicon.svg";
   import Button from "../DesignButton.svelte";
   import NavList, { type NavItem as Item } from "../DesignNavList.svelte";
   let {
@@ -80,7 +79,7 @@
   {#if compact}<button class="scrim" type="button" tabindex="-1" aria-label={closeLabel} onclick={() => (open = false)}></button>{/if}
   <aside id="sidebar" class="SideBar" class:compact>
     <div class="head">
-      <img class="brand-icon" src={favicon} alt="" />
+      <span class="brand-icon" aria-hidden="true"></span>
       <span class="name">{brand}</span>
       <Button
         variant="plain"
@@ -128,11 +127,14 @@
     --size-icon: var(--size-icon-large);
   }
   .brand-icon {
+    background-color: var(--color-text);
+    mask: url("../assets/crayon-favicon.svg") center / contain no-repeat;
     width: var(--size-icon-large);
     height: var(--size-icon-large);
     flex: none;
   }
   .name {
+    color: var(--color-text);
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;

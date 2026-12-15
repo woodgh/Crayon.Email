@@ -319,6 +319,7 @@
   "dns": "DNS",
   "copyDnsPrompt": "DNS 설정 프롬프트 복사",
   "dnsRecordPrompt": "아래는 {domain}의 메일 DNS 레코드와 검증 상태입니다. 어떤 레코드를 추가하거나 수정해야 하는지 설명하고, 기존 메일 서비스와 충돌할 수 있는 변경을 알려 주세요.",
+  "refreshFavicon": "파비콘 갱신",
   "refreshDnsRecords": "갱신",
   "dnsLookup": "조회",
   "dnsIpFamily": "IP 버전",

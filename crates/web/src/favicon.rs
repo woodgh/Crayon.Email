@@ -123,11 +123,34 @@ pub(super) async fn saved<S: Store>(
     if let Some(bytes) = cached {
         return Ok(response(bytes));
     }
-    let image = fetch(&name).await?;
-    let result = response(image.clone());
+    Ok(response(update(core, &headers, id, name).await?))
+}
+
+pub(super) async fn refresh<S: Store>(
+    State(core): State<MailCore<S>>,
+    Path(id): Path<i64>,
+    headers: HeaderMap,
+) -> Api<StatusCode> {
     let auth = token(&headers)?;
+    let reader = core.clone();
+    let (name, _) = work(move || Ok(reader.domain_favicon(&auth, id)?)).await?;
+    if update(core, &headers, id, name).await?.is_empty() {
+        return Err(ApiError(StatusCode::NOT_FOUND, "not_found"));
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn update<S: Store>(
+    core: MailCore<S>,
+    headers: &HeaderMap,
+    id: i64,
+    name: String,
+) -> Api<Vec<u8>> {
+    let bytes = fetch(&name).await?;
+    let image = bytes.clone();
+    let auth = token(headers)?;
     work(move || Ok(core.cache_domain_favicon(&auth, id, name, image)?)).await?;
-    Ok(result)
+    Ok(bytes)
 }
 
 #[cfg(test)]

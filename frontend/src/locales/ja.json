@@ -319,6 +319,7 @@
   "dns": "DNS",
   "copyDnsPrompt": "DNS 設定プロンプトをコピー",
   "dnsRecordPrompt": "以下は {domain} のメール用 DNS レコードと検証結果です。追加または更新するレコードと、既存のメールサービスに影響する変更を説明してください。",
+  "refreshFavicon": "ファビコンを更新",
   "refreshDnsRecords": "更新",
   "dnsLookup": "照会",
   "dnsIpFamily": "IP バージョン",

@@ -3,6 +3,7 @@
   import { untrack } from "svelte";
   import Button from "../design/DesignButton.svelte";
   import Field from "../design/DesignTextField.svelte";
+  import { refreshFavicon } from "./favicon";
   import { api } from "../services/api";
   import type { DomainSummary } from "../services/domain-directory";
 
@@ -47,6 +48,10 @@
         {#if changed(field) || confirmed[field]}
           <span class="confirm"><Button type="submit" variant="plain" size="small" icon="check"
             label={t("saveDomainProfile")} disabled={busy || !changed(field)}/></span>
+        {/if}
+        {#if field === "name"}
+          <Button type="button" icon="refresh" label={t("refreshFavicon")} variant="plain" size="small"
+            disabled={busy || changed(field)} onclick={() => act(() => refreshFavicon(domain.id))}/>
         {/if}
       {/snippet}
     </Field>

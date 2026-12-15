@@ -18,7 +18,7 @@ pub fn routes<S: Store>() -> Router<MailCore<S>> {
         )
         .route(
             "/api/domains/{domain}/favicon",
-            get(super::favicon::saved::<S>),
+            get(super::favicon::saved::<S>).post(super::favicon::refresh::<S>),
         )
         .route(
             "/api/admin/mailbox/{folder}/{uid}/preview",

@@ -8,9 +8,21 @@ function parse(value: string | null): Theme {
   return "system";
 }
 
+const systemAppearance = window.matchMedia("(prefers-color-scheme: dark)");
+
+function updateFavicon() {
+  const selection = document.documentElement.dataset.theme;
+  const dark = selection ? selection === "dark" : systemAppearance.matches;
+  const icon = document.querySelector<HTMLLinkElement>("#app-favicon");
+  if (icon) icon.href = dark ? "/assets/crayon-dark-32.png" : "/assets/crayon-32.png";
+}
+
+systemAppearance.addEventListener("change", updateFavicon);
+
 function apply(theme: Theme): Theme {
   if (theme === "system") delete document.documentElement.dataset.theme;
   else document.documentElement.dataset.theme = theme;
+  updateFavicon();
   return theme;
 }
 

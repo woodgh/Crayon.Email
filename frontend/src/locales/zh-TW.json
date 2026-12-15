@@ -319,6 +319,7 @@
   "dns": "DNS",
   "copyDnsPrompt": "複製 DNS 設定提示詞",
   "dnsRecordPrompt": "請檢查 {domain} 的郵件 DNS 記錄與驗證結果，說明需要新增或更新哪些記錄，並指出可能與現有郵件服務衝突的變更。",
+  "refreshFavicon": "重新整理網站圖示",
   "refreshDnsRecords": "重新整理",
   "dnsLookup": "查詢",
   "dnsIpFamily": "IP 版本",

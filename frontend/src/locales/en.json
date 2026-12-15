@@ -319,6 +319,7 @@
   "dns": "DNS",
   "copyDnsPrompt": "Copy DNS setup prompt",
   "dnsRecordPrompt": "Review these mail DNS records and verification results for {domain}. Explain which records to add or update and flag potential conflicts with existing mail services.",
+  "refreshFavicon": "Refresh favicon",
   "refreshDnsRecords": "Refresh",
   "dnsLookup": "Look up",
   "dnsIpFamily": "IP version",

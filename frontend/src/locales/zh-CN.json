@@ -319,6 +319,7 @@
   "dns": "DNS",
   "copyDnsPrompt": "复制 DNS 设置提示词",
   "dnsRecordPrompt": "请检查 {domain} 的邮件 DNS 记录和验证结果，说明需要添加或更新哪些记录，并指出可能与现有邮件服务冲突的更改。",
+  "refreshFavicon": "刷新网站图标",
   "refreshDnsRecords": "刷新",
   "dnsLookup": "查询",
   "dnsIpFamily": "IP 版本",

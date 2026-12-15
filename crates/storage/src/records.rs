@@ -1798,7 +1798,7 @@ impl Records for Db<'_> {
             .db()
     }
     fn save_favicon(&self, domain: Id, image: &[u8]) -> Result<()> {
-        self.0.execute("INSERT INTO domain_favicons(domain,image,checked_at) VALUES (?,?,unixepoch()) ON CONFLICT(domain) DO UPDATE SET image=excluded.image,checked_at=excluded.checked_at WHERE length(domain_favicons.image)=0", params![domain,image]).db()?;
+        self.0.execute("INSERT INTO domain_favicons(domain,image,checked_at) VALUES (?,?,unixepoch()) ON CONFLICT(domain) DO UPDATE SET image=excluded.image,checked_at=excluded.checked_at WHERE length(excluded.image)>0 OR length(domain_favicons.image)=0", params![domain,image]).db()?;
         Ok(())
     }
     fn domain_name(&self, domain: Id) -> Result<String> {
