@@ -12,6 +12,7 @@
 </script>
 
 <script lang="ts">
+  import DesignMessage from "../design/DesignMessage.svelte";
   import PageTitle from "../design/Widgets/PageTitle.svelte";
   import { formatUnit } from "../services/format";
   import { clientEndpoint } from "./clientEndpoint";
@@ -65,7 +66,7 @@
   {#if settings.imap.length || settings.submission.length}
     <p>{t("clientNetworkHelp")}</p>
     <Button variant="secondary" onclick={copy}>{t("clientCopy")}</Button>
-    {#if notice}<p role="status">{t(notice)}</p>{/if}
+    {#if notice}<DesignMessage text={t(notice)}/>{/if}
   {/if}
   <h2>{t("mailboxStorage")}</h2>
   <p>{t("limitsUsed")} · {formatUnit(used, "byte", lang)}</p>
@@ -75,6 +76,6 @@
   {/if}
   <h2>{t("forwardDestination")}</h2>
   <ForwardDestination bind:destination {busy} {act} {t}/>
-  {#if error}<p role="alert">{t(error)}</p>{/if}
+  {#if error}<DesignMessage error text={t(error)}/>{/if}
   <Button variant="plain" disabled={busy} onclick={close}>{t("back")}</Button>
 </section>

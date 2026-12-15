@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DesignMessage from "../design/DesignMessage.svelte";
   import Button from "../design/DesignButton.svelte";
   import Field from "../design/DesignTextField.svelte";
   import Dropdown from "../design/DesignDropdownButton.svelte";
@@ -64,7 +65,7 @@
     <p>{t("acmeEnrollmentHelp")}</p>
     <label><input type="checkbox" bind:checked={agreed} disabled={saving}/> {t("acmeConsent")}</label>
     <a href="https://letsencrypt.org/repository/" target="_blank" rel="noreferrer">{t("acmeAgreement")}</a>
-    {#if error}<p role="alert">{t(error)}</p>{/if}
+    {#if error}<DesignMessage error text={t(error)}/>{/if}
     <Button type="submit" disabled={saving || !agreed || !names.trim() || !address.trim()}>{t("acmeEnroll")}</Button>
     <Button variant="plain" disabled={saving} onclick={() => editing = false}>{t("cancelEdit")}</Button>
   </form>

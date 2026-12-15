@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DesignMessage from "../design/DesignMessage.svelte";
   import DesignTable from "../design/DesignTable.svelte";
   import {onDestroy} from "svelte";
   import Button from "../design/DesignButton.svelte";
@@ -29,7 +30,7 @@
     {/each}</tbody>
   </table>
 </DesignTable>
-<span role="status">{notice ? t(notice) : ""}</span>
+<DesignMessage text={notice ? t(notice) : ""}/>
 <style>
   td, th { padding: var(--space-sm); }
   .copy-cell{display:inline-flex;max-width:calc(var(--space-xxxl)*6);vertical-align:middle}

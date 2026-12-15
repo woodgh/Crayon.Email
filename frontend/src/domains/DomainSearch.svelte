@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DesignMessage from "../design/DesignMessage.svelte";
   import Button from "../design/DesignButton.svelte";
   import Field from "../design/DesignTextField.svelte";
   import { api, type Page } from "../services/api";
@@ -45,7 +46,7 @@
         {/each}
       </ul>
     {:catch}
-      <div role="alert">{t("network")} <Button variant="plain" onclick={() => directory = readDomains()}>{t("retry")}</Button></div>
+      <div><DesignMessage error text={t("network")}/> <Button variant="plain" onclick={() => directory = readDomains()}>{t("retry")}</Button></div>
     {/await}
   {/if}
 </div>

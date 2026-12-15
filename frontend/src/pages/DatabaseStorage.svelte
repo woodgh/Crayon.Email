@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DesignMessage from "../design/DesignMessage.svelte";
   import { onMount } from "svelte";
   import { api, ApiError } from "../services/api";
   import Field from "../design/DesignTextField.svelte";
@@ -142,7 +143,7 @@
     <div>
       <strong>{t("dbTarget")}</strong>
       {#if loadFailed}
-        <p role="alert">{t("network")}</p>
+        <DesignMessage error text={t("network")}/>
         <Button onclick={loadPrepared}>{t("retry")}</Button>
       {:else if loading}
         <progress aria-label={t("dbTarget")}></progress>
@@ -166,7 +167,7 @@
           </table>
         </DesignTable>
       {:catch}
-        <p role="status">{t("storageUnavailable")}</p>
+        <DesignMessage text={t("storageUnavailable")}/>
         <Button variant="plain" onclick={() => { usage = readUsage(); }}>{t("retry")}</Button>
       {/await}
     </section>
@@ -185,12 +186,12 @@
         <Password label={target === "postgres" ? "Supabase Management API Token" : "Cloudflare API Token"}
           copyLabel={t("copyMail")} copyStatus={status => { clipboardStatus = status; }}
           bind:value={credential} show={t("showToken")} hide={t("hideToken")} autocomplete="new-password" disabled={checking || migrating}/>
-        {#if clipboardStatus}<p role="status">{t(clipboardStatus)}</p>{/if}
+        {#if clipboardStatus}<DesignMessage text={t(clipboardStatus)}/>{/if}
         <div class="form-actions"><Button type="submit" variant="secondary" disabled={checking || migrating || !credential.trim()}>{t(checking ? "dbCheckPending" : "dbCheck")}</Button></div>
       </form>
       {#if target === "d1r2"}
         <div class="form-actions"><Button variant="secondary" disabled={!destinationReady || checking || migrating} onclick={migrateLocal}>{t("migrateLocal")}</Button></div>
-        {#if migrationStatus}<p role="status">{t(migrationStatus).replace("{count}", migrated.toLocaleString(lang))}</p>{/if}
+        {#if migrationStatus}<DesignMessage text={t(migrationStatus).replace("{count}", migrated.toLocaleString(lang))}/>{/if}
       {/if}
     {:else if active !== "sqlite"}
       <div class="form-actions"><Button disabled={checking || migrating} onclick={check}>{t("saveShort")}</Button></div>
@@ -199,7 +200,7 @@
       <div class="reset-action">
         <p>{t("userResetImpact")}</p>
         <Button variant="danger" disabled={checking || migrating || resetting} onclick={() => { resetMessage = ""; resetDialog.open(); }}>{t("userReset")}</Button>
-      {#if resetMessage}<p role="status">{t(resetMessage)}</p>{/if}
+      {#if resetMessage}<DesignMessage text={t(resetMessage)}/>{/if}
       </div>
     </DangerZone>
   </div>
@@ -207,7 +208,7 @@
 
 <Dialog bind:this={resetDialog} compact headingIcon="warning" label={t("userReset")} doneLabel={t("closeMenu")}>
   <p>{t("userResetPrompt")}</p>
-  {#if resetMessage}<p role="alert">{t(resetMessage)}</p>{/if}
+  {#if resetMessage}<DesignMessage error text={t(resetMessage)}/>{/if}
   <div class="form-actions">
     <Button variant="plain" destructive disabled={resetting} onclick={resetUsers}>{t("resetShort")}</Button>
   </div>

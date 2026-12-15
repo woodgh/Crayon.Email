@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DesignMessage from "../design/DesignMessage.svelte";
   import Field from "../design/DesignTextField.svelte";
   import Button from "../design/DesignButton.svelte";
 
@@ -62,7 +63,7 @@
   <Field type="search" label={t("contactSearch")} placeholder={t("contactSearch")} hideLabel required={false} bind:value={input}/>
   <Button type="submit" variant="secondary" size="small">{t("searchMail")}</Button>
 </form>
-{#if failed || loadFailed}<p role="alert">{t("contactStorageError")}</p>{/if}
+{#if failed || loadFailed}<DesignMessage error text={t("contactStorageError")}/>{/if}
 <div class="frame">
   <table aria-label={t("contacts")}>
     <colgroup><col class="name-column"/><col class="group-column"/><col/></colgroup>
@@ -88,7 +89,7 @@
     {/if}
     <Field label={t("contactName")} bind:value={name}/>
     <Field label={t("domainDescription")} required={false} bind:value={description}/>
-    {#if failed || loadFailed}<p role="alert">{t("contactStorageError")}</p>{/if}
+    {#if failed || loadFailed}<DesignMessage error text={t("contactStorageError")}/>{/if}
     <div class="actions">
       <Button variant="secondary" onclick={() => dialog.close()}>{t("cancelEdit")}</Button>
       <Button type="submit" disabled={saving || !name.trim() || (mode === "email" && !email.trim())}>{t(editingId !== undefined ? "saveShort" : "actionAdd")}</Button>

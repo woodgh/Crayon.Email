@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DesignMessage from "../design/DesignMessage.svelte";
   import PageTitle from "../design/Widgets/PageTitle.svelte";
   import { untrack } from "svelte";
   import { api, ApiError } from "../services/api";
@@ -104,7 +105,7 @@
       >{t("aliasAdd")}</Button
     >
   </form>
-  {#if notice}<div role="status">{t(notice)}</div>{/if}
+  {#if notice}<DesignMessage text={t(notice)}/>{/if}
   {#if !aliases.items.length && aliases.next === null}<p>
       {t("aliasEmpty")}
     </p>{/if}

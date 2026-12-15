@@ -13,6 +13,7 @@
 </script>
 
 <script lang="ts">
+  import DesignMessage from "../design/DesignMessage.svelte";
   import PageTitle from "../design/Widgets/PageTitle.svelte";
   import { untrack } from "svelte";
   import type { Domain } from "../services/domain-directory";
@@ -88,7 +89,7 @@
       >{t("adminGrant")}</Button
     >
   </form>
-  {#if notice}<div role="status">{t(notice)}</div>{/if}
+  {#if notice}<DesignMessage text={t(notice)}/>{/if}
   {#if !admins.items.length}<p>{t("adminEmpty")}</p>{/if}
   {#each admins.items as admin (admin.id)}
     <div class="row">

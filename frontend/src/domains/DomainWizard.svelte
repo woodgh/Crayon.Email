@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DesignMessage from "../design/DesignMessage.svelte";
   import "../design/wizard-dialog.css";
   import { onMount } from "svelte";
   import { api, ApiError } from "../services/api";
@@ -8,7 +9,8 @@
   import Field from "../design/DesignTextField.svelte";
   import Password from "../design/DesignPasswordField.svelte";
 
-  let { t, close }: {
+  let { t, close, initialLogin }: {
+    initialLogin?: string;
     t: (key: string) => string;
     close: (domain?: Domain) => void;
   } = $props();
@@ -17,10 +19,14 @@
   let name = $state(""), description = $state("");
   let local = $state(""), password = $state("");
   const canonical = $derived(name.trim().toLowerCase().replace(/\.$/, ""));
-  const titles = ["domainStep", "accountStep"];
+  const matchingLogin = $derived(!!initialLogin && initialLogin.split("@")[1] === canonical);
+  const titles = $derived(matchingLogin ? ["domainStep"] : ["domainStep", "accountStep"]);
   const incomplete = $derived(step === 0 ? !canonical : !local.trim() || !password);
 
-  onMount(() => dialog.showModal());
+  onMount(() => {
+    if (initialLogin) name = initialLogin.split("@")[1] ?? "";
+    dialog.showModal();
+  });
 
   async function advance() {
     if (busy || incomplete) return;
@@ -34,7 +40,7 @@
       const { id } = await api<{id: number}>("domains", "POST", {
         name: canonical, description: description.trim(),
         dns: { hostname: "mail.crayon.email" },
-        account: { local: local.trim(), password },
+        account: matchingLogin ? undefined : { local: local.trim(), password },
       });
       close({ id, name: canonical, active: true });
     } catch (e) {
@@ -63,7 +69,7 @@
           bind:value={password} autocomplete="new-password" disabled={busy}/>
       {/if}
     </form>
-    {#if error}<p role="alert">{t(error)}</p>{/if}
+    {#if error}<DesignMessage error text={t(error)}/>{/if}
   </div>
   <footer>
     <Button size="small" variant="secondary" disabled={busy || step === 0} onclick={() => { step--; error = ""; }}>{t("back")}</Button>
@@ -72,5 +78,5 @@
 </dialog>
 <style>
   .wizard-dialog > .dialog-body { min-height: 0; }
-  h2, p { margin: 0; }
+  h2 { margin: 0; }
 </style>

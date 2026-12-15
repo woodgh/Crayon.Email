@@ -22,6 +22,7 @@
 </script>
 
 <script lang="ts">
+  import DesignMessage from "../design/DesignMessage.svelte";
   import { untrack } from "svelte";
   import Button from "../design/DesignButton.svelte";
   import Dropdown from "../design/DesignDropdownButton.svelte";
@@ -103,7 +104,7 @@
       {/snippet}
     </PageHeader>
   {/if}
-  {#if notice}<div role="status">{t(notice)}</div>{/if}
+  {#if notice}<DesignMessage text={t(notice)}/>{/if}
   <div class="cards">
     <Card borderless={!!domain} icon="security" title={t("spamContentCheck")}>
       <!-- 긴 설명 대신 '검사 항목 – 점수' 줄로 보인다. -->

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DesignMessage from "../design/DesignMessage.svelte";
   import PageTitle from "../design/Widgets/PageTitle.svelte";
   import type { DailyTraffic } from "../design/Widgets/TrafficTable.svelte";
   import TrafficPanel from "../design/Widgets/TrafficPanel.svelte";
@@ -80,7 +81,7 @@
 
 <div class="stack overview">
   <PageTitle title={t("dashboardMenu")}/>
-  {#if error}<p class="alert" role="alert"><span aria-hidden="true">!</span>{t(error)}</p>{/if}
+  {#if error}<DesignMessage error text={t(error)}/>{/if}
   {#if snapshot}
     <div class="metrics">
       <MetricList icon="dns" title={t("overviewMailServer")} rows={serverMetrics}/>
@@ -98,27 +99,6 @@
 <style>
   .overview {
     gap: var(--space-xl);
-  }
-  .alert {
-    display: flex;
-    align-items: center;
-    gap: var(--space-sm);
-    margin: 0;
-    padding: var(--space-md) var(--space-lg);
-    border: var(--size-border) solid var(--color-danger);
-    border-radius: var(--radius-md);
-    color: var(--color-danger);
-  }
-  .alert span {
-    display: grid;
-    place-items: center;
-    width: var(--size-icon);
-    height: var(--size-icon);
-    border-radius: var(--radius-full);
-    background: var(--color-danger);
-    color: var(--color-on-danger);
-    font-size: var(--text-caption-size);
-    font-weight: var(--text-body-bold-weight);
   }
   .overview { container-type: inline-size; }
   .metrics {

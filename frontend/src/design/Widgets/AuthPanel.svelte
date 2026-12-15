@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DesignMessage from "../DesignMessage.svelte";
   import type { Snippet } from "svelte";
   import Card from "../DesignCard.svelte";
   import HeadingLabel from "./HeadingLabel.svelte";
@@ -39,8 +40,8 @@
       <h1>{#if icon}<HeadingLabel {icon} text={title}/>{:else}{title}{/if}</h1>
       {#if description}<p>{description}</p>{/if}
     </div>
-    {#if notice}<p class="notice" role="status">{notice}</p>{/if}
-    {#if error}<p class="error" role="alert">{error}</p>{/if}
+    {#if notice}<DesignMessage text={notice}/>{/if}
+    {#if error}<DesignMessage error text={error}/>{/if}
     {@render children()}
   </Card>
 </div>
@@ -80,17 +81,6 @@
     margin: 0;
     color: var(--color-text-secondary);
     word-break: keep-all;
-  }
-  .notice,
-  .error {
-    padding: var(--space-sm) var(--space-md);
-    border-radius: var(--radius-md);
-    color: var(--color-text);
-    background: var(--color-surface);
-  }
-  .error {
-    color: var(--color-on-danger-soft);
-    background: var(--color-danger-soft);
   }
   @media (max-width: 600px) {
     .AuthPanel {

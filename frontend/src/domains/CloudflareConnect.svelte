@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DesignMessage from "../design/DesignMessage.svelte";
   import { onMount } from "svelte";
   import { api, ApiError } from "../services/api";
   import Button from "../design/DesignButton.svelte";
@@ -49,7 +50,7 @@
 </script>
 
 <Button variant="secondary" icon="dns" disabled={busy} onclick={begin}>{t("cfConnect")}</Button>
-{#if message === "cfReady"}<p role="status">{t(message)}</p>{/if}
+{#if message === "cfReady"}<DesignMessage text={t(message)}/>{/if}
 <Dialog bind:this={dialog} compact label={t("cfConnect")} doneLabel={t("closeMenu")}>
   {#if !manual}
     {#if busy}<p role="status">{t("loading")}</p>
@@ -63,7 +64,7 @@
       <li><b>{change.type} · {change.name}</b><br/>{change.before ?? "—"} → {change.after ?? "—"}</li>
     {/each}</ul>
   {/if}
-  {#if message}<p role="alert">{t(message)}</p>{/if}
+  {#if message && message !== "cfReady"}<DesignMessage error text={t(message)}/>{/if}
   {#if manual}<Button disabled={busy || !credential.trim()} onclick={connect}>{t(busy ? "loading" : preview === null ? "cfPreview" : "cfApply")}</Button>{/if}
 </Dialog>
 

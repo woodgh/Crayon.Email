@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DesignMessage from "../design/DesignMessage.svelte";
   import DesignTable from "../design/DesignTable.svelte";
   import { formatBytes } from "../services/format";
   import Button from "../design/DesignButton.svelte";
@@ -82,7 +83,7 @@
   {#if target && destination}
     <strong>{target.address}</strong>
     <ForwardDestination account={target.id} bind:destination {busy} {t} act={updateForward}/>
-    {#if forwardError}<p role="alert">{t(forwardError)}</p>{/if}
+    {#if forwardError}<DesignMessage error text={t(forwardError)}/>{/if}
   {/if}
 </Dialog>
 

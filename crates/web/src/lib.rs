@@ -129,7 +129,10 @@ async fn personal_web_mail<S: Store>(
 
 async fn guard(req: Request, next: Next) -> Response {
     // Browser scripts from other origins cannot set this header without a successful CORS preflight.
-    let mut response = if req.method() != Method::GET
+    // Apple's form_post is authenticated by one-use state, a browser cookie and the token exchange.
+    let apple_return = req.method() == Method::POST && req.uri().path() == sso::CALLBACK_PATH
+        && req.headers().get(header::ORIGIN).is_some_and(|origin| origin == sso::APPLE);
+    let mut response = if !apple_return && req.method() != Method::GET
         && req.method() != Method::HEAD
         && (req
             .headers()

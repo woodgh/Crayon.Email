@@ -14,6 +14,7 @@
 </script>
 
 <script lang="ts">
+  import DesignMessage from "../design/DesignMessage.svelte";
   import PageTitle from "../design/Widgets/PageTitle.svelte";
   import { formatUnit } from "../services/format";
   import { untrack } from "svelte";
@@ -95,9 +96,7 @@
     />
     <Field label={t("limitsDaily")} bind:value={daily} disabled={busy} />
     <div>{t("limitsHelp")}</div>
-    {#if bytes === null || count === null}<div role="alert">
-        {t("limitsInvalid")}
-      </div>{/if}
+    {#if bytes === null || count === null}<DesignMessage error text={t("limitsInvalid")}/>{/if}
     <div class="actions">
       <Button
         type="submit"
@@ -111,5 +110,5 @@
       >{/if}
     </div>
   </form>
-  {#if notice}<div role="status">{t(notice)}</div>{/if}
+  {#if notice}<DesignMessage text={t(notice)}/>{/if}
 </div>

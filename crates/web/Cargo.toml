@@ -17,7 +17,7 @@ rmail-core.workspace = true
 rmail-queue = { path = "../queue" }
 rmail-net = { path = "../net" }
 rmail-tls = { path = "../tls" }
-axum = { version = "0.8", default-features = false, features = ["http1","json","tokio","query","matched-path"] }
+axum = { version = "0.8", default-features = false, features = ["http1","json","tokio","form","query","matched-path"] }
 axum-server = { version = "0.9", features = ["tls-rustls-no-provider"] }
 tokio = { version = "1", features = ["sync","net","rt","macros","time","fs"] }
 serde = { version = "1", features = ["derive"] }

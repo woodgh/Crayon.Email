@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DesignMessage from "../design/DesignMessage.svelte";
   import PageTitle from "../design/Widgets/PageTitle.svelte";
   import CertificateEnrollment from "./CertificateEnrollment.svelte";
   import { formatBytes, formatUnit } from "../services/format";
@@ -100,7 +101,7 @@
 
 <div class="page">
   <PageTitle icon="monitor" title={t("overviewSystem")}/>
-  {#if error}<p class="alert" role="alert"><span aria-hidden="true">!</span>{t(error)}</p>{/if}
+  {#if error}<DesignMessage error text={t(error)}/>{/if}
   {#if snapshot}
     <Card icon="monitor" title={t("overviewSystem")} subtitle={t("eyebrowSystem")}>
       <dl class="facts">
@@ -196,26 +197,5 @@
   }
   .live.stale {
     background: var(--color-danger);
-  }
-  .alert {
-    display: flex;
-    align-items: center;
-    gap: var(--space-sm);
-    margin: 0;
-    padding: var(--space-md) var(--space-lg);
-    border: var(--size-border) solid var(--color-danger);
-    border-radius: var(--radius-md);
-    color: var(--color-danger);
-  }
-  .alert span {
-    display: grid;
-    place-items: center;
-    width: var(--size-icon);
-    height: var(--size-icon);
-    border-radius: var(--radius-full);
-    background: var(--color-danger);
-    color: var(--color-on-danger);
-    font-size: var(--text-caption-size);
-    font-weight: var(--text-body-bold-weight);
   }
 </style>

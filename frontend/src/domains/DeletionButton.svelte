@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DesignMessage from "../design/DesignMessage.svelte";
   import "./account-action-dialog.css";
   import Button from "../design/DesignButton.svelte";
   import { copyText } from "../services/clipboard";
@@ -68,7 +69,7 @@
             {instruction[0]}<span class="copy-name" class:copied={copyNotice === "dnsCopied"}>{name}<Button variant="plain" size="small" icon={copyNotice === "dnsCopied" ? "check" : "copy"} label={t(copyNotice === "dnsCopied" ? "dnsCopied" : "copyMail") + " · " + name} onclick={async()=>{copyNotice=await copyText(name)}}/></span>{instruction[1]}
           {/snippet}
         </Field>
-        {#if copyNotice === "dnsCopyFailed"}<span role="status">{t(copyNotice)}</span>{/if}
+        {#if copyNotice === "dnsCopyFailed"}<DesignMessage text={t(copyNotice)}/>{/if}
       </div>
       <footer>
         <Button size="small" variant="secondary" onclick={()=>dialog?.close()}>{t("cancelEdit")}</Button>

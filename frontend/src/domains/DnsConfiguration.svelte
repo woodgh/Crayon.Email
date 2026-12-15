@@ -10,6 +10,7 @@
 </script>
 
 <script lang="ts">
+  import DesignMessage from "../design/DesignMessage.svelte";
   import Icon from "../design/DesignIcon.svelte";
   import Dialog from "../design/DesignDialog.svelte";
   import DnsResultTable from "../design/Widgets/DnsResultTable.svelte";
@@ -280,7 +281,7 @@
       <Field label={t("dnsV4")} bind:value={ipv4} placeholder="IPv4 · 203.0.113.10" required={false} disabled={busy}/>
     {/if}
     {#if unavailableFamily === selectedFamily}
-      <p role="status">{t("dnsFamilyUnavailable").replace("{family}", selectedFamily === "ipv4" ? "IPv4" : "IPv6")}</p>
+      <DesignMessage text={t("dnsFamilyUnavailable").replace("{family}", selectedFamily === "ipv4" ? "IPv4" : "IPv6")}/>
     {/if}
     {#if selectedFamily === "ipv6" && ipv6.trim()}<label
         ><input
@@ -310,7 +311,7 @@
     </div>
     </header>
     {#if exportAttempted && exportIssues.length}
-      <ul role="alert">{#each exportIssues as issue}<li>{t(issue === "dnsExportNeedsAddress" && !serverAdmin ? "dnsTenantMxHelp" : issue)}</li>{/each}</ul>
+      <DesignMessage error text={exportIssues.map(issue => t(issue === "dnsExportNeedsAddress" && !serverAdmin ? "dnsTenantMxHelp" : issue)).join("\n")}/>
     {/if}
     <DnsProviderGuide {t} bind:selected={() => provider, selectProvider} />
     <DnsResultTable label={t("dnsRecordsHeading")}
@@ -383,22 +384,29 @@
         {/if}
       {/if}
     </Dialog>
-    <div class="client-services">
-  {#each clientServices as service}
-    <section class="client-service" aria-label={t(service)}>
-      <h2><HeadingLabel icon={service === "imap" ? "mailbox" : "send"} text={t(service)}/></h2>
-      {#each plan.client_listeners[service] as listener}
-        <p>{[
-          t("inboundPort").replace("{port}", String(listener.port)),
-          t(listener.implicit_tls ? "clientTls" : "clientStarttls"),
-          ...(listener.loopback ? [t("clientLoopback")] : []),
-        ].join(" · ")}</p>
-      {:else}
-        <p>{t("clientDisabled")}</p>
-      {/each}
+    <section class="connection-guide" aria-label={t("clientSettings")}>
+      <h2><HeadingLabel icon="connections" text={t("clientSettings")}/></h2>
+      <div class="host-row"><span>{t("dnsHost")}</span><strong>{plan.settings?.hostname || t("clientHostMissing")}</strong></div>
+      <div class="client-services">
+        {#each clientServices as service}
+          <section class="client-service" aria-label={t(service)}>
+            <h3><HeadingLabel icon={service === "imap" ? "mailbox" : "send"} text={t(service)}/></h3>
+            {#each plan.client_listeners[service] as listener}
+              <div class="endpoint">
+                <strong>{t("mailPort").replace("{port}", String(listener.port))}</strong>
+                <span>{listener.implicit_tls ? "SSL/TLS" : "STARTTLS"}</span>
+                {#if listener.loopback}<small>{t("clientLoopback")}</small>{/if}
+              </div>
+            {:else}
+              <p>{t("clientDisabled")}</p>
+            {/each}
+          </section>
+        {/each}
+      </div>
+      {#if clientServices.some(service => plan.client_listeners[service].length)}
+        <p>{t("clientNetworkHelp")}</p>
+      {/if}
     </section>
-  {/each}
-    </div>
     <div class="actions export-actions">
       {#if guides[provider]}
         <a href={guides[provider]} target="_blank" rel="noopener noreferrer">{t("dnsProviderDocs")}</a>
@@ -450,7 +458,7 @@
 
   {#if serverAdmin && plan.delivery_mode === "relay"}
     <div class="actions"><Button variant="secondary" disabled={busy} onclick={() => act(testRelay)}>{t("testRelay")}</Button></div>
-    {#if relayPassed}<p role="status">{t("relayTestPassed")}</p>{/if}
+    {#if relayPassed}<DesignMessage text={t("relayTestPassed")}/>{/if}
   {/if}
   {#if plan.settings}
     <section class="record" aria-label={t("mailTlsTitle")}>
@@ -464,7 +472,7 @@
     </section>
   {/if}
   </section>
-  {#if notice}<p role="status">{t(notice)}</p>{/if}
+  {#if notice}<DesignMessage text={t(notice)}/>{/if}
 </div>
 
 <style>
@@ -474,9 +482,16 @@
   .records-panel { border-top: var(--size-border) solid var(--color-divider); padding-top: var(--space-lg); }
   .record-actions { display: flex; gap: var(--space-xs); margin-inline-start: auto; }
   .settings-heading { justify-content: space-between; }
-  .client-services { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: var(--space-md); }
-  .client-service { display: grid; align-content: start; gap: var(--space-sm); padding: var(--space-md); border: var(--size-border) solid var(--color-divider); border-radius: var(--space-sm); }
-  .client-service p { margin: 0; color: var(--color-text-secondary); }
+  .connection-guide { display: grid; gap: var(--space-md); padding-block: var(--space-lg); }
+  .host-row, .endpoint { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-sm); }
+  .host-row strong { overflow-wrap: anywhere; }
+  .host-row span, .endpoint span, .endpoint small, .connection-guide p { color: var(--color-text-secondary); }
+  .client-services { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: var(--space-sm); }
+  .client-service { display: grid; align-content: start; gap: var(--space-sm); padding: var(--space-lg); background: var(--color-neutral-soft); border-radius: var(--radius-md); }
+  .client-service h3 { margin: 0; font-size: var(--text-body-size); }
+  .connection-guide p { margin: 0; }
+  .endpoint small { flex-basis: 100%; }
+  @media (max-width: 600px) { .client-services { grid-template-columns: 1fr; } }
   .export-actions { justify-content: flex-end; }
   .settings-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-sm); }
   .settings-heading span { color: var(--color-text-secondary); overflow-wrap: anywhere; }

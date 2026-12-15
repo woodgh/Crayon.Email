@@ -60,6 +60,7 @@ impl<S: Store> MailCore<S> {
                     name: p.name,
                     brand: match p.issuer.as_str() {
                         "https://accounts.google.com" => Some("google"),
+                        "https://appleid.apple.com" => Some("apple"),
                         "https://github.com" => Some("github"),
                         _ => None,
                     },

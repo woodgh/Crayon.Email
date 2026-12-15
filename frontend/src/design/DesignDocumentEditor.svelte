@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DesignMessage from "./DesignMessage.svelte";
   import {onMount,tick} from "svelte";
   import Button from "./DesignButton.svelte";
   import Dropdown from "./DesignDropdownButton.svelte";
@@ -267,7 +268,7 @@
     <Button variant="plain" size="small" {disabled} onclick={()=>{linkOpen=false;linkError="";}}>{t("cancelEdit")}</Button>
   </div>
 {/if}
-{#if linkError || uploadError}<p class="editor-error" role="alert">{linkError || uploadError}</p>{/if}
+{#if linkError || uploadError}<DesignMessage error text={linkError || uploadError}/>{/if}
 <div class="body" bind:this={editor} contenteditable={!disabled} role="textbox" tabindex={disabled?-1:0} aria-multiline="true" aria-label={t("markdownBody")}
   data-placeholder={t("composePlaceholder")} oninput={update} onbeforeinput={shortcut}
   onpaste={handlePaste}

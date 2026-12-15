@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DesignMessage from "../design/DesignMessage.svelte";
   import MailHeading from "./MailHeading.svelte";
   import "./outlook.css";
   import MailSplit from "./MailSplit.svelte";
@@ -342,7 +343,7 @@
 
 <div class="stack mailbox-page" aria-busy={busy}>
   <PageTitle title={t("mailbox")}/>
-  {#if notice}<p class="status-note" role="status">{t(notice)}</p>{/if}
+  {#if notice}<DesignMessage text={t(notice)}/>{/if}
   {#if clientSettings}
     <ClientSettings
       {lang} settings={clientSettings} bind:destination={forwardDestination} {busy} {act} {error}
@@ -365,7 +366,7 @@
         <Button disabled={busy} onclick={() => act(saveSignature)}>{t("saveSignature")}</Button>
         <Button variant="secondary" disabled={busy} onclick={closeSignature}>{t("cancelSignature")}</Button>
       </div>
-      {#if error}<p role="alert">{t(error)}</p>{/if}
+      {#if error}<DesignMessage error text={t(error)}/>{/if}
     </div>
   {:else if draft}<Composer {draft} {t} close={closeEditor} />
   {:else}
@@ -409,7 +410,7 @@
           </form>
         {/if}
         {#if error}
-          <div class="pane-error"><p role="alert">{t(error)}</p><Button onclick={() => act(refresh)}>{t("retry")}</Button></div>
+          <div class="pane-error"><DesignMessage error text={t(error)}/><Button onclick={() => act(refresh)}>{t("retry")}</Button></div>
         {:else if !busy}
           {#if folder?.name === "Drafts" && !applied && savedDrafts.length}
             <ul class="messages">
@@ -569,7 +570,6 @@
 </div>
 
 <style>
-  .status-note { margin: 0; color: var(--color-text-secondary); }
   .head-tools,
   .actions {
     display: flex;

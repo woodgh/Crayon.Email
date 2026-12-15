@@ -5,6 +5,7 @@
 </script>
 
 <script lang="ts">
+  import DesignMessage from "../design/DesignMessage.svelte";
   import Button from "../design/DesignButton.svelte";
   import Field from "../design/DesignTextField.svelte";
   import Card from "../design/DesignCard.svelte";
@@ -146,11 +147,11 @@
       {#if policy.recipient}<p>{t("scheduledRecoveryKey")} <code>{policy.recipient}</code></p>{/if}
       {#if policy.managed_by_cli}<p>{t("backupScheduleCli")}</p>
       {:else}<Button type="submit" disabled={working || !validSchedule}>{t("saveBackupSchedule")}</Button>{/if}
-      {#if scheduleSaved}<p role="status">{t("backupScheduleSaved")}</p>{/if}
+      {#if scheduleSaved}<DesignMessage text={t("backupScheduleSaved")}/>{/if}
     </form>
   {/if}
   {#if savingBackup}<p role="status">{t("creatingServerBackup")}</p>{/if}
-  {#if backupPath}<p role="status">{t("backupSaved")} <code>{backupPath}</code></p>{/if}
+  {#if backupPath}<DesignMessage text={t("backupSaved") + " · " + backupPath}/>{/if}
   {#if listing}<p role="status" class="loading-message">{t("loading")}</p>{/if}
   {#if backups}
     {#if backups.items.length}
@@ -162,14 +163,14 @@
           </span>
           {#if restoring === name}<span role="status">{t("restoringBackup")}</span>{/if}
           {#if verifying === name}<span role="status">{t("checkingBackup")}</span>{/if}
-          {#if verified === name}<span class="ok" role="status">{t("verifiedBackup")}</span>{/if}
+          {#if verified === name}<DesignMessage text={t("verifiedBackup")}/>{/if}
         </li>
       {/each}</ul>
     {:else}<p>{t("noBackups")}</p>{/if}
     {#if backups.next}<Button variant="secondary" disabled={working} onclick={() => loadBackups(backups?.next ?? "")}>{t("queueNext")}</Button>{/if}
   {/if}
-  {#if restored}<p role="status">{t("backupRestored")} <code>{restored}</code></p>{/if}
-  {#if backupError}<p class="error" role="alert">{t(backupError)}</p>{/if}
+  {#if restored}<DesignMessage text={t("backupRestored") + " · " + restored}/>{/if}
+  {#if backupError}<DesignMessage error text={t(backupError)}/>{/if}
 </Card>
 
 <style>
@@ -200,14 +201,6 @@
   }
   .backups li:last-child {
     border-bottom: 0;
-  }
-  .ok {
-    color: var(--color-success);
-    font-size: var(--text-body-size);
-    font-weight: var(--text-body-bold-weight);
-  }
-  .ok::before {
-    content: "✓ ";
   }
   .tools {
     display: flex;

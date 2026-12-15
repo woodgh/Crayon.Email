@@ -1,4 +1,5 @@
 <script lang="ts" generics="T">
+  import DesignMessage from "../design/DesignMessage.svelte";
   import { onMount, type Snippet } from "svelte";
   import { getSectionLoader } from "./section-loader";
   import { ApiError } from "../services/api";
@@ -27,7 +28,7 @@
     {:then data}
       {#if data !== undefined}{@render children(data, refresh)}{/if}
     {:catch error}
-      <p role="alert">{t(error instanceof ApiError ? error.code : "network")}</p>
+      <DesignMessage error text={t(error instanceof ApiError ? error.code : "network")}/>
       <Button variant="secondary" onclick={refresh}>{t("retry")}</Button>
     {/await}
   {/snippet}

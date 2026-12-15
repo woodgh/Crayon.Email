@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DesignMessage from "../design/DesignMessage.svelte";
   import MailHeading from "./MailHeading.svelte";
   import PageTitle from "../design/Widgets/PageTitle.svelte";
   import { onDestroy, untrack } from "svelte";
@@ -250,7 +251,7 @@
       </div>
     {/each}
   </section>
-  {#if error || attachmentError}<p class="err" role="alert">{t(error || attachmentError)}</p>{/if}
+  {#if error || attachmentError}<DesignMessage error text={t(error || attachmentError)}/>{/if}
   <div class="footer-actions">
     <span class="hint" role="status">{t(saving || dirty ? "draftPending" : "draftSaved")}</span>
     <div class="actions">
@@ -331,10 +332,6 @@
     color: var(--color-text-secondary);
     font-size: var(--text-caption-size);
     line-height: var(--text-caption-line);
-  }
-  .err {
-    margin: 0;
-    color: var(--color-danger);
   }
   @media (max-width: 600px) {
     .document {

@@ -8,12 +8,13 @@
 
   /** 서버 관리자의 SSO(OpenID Connect) 제공자 관리: 목록, 추가, 삭제와 등록할 Redirect URI. */
   let { service, t, busy, act }: {
-    service: "Google" | "GitHub" | "SSO";
+    service: "Apple" | "Google" | "GitHub" | "SSO";
     t: (key: string) => string;
     busy: boolean;
     act: (fn: () => Promise<void>) => Promise<void>;
   } = $props();
   const standard = {
+    Apple: { issuer: "https://appleid.apple.com", icon: "apple", title: "appleLoginTitle", help: "appleLoginHelp" },
     Google: { issuer: "https://accounts.google.com", icon: "google", title: "googleLoginTitle", help: "googleLoginHelp" },
     GitHub: { issuer: "https://github.com", icon: "github", title: "githubLoginTitle", help: "githubLoginHelp" },
     SSO: { issuer: "", icon: "security", title: "ssoLoginTitle", help: "ssoHelp" },
@@ -21,7 +22,7 @@
   const config = $derived(standard[service]);
   let name = $state(""), customIssuer = $state("");
   const issuer = $derived(config.issuer || customIssuer.trim().replace(/\/+$/, ""));
-  const isBrandIssuer = (url: string) => url === standard.Google.issuer || url === standard.GitHub.issuer;
+  const isBrandIssuer = (url: string) => url === standard.Apple.issuer || url === standard.Google.issuer || url === standard.GitHub.issuer;
   type Provider = { id: number; name: string; issuer: string; client_id: string };
   let providers = $state<Provider[] | null>(null),
     redirect = $state(""),
@@ -74,7 +75,7 @@
       <Field label={t("ssoName")} bind:value={name} disabled={busy} hint={t("ssoNameHint")}/>
       <Field type="url" label={t("ssoIssuer")} bind:value={customIssuer} disabled={busy} hint={t("ssoIssuerHint")}/>
     {/if}
-    <Field label="Client ID" bind:value={clientId} disabled={busy}/>
+    <Field label={service === "Apple" ? "Services ID" : "Client ID"} bind:value={clientId} disabled={busy}/>
     <Password label="Client Secret" show={t("showPassword")} hide={t("hidePassword")} bind:value={secret} autocomplete="new-password" disabled={busy}/>
     <div><Button type="submit" disabled={busy || !clientId.trim() || !secret || (service === "SSO" && (!name.trim() || !issuer.startsWith("https://") || isBrandIssuer(issuer)))}>{t("ssoAdd")}</Button></div>
   </form>{/if}

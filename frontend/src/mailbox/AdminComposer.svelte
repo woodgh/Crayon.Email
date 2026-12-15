@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DesignMessage from "../design/DesignMessage.svelte";
   import MailHeading from "./MailHeading.svelte";
   import {onMount} from "svelte";
   import {api,ApiError} from "../services/api";
@@ -54,7 +55,7 @@
   <div class="recipient"><span aria-hidden="true">{t("toMail")}</span><Field label={t("toMail")} hideLabel bind:value={to} disabled={busy}/></div>
   <div class="subject"><Field label={t("subjectMail")} placeholder={t("subjectMail")} hideLabel bind:value={subject} required={false} disabled={busy}/></div>
   <Editor initialQuote={reply?.quote} {t} bind:text={markdown} bind:html {uploadImage} disabled={busy}/>
-  {#if error}<p role="alert">{t(error)}</p>{/if}
+  {#if error}<DesignMessage error text={t(error)}/>{/if}
   <div class="actions">
     <Button variant="plain" disabled={busy} onclick={cancel}>{t("cancelEdit")}</Button>
     <Button type="submit" icon="send" disabled={busy||!account||!to.trim()}>{t("sendMail")}</Button>

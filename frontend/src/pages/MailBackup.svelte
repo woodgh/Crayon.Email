@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DesignMessage from "../design/DesignMessage.svelte";
   import Card from "../design/DesignCard.svelte";
   import Button from "../design/DesignButton.svelte";
   import Field from "../design/DesignTextField.svelte";
@@ -26,7 +27,7 @@
         <Field type="date" label={t("searchStart")} bind:value={start}/>
         <Field type="date" label={t("searchEnd")} bind:value={end}/>
       </div>
-      {#if invalidOrder}<p role="alert">{t("searchDateOrder")}</p>{/if}
+      {#if invalidOrder}<DesignMessage error text={t("searchDateOrder")}/>{/if}
       <input type="hidden" name="start" value={midnight(start)}/>
       <input type="hidden" name="until" value={midnight(end, true)}/>
     {/if}
@@ -40,6 +41,5 @@
   form { display: grid; gap: var(--space-lg); }
   .dates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-md); }
   .download { display: flex; justify-content: flex-end; border-top: var(--size-border) solid var(--color-divider); padding-top: var(--space-md); }
-  p { margin: 0; color: var(--color-danger); }
   @media (max-width: 600px) { .dates { grid-template-columns: minmax(0, 1fr); } }
 </style>

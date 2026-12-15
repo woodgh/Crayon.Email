@@ -1,4 +1,6 @@
 <script lang="ts">
+  import DesignMessageHost from "./design/DesignMessageHost.svelte";
+  import DesignMessage from "./design/DesignMessage.svelte";
   import Landing from "./pages/Landing.svelte";
   import AccountWithdrawal from "./auth/AccountWithdrawal.svelte";
   import RegisteredUsers from "./pages/RegisteredUsers.svelte";
@@ -372,7 +374,8 @@
     screen = "loading";
     // SSO가 실패하면 서버가 /?sso_error=코드 로 돌려보낸다. 알림으로 보이고 주소에서는 지운다.
     const ssoError = new URLSearchParams(location.search).get("sso_error");
-    if (ssoError) history.replaceState(null, "", location.pathname);
+    const signedIn = new URLSearchParams(location.search).get("signed_in") === "1";
+    if (ssoError || signedIn) history.replaceState(null, "", location.pathname);
     const setup = await api<{
       setup_required: boolean;
       default_locale: string;
@@ -388,9 +391,9 @@
       return;
     }
     const savedPage: PageLocation | null = history.state?.mailPage;
-    if (savedPage && !ssoError && !setupRequired) {
+    if ((savedPage || signedIn) && !ssoError && !setupRequired) {
       try {
-        await enter(savedPage);
+        await enter(savedPage ?? undefined);
         return;
       } catch (e) {
         if (!(e instanceof ApiError && e.status === 401)) throw e;
@@ -435,6 +438,9 @@
         await api("preferences/language", "PUT", { locale: chosen });
       chosenBeforeLogin = false;
       await enter();
+      if (addsDomains && scopeDomainsLoaded && !scopeDomains.length && roles?.login.includes("@")) {
+        wizard = true;
+      }
     } else if (screen === "domain") {
       const { id } = await api<{ id: number }>("domains", "POST", { name });
       const d = { id, name, active: true };
@@ -747,6 +753,8 @@
   const full = $derived(domainHeader || ["mailbox", "contacts", "overview", "domains", "queue", "audit", "appearance", "language", "security", "serverRules", "senderRules", "users", "storage", "applications", "system"].includes(screen));
 </script>
 
+<DesignMessageHost {t}/>
+
 {#snippet passwordRule()}<PasswordRule value={password} text={t("passwordHint")}/>{/snippet}
 {#snippet accountPreference(setting: "language" | "appearance")}
   {@const label = t(setting === "appearance" ? "changeAppearance" : "changeLanguage")}
@@ -894,7 +902,7 @@
             {#key accountSetting}
             <section class="settings-pane" aria-label={accountOptions.find(item => item.value === accountSetting)?.name}>
               {@render accountControls(accountSetting)}
-              {#if error}<p role="alert">{t(error)}</p>{/if}
+              {#if error}<DesignMessage error text={t(error)}/>{/if}
             </section>
             {/key}
           </div>
@@ -963,7 +971,7 @@
           <SsoButtons {t} {busy}/>
           <p class="signup-prompt">{t("signupPrompt")} <button type="button" disabled={busy} onclick={() => { error = ""; screen = "signup"; }}>{t("signupLink")}</button></p>
         {:else if screen === "setup"}
-          {#if error}<p class="error" role="alert">{t(error)}</p>{/if}
+          {#if error}<DesignMessage error text={t(error)}/>{/if}
           <Button type="submit" size="large" width="fill" disabled={busy}>{t(busy ? "loading" : "createAdmin")}</Button>
           <p class="setup-note">{t("setupNote")}</p>
         {:else}
@@ -1027,10 +1035,6 @@
               password = secret;
               screen = "login";
               await submit();
-              if (selected) {
-                dnsSetupDomain = selected.id;
-                await openDomainDetail(selected);
-              }
             }}/>
         </AuthPanel>
       {:else if screen === "setup"}<div class="setup">
@@ -1128,6 +1132,7 @@
         <div class="page">
           <ServiceDnsSettings {t} {busy} {act}/>
           <SsoSettings service="Google" {t} {busy} {act}/>
+          <SsoSettings service="Apple" {t} {busy} {act}/>
           <SsoSettings service="GitHub" {t} {busy} {act}/>
           <SsoSettings service="SSO" {t} {busy} {act}/>
         </div>
@@ -1196,11 +1201,11 @@
           <div class="dialog-body">
             <h2 id="create-account-title">{t("accountStep")}</h2>
             {@render credentialForm()}
-            {#if error}<p class="error" role="alert">{t(error)}</p>{/if}
+            {#if error}<DesignMessage error text={t(error)}/>{/if}
           </div>
         </dialog>
       {/if}
-      {#if error && screen !== "account" && screen !== "login" && screen !== "signup" && screen !== "invite" && screen !== "setup"}<p class="error" role="alert">{t(error)}</p>{/if}
+      {#if error && screen !== "account" && screen !== "login" && screen !== "signup" && screen !== "invite" && screen !== "setup"}<DesignMessage error text={t(error)}/>{/if}
     </article>
   </main>
       {#if !roles && screen !== "setup"}<div class="toolbar">{@render languageMenu("quiet", undefined, "center")}</div>{/if}
@@ -1209,7 +1214,7 @@
 </div>
 
 {#if wizard && addsDomains}
-  <DomainWizard {t} close={domain => {
+  <DomainWizard {t} initialLogin={scopeDomainsLoaded && !scopeDomains.length && !roles?.has_mailbox ? roles?.login : undefined} close={domain => {
       wizard = false;
       if (!domain) return;
       dnsSetupDomain = domain.id;

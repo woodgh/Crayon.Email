@@ -5,7 +5,7 @@
   import type { IconName } from "./DesignIcon.svelte";
   import Button from "./DesignButton.svelte";
 
-  let { label, doneLabel, children, headingIcon, compact = false, wide = false }: { headingIcon?: IconName; compact?: boolean; wide?: boolean; label: string; doneLabel: string; children: Snippet } = $props();
+  let { ondismiss, label, doneLabel, children, headingIcon, compact = false, wide = false }: { ondismiss?: () => void; headingIcon?: IconName; compact?: boolean; wide?: boolean; label: string; doneLabel: string; children: Snippet } = $props();
   let dialog: HTMLDialogElement;
   let visible = $state(false);
 
@@ -17,7 +17,7 @@
   }
 </script>
 
-<dialog class="wizard-dialog" class:compact class:wide class:compact-width={compact && !wide} bind:this={dialog} aria-label={label} onclose={() => visible = false}>
+<dialog class="wizard-dialog" class:compact class:wide class:compact-width={compact && !wide} bind:this={dialog} aria-label={label} onclose={() => { visible = false; ondismiss?.(); }}>
   {#if compact}<header><h2>{#if headingIcon}<HeadingLabel icon={headingIcon} text={label}/>{:else}{label}{/if}</h2><Button variant="plain" size="small" icon="close" label={doneLabel} onclick={() => dialog.close()}/></header>{/if}
   {#if visible}<div class="dialog-body">{@render children()}</div>{/if}
   {#if !compact}<footer><Button size="small" onclick={() => dialog.close()}>{doneLabel}</Button></footer>{/if}

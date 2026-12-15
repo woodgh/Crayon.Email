@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DesignMessage from "../design/DesignMessage.svelte";
   import type { Snippet } from "svelte";
   import Button from "../design/DesignButton.svelte";
   import ButtonGroup from "../design/DesignButtonGroup.svelte";
@@ -58,7 +59,7 @@
     </Button>
   </div>
   {#if copyNotice === "dnsCopyFailed"}<input readonly aria-label={t("invite")} value={inviteLink} onfocus={event => event.currentTarget.select()}/>{/if}
-  {#if copyNotice === "dnsCopyFailed"}<span role="status">{t(copyNotice)}</span>{/if}
+  {#if copyNotice === "dnsCopyFailed"}<DesignMessage text={t(copyNotice)}/>{/if}
 </DesignDialog>
 
 <style>

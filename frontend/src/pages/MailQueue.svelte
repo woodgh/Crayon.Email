@@ -47,6 +47,7 @@
 </script>
 
 <script lang="ts">
+  import DesignMessage from "../design/DesignMessage.svelte";
   import Field from "../design/DesignTextField.svelte";
   import ButtonGroup from "../design/DesignButtonGroup.svelte";
   import Button from "../design/DesignButton.svelte";
@@ -170,7 +171,7 @@
 
 <div class="page">
   <PageTitle icon="queue" title={t("mailQueue")}/>
-  {#if notice}<div role="status">{t(notice)}</div>{/if}
+  {#if notice}<DesignMessage text={t(notice)}/>{/if}
   <Card flush borderless plainOnCompact>
     <div class="filters">
       <span class="domain">

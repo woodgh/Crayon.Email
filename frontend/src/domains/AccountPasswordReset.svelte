@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DesignMessage from "../design/DesignMessage.svelte";
   import Button from "../design/DesignButton.svelte";
   import NewPasswordFields from "../design/Widgets/NewPasswordFields.svelte";
   import { api, ApiError } from "../services/api";
@@ -37,5 +38,5 @@
     </div>
   </form>
 {:else}
-  {#if saved}<p role="status">{t("resetAccountSaved").replace("{address}", () => account.address)}</p>{/if}
+  {#if saved}<DesignMessage text={t("resetAccountSaved").replace("{address}", () => account.address)}/>{/if}
 {/if}

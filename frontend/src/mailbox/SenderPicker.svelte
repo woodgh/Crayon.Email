@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DesignMessage from "../design/DesignMessage.svelte";
   import {onMount} from "svelte";
   import Button from "../design/DesignButton.svelte";
   import Dropdown from "../design/DesignDropdownButton.svelte";
@@ -35,7 +36,7 @@
   {#if primary}
     <Dropdown {variant} label={t("fromMail")} selected={value ?? ""} {options} change={address=>value=address} {disabled}/>
   {/if}
-  {#if failed}<p role="alert">{t("sendersUnavailable")}</p>{/if}
+  {#if failed}<DesignMessage error text={t("sendersUnavailable")}/>{/if}
   {#if next || failed}
     <Button variant="secondary" disabled={disabled || loading} onclick={load}>{t(failed ? "retry" : "loadMore")}</Button>
   {/if}

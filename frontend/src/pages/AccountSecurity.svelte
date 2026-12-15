@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DesignMessage from "../design/DesignMessage.svelte";
   import { onMount } from "svelte";
   import Button from "../design/DesignButton.svelte";
   import TextField from "../design/DesignTextField.svelte";
@@ -127,7 +128,7 @@
 
 
 <div class="page">
-  {#if notice}<div role="status">{t(notice)}</div>{/if}
+  {#if notice}<DesignMessage text={t(notice)}/>{/if}
     <div class="stack">
       <Card borderless icon="monitor" title={t("securitySessions")} flush>
         {#each sessions?.items ?? [] as row (row.id)}

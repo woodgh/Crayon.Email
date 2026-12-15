@@ -28,6 +28,8 @@ use std::{
 };
 
 /// Binds the provider's redirect back to the browser that started it.
+pub(super) const APPLE: &str = "https://appleid.apple.com";
+pub(super) const CALLBACK_PATH: &str = "/api/sso/callback";
 const GITHUB: &str = "https://github.com";
 const STATE_COOKIE: &str = "__Host-rmail-sso";
 const PENDING_TTL: Duration = Duration::from_secs(600);
@@ -69,7 +71,7 @@ pub fn routes<S: Store>() -> Router<MailCore<S>> {
     Router::new()
         .route("/api/sso", get(choices::<S>))
         .route("/api/sso/{provider}/start", get(start::<S>))
-        .route("/api/sso/callback", get(callback::<S>))
+        .route(CALLBACK_PATH, get(callback::<S>).post(apple_callback::<S>))
         .route("/api/system/sso", get(settings::<S>).post(add::<S>))
         .route("/api/system/sso/{provider}", delete(remove::<S>))
 }
@@ -180,9 +182,12 @@ async fn start<S: Store>(
     let (state, nonce, verifier) = (random(), random(), random());
     let challenge = URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()));
     let separator = if found.authorization_endpoint.contains('?') { '&' } else { '?' };
-    let scope = if settings.issuer == GITHUB { "user%3Aemail".into() } else { format!("openid%20email&nonce={nonce}") };
+    let apple = settings.issuer == APPLE;
+    let same_site = if apple { "None" } else { "Lax" };
+    let pkce = if apple { String::new() } else { format!("&code_challenge={challenge}&code_challenge_method=S256") };
+    let scope = if apple { format!("email&response_mode=form_post&nonce={nonce}") } else if settings.issuer == GITHUB { "user%3Aemail".into() } else { format!("openid%20email&nonce={nonce}") };
     let location = format!(
-        "{}{separator}response_type=code&client_id={}&redirect_uri={}&scope={scope}&state={state}&code_challenge={challenge}&code_challenge_method=S256",
+        "{}{separator}response_type=code&client_id={}&redirect_uri={}&scope={scope}&state={state}{pkce}",
         found.authorization_endpoint,
         encode(&settings.client_id),
         encode(&redirect_uri),
@@ -215,7 +220,7 @@ async fn start<S: Store>(
             (
                 header::SET_COOKIE,
                 format!(
-                    "{STATE_COOKIE}={state}; Max-Age=600; Path=/; Secure; HttpOnly; SameSite=Lax"
+                    "{STATE_COOKIE}={state}; Max-Age=600; Path=/; Secure; HttpOnly; SameSite={same_site}"
                 ),
             ),
         ],
@@ -268,7 +273,7 @@ fn verified_email(claims: &Value, pending: &Pending, client_id: &str) -> Option<
     let email_ok = claims["email_verified"]
         .as_bool()
         .or_else(|| claims["email_verified"].as_str().map(|s| s == "true"))
-        .unwrap_or(true);
+        .unwrap_or(pending.issuer != APPLE);
     (audience_ok && fresh && issuer_ok && nonce_ok && email_ok)
         .then(|| claims["email"].as_str().map(str::to_owned))
         .flatten()
@@ -297,6 +302,18 @@ async fn callback<S: Store>(
     headers: HeaderMap,
     Query(reply): Query<Callback>,
 ) -> Response {
+    finish(core, headers, reply, false).await
+}
+
+async fn apple_callback<S: Store>(
+    State(core): State<MailCore<S>>,
+    headers: HeaderMap,
+    axum::Form(reply): axum::Form<Callback>,
+) -> Response {
+    finish(core, headers, reply, true).await
+}
+
+async fn finish<S: Store>(core: MailCore<S>, headers: HeaderMap, reply: Callback, apple_post: bool) -> Response {
     let Some(state) = reply.state else {
         return fail("sso_failed");
     };
@@ -312,6 +329,7 @@ async fn callback<S: Store>(
     else {
         return fail("sso_expired");
     };
+    if apple_post != (pending.issuer == APPLE) { return fail("sso_failed"); }
     if reply.error.is_some() {
         return fail("sso_cancelled");
     }
@@ -323,14 +341,14 @@ async fn callback<S: Store>(
     let Ok(settings) = work(move || Ok(reader.sso_provider(provider)?)).await else {
         return fail("sso_failed");
     };
-    let form = format!(
-        "grant_type=authorization_code&code={}&redirect_uri={}&client_id={}&client_secret={}&code_verifier={}",
+    let mut form = format!(
+        "grant_type=authorization_code&code={}&redirect_uri={}&client_id={}&client_secret={}",
         encode(&code),
         encode(&pending.redirect_uri),
         encode(&settings.client_id),
         encode(&settings.client_secret),
-        encode(&pending.verifier),
     );
+    if !apple_post { form.push_str(&format!("&code_verifier={}", encode(&pending.verifier))); }
     let Ok(uri) = pending.token_endpoint.parse::<Uri>() else {
         return fail("sso_failed");
     };
@@ -355,7 +373,7 @@ async fn callback<S: Store>(
     };
     match work(move || Ok(core.sso_login(&email)?)).await {
         Ok(session) => {
-            let mut response = (StatusCode::SEE_OTHER, [(header::LOCATION, "/")]).into_response();
+            let mut response = (StatusCode::SEE_OTHER, [(header::LOCATION, "/?signed_in=1")]).into_response();
             let headers = response.headers_mut();
             for cookie in [
                 format!(

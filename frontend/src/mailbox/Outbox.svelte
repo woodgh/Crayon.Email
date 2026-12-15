@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DesignMessage from "../design/DesignMessage.svelte";
   import { onMount } from "svelte";
   import Pagination from "../design/Widgets/Pagination.svelte";
   import MailRow from "../design/Widgets/MailRow.svelte";
@@ -26,7 +27,7 @@
   onMount(() => { void load([0]); });
 </script>
 
-{#if error}<p role="alert">{t(error)}</p>
+{#if error}<DesignMessage error text={t(error)}/>
 {:else if busy}<!-- The shared loading indicator is shown while the request is pending. -->
 {:else if !page.items.length}<p class="folder-empty">{t("emptyFolder")}</p>
 {:else}

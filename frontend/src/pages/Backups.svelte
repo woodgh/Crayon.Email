@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DesignMessage from "../design/DesignMessage.svelte";
   import PageTitle from "../design/Widgets/PageTitle.svelte";
   import { onMount } from "svelte";
   import ServerBackups, { type BackupActivity } from "./ServerBackups.svelte";
@@ -29,7 +30,7 @@
     <PageTitle title={t("backups")}/>
     <Button variant="secondary" disabled={loading || busy} onclick={refresh}>{t("refreshMail")}</Button>
   </div>
-  {#if error}<p class="error" role="alert">{t(error)}</p>{/if}
+  {#if error}<DesignMessage error text={t(error)}/>{/if}
   {#if snapshot}
     <ServerBackups exportEnabled={snapshot.encrypted_export_enabled} activity={snapshot.backup_activity} {lang} {t} {busy} {expired}/>
   {:else if loading}

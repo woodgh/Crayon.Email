@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DesignMessage from "../design/DesignMessage.svelte";
   import Card from "../design/DesignCard.svelte";
   import Pagination from "../design/Widgets/Pagination.svelte";
   import Field from "../design/DesignTextField.svelte";
@@ -80,14 +81,14 @@
         previous={() => requestedPage = page - 1} next={() => requestedPage = page + 1}/>
     {/if}
   {:catch}
-    <p role="alert">{t("usersLoadError")}</p>
+    <DesignMessage error text={t("usersLoadError")}/>
     <Button onclick={() => users = load()}>{t("retry")}</Button>
   {/await}
 </Card>
 <Dialog bind:this={dialog} compact headingIcon={removing ? "trash" : "accounts"} label={t(action)} doneLabel={t("closeMenu")}>
   {#if target}
     <p>{t(removing ? "userDeletePrompt" : target.enabled ? "userDisablePrompt" : "userEnablePrompt").replace("{name}", () => target!.login)}</p>
-    {#if error}<p role="alert">{t(error)}</p>{/if}
+    {#if error}<DesignMessage error text={t(error)}/>{/if}
     <div class="actions"><Button disabled={busy} onclick={() => dialog.close()}>{t("cancelEdit")}</Button>
       <Button variant={removing ? "danger" : "primary"} disabled={busy} onclick={apply}>{t(action)}</Button></div>
   {/if}

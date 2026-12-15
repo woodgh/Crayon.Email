@@ -7,6 +7,7 @@
 </script>
 
 <script lang="ts">
+  import DesignMessage from "../design/DesignMessage.svelte";
   import MailHeading from "./MailHeading.svelte";
   import "./outlook.css";
   import MailSplit from "./MailSplit.svelte";
@@ -139,9 +140,9 @@
 </script>
 <div class="stack mailbox-page">
   <PageTitle title={t("mailbox")}/>
-  {#if submitted}<p class="status-note" role="status">{t("mailSubmitted")}</p>{/if}
+  {#if submitted}<DesignMessage text={t("mailSubmitted")}/>{/if}
   {#if composing && !domainsLoaded}
-    {#if error}<p role="alert">{t(error)}</p><Button onclick={load}>{t("retry")}</Button>
+    {#if error}<DesignMessage error text={t(error)}/><Button onclick={load}>{t("retry")}</Button>
     {:else}<p role="status">{t("loading")}</p>{/if}
   {:else if composing}
     <AdminComposer bind:this={composer} {reply} {domains} scope={domain} {t} close={sent=>{composing=false;submitted=sent;if(sent){folder="Sent";offset=0;void load()}}}/>
@@ -162,7 +163,7 @@
         {:else if busy}
           <p class="folder-empty">{t("loading")}</p>
         {:else if error}
-          <div class="pane-error"><p role="alert">{t(error)}</p><Button onclick={load}>{t("retry")}</Button></div>
+          <div class="pane-error"><DesignMessage error text={t(error)}/><Button onclick={load}>{t("retry")}</Button></div>
         {:else}
           {#if !entries.length}<p class="folder-empty">{t("emptyFolder")}</p>
           {:else}<ul class="messages">
@@ -201,7 +202,7 @@
               <span>{formatBytes(selected.bytes, lang)}</span>
             </div>
           </header>
-          {#if body && readError}<p role="alert">{t(readError)}</p>{/if}
+          {#if body && readError}<DesignMessage error text={t(readError)}/>{/if}
           {#if body}
             <div class="reader-body">
               {#if body.html}<BodyFrame title={t("message")} html={body.html}/>
@@ -210,7 +211,7 @@
           {:else if bodyBusy}
             <p class="folder-empty">{t("loading")}</p>
           {:else}
-            <div class="pane-error"><p role="alert">{t(readError)}</p><Button onclick={openBody}>{t("retry")}</Button></div>
+            <div class="pane-error"><DesignMessage error text={t(readError)}/><Button onclick={openBody}>{t("retry")}</Button></div>
           {/if}
         {/if}
       </section>
@@ -219,6 +220,5 @@
   {/if}
 </div>
 <style>
-  .status-note { margin: 0; color: var(--color-text-secondary); }
   pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; margin: 0; }
 </style>
