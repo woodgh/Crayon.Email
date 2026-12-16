@@ -5109,6 +5109,20 @@ fn hosted_forwarding_checks_the_account_domain_for_every_new_delivery() {
 }
 
 #[test]
+fn forwarding_code_comes_from_the_service_address() {
+    let f = setup(0, 0);
+    let config = rmail_core::ServiceDns { domain: "operator.example".into(), mx: "mail.operator.example".into() };
+    f.core.configure_service_dns(&f.admin, Some(config)).unwrap();
+    f.core.request_destination(&f.user, "new@remote.test").unwrap();
+    let job = f.core.claim_delivery().unwrap().unwrap();
+    assert_eq!((job.sender.as_str(), job.recipient.as_str()), ("support@operator.example", "new@remote.test"));
+    let mut body = String::new();
+    f.core.delivery_body(&job).unwrap().read_to_string(&mut body).unwrap();
+    assert!(body.contains("From: <support@operator.example>\r\n"));
+    assert!(body.contains("https://operator.example/?forward-code="));
+}
+
+#[test]
 fn hosted_ownership_rechecks_bound_outages_reject_stale_results_and_resume() {
     use rmail_core::VerificationStatus::{Invalid, Missing, Unreachable, Verified};
     let f = setup(0, 0);

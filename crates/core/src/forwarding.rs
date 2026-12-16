@@ -3,6 +3,9 @@ use super::{
     Error, Id, MailCore, Records, Result, SessionToken, Store, normalize_recipient, valid_hostname,
 };
 
+/// Local part of the service address that sends account notices, such as forwarding codes.
+const NOTICE_LOCAL_PART: &str = "support";
+
 #[derive(Default, serde::Serialize)]
 pub struct Destination {
     pub enabled: bool,
@@ -202,6 +205,7 @@ impl<S: Store> MailCore<S> {
         self.request_destination_for(session, None, address)
     }
 
+    /// Sends the confirmation code for a new forwarding destination.
     pub fn request_destination_for(&self, session: &SessionToken, target: Option<Id>, address: &str) -> Result<()> {
         let address = normalize_recipient(address.trim())?;
         let (_, domain) = address.rsplit_once('@').ok_or(Error::Invalid)?;
@@ -218,6 +222,11 @@ impl<S: Store> MailCore<S> {
         let code = SessionToken::generate();
         let hash = code.digest();
         let date = httpdate::fmt_http_date(std::time::SystemTime::now()).replace("GMT", "+0000");
+        // The notice comes from the service, not the customer's domain: that domain may only
+        // receive so far, and mail it sends unauthenticated would not arrive.
+        let from = service
+            .as_ref()
+            .map_or_else(|| sender.clone(), |service| format!("{NOTICE_LOCAL_PART}@{}", service.domain));
         // The link uses the operator-configured service domain, never a client-supplied origin.
         let link = service.map_or_else(String::new, |service| {
             format!(
@@ -227,7 +236,7 @@ impl<S: Store> MailCore<S> {
             )
         });
         let message = format!(
-            "Return-Path: <{sender}>\r\nFrom: <{sender}>\r\nTo: <{address}>\r\nDate: {date}\r\nSubject: Confirm forwarding for {sender}\r\nAuto-Submitted: auto-generated\r\nContent-Type: text/plain; charset=us-ascii\r\n\r\nMail sent to {sender} will be forwarded to this address once you confirm.\r\nEnter this code in that account within 30 minutes:\r\n{}\r\n{link}If you did not request this, you can ignore this message.\r\n",
+            "Return-Path: <{from}>\r\nFrom: <{from}>\r\nTo: <{address}>\r\nDate: {date}\r\nSubject: Confirm forwarding for {sender}\r\nAuto-Submitted: auto-generated\r\nContent-Type: text/plain; charset=us-ascii\r\n\r\nMail sent to {sender} will be forwarded to this address once you confirm.\r\nEnter this code in that account within 30 minutes:\r\n{}\r\n{link}If you did not request this, you can ignore this message.\r\n",
             code.bearer()
         );
         let staged = self.0.stage(message.as_bytes())?;
@@ -242,7 +251,7 @@ impl<S: Store> MailCore<S> {
             db.request_destination(account, &address, &hash)?;
             let owner = db.account_owner(account)?;
             db.charge_submission(owner, 1)?;
-            db.enqueue(owner, original, &sender, &address)
+            db.enqueue(owner, original, &from, &address)
         })
     }
 
