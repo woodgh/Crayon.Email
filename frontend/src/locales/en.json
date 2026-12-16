@@ -1062,5 +1062,20 @@
   "checkOwnership": "Domain ownership",
   "check_dkim": "Sending signature (DKIM)",
   "check_spf": "Allowed senders (SPF)",
-  "check_dmarc": "Sending policy (DMARC)"
+  "check_dmarc": "Sending policy (DMARC)",
+  "hostedTitle": "Let crayon.email host your DNS (recommended)",
+  "hostedIntro": "Change two nameservers where you bought the domain, and crayon.email adds and maintains every mail record for you. Works with any registrar.",
+  "hostedWarning": "If this domain also runs a website or other services, their records move to crayon.email's DNS too. Existing mail (MX) switches to crayon.email.",
+  "hostedStart": "Get nameservers",
+  "hostedChangeNs": "Change the nameservers to these two where you bought the domain",
+  "hostedGuide": "Open the 'Nameservers' setting for the domain, remove the old values, enter the two above and save. Click a value to copy it.",
+  "hostedGuideGabia": "Gabia: in My Gabia → Domains, open 'Nameserver settings' for this domain, enter the two values above as the primary and secondary nameservers and save. Click a value to copy it.",
+  "hostedWaitNote": "The change can take from a few minutes to a day. You can close this screen; setup continues automatically.",
+  "hostedApplyFailed": "Existing records on this domain conflict, so the mail records could not be added automatically. Check 'Add records yourself'.",
+  "hostedDnsFailed": "Something went wrong while setting up DNS hosting. Check the domain name and try again shortly.",
+  "hostedDnsOff": "DNS hosting is not available on this server.",
+  "checkNameservers": "Nameserver change",
+  "authorityNow": "{provider} currently manages DNS for this domain.",
+  "authorityHostedActive": "crayon.email manages DNS for this domain. Mail records are added automatically.",
+  "hostedViaCloudflare": "crayon.email manages DNS through Cloudflare, which is why the nameservers end in cloudflare.com."
 }

@@ -1062,5 +1062,20 @@
   "checkOwnership": "域名所有权",
   "check_dkim": "发送签名 (DKIM)",
   "check_spf": "允许的发送服务器 (SPF)",
-  "check_dmarc": "发送策略 (DMARC)"
+  "check_dmarc": "发送策略 (DMARC)",
+  "hostedTitle": "将 DNS 交给 crayon.email 托管(推荐)",
+  "hostedIntro": "只需在购买域名的地方修改两个名称服务器,邮件所需的设置都由 crayon.email 自动添加和管理。任何注册商的域名都可以。",
+  "hostedWarning": "如果此域名还有网站等其他服务,其设置也会迁移到 crayon.email 的 DNS。现有邮件(MX)将切换到 crayon.email。",
+  "hostedStart": "获取名称服务器",
+  "hostedChangeNs": "请在购买域名的地方将名称服务器改为这两个",
+  "hostedGuide": "在域名管理页面打开“名称服务器”设置,删除原有值,填入上面两个值并保存。点击即可复制。",
+  "hostedGuideGabia": "Gabia:在 My Gabia → 域名管理中打开此域名的“名称服务器设置”,将上面两个值填入主、辅名称服务器并保存。点击即可复制。",
+  "hostedWaitNote": "修改后生效可能需要几分钟到一天。关闭此页面后也会自动继续设置。",
+  "hostedApplyFailed": "与此域名已有的设置冲突,无法自动添加邮件设置。请在“手动添加”中查看。",
+  "hostedDnsFailed": "托管 DNS 时出现问题。请确认域名后稍后重试。",
+  "hostedDnsOff": "此服务器不支持 DNS 托管。",
+  "checkNameservers": "名称服务器变更",
+  "authorityNow": "目前此域名的 DNS 由 {provider} 管理。",
+  "authorityHostedActive": "此域名的 DNS 由 crayon.email 管理。邮件设置会自动添加。",
+  "hostedViaCloudflare": "crayon.email 通过 Cloudflare 管理 DNS,因此名称服务器中会显示 cloudflare.com。"
 }

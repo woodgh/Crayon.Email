@@ -18,10 +18,20 @@ pub(super) struct Connect {
     approved: Option<Value>,
 }
 
+/// How a computed change set is applied.
+pub(super) enum Approval {
+    /// Only compute the changes.
+    Preview,
+    /// Apply when the changes are exactly the ones the person reviewed.
+    Exact(Value),
+    /// Apply without review: the zone is one crayon.email hosts for the customer.
+    Always,
+}
+
 fn provider_error() -> ApiError {
     ApiError(StatusCode::BAD_GATEWAY, "cfConnectFailed")
 }
-async fn call(request: RequestBuilder) -> Result<Value, ApiError> {
+pub(super) async fn call(request: RequestBuilder) -> Result<Value, ApiError> {
     let response = request.send().await.map_err(|_| provider_error())?;
     if !response.status().is_success() {
         return Err(provider_error());
@@ -70,27 +80,25 @@ pub(super) async fn connect<S: Store>(
         Ok((core.dns_plan(&session, domain)?, proof.record))
     })
     .await?;
-    publish(
-        "https://api.cloudflare.com/client/v4/zones",
-        plan,
-        proof,
-        input,
-    )
-    .await
+    let approval = input.approved.map_or(Approval::Preview, Approval::Exact);
+    publish(ZONES, plan, proof, input.credential.trim(), approval).await
 }
 
-async fn publish(
+/// Cloudflare's zone collection.
+pub(super) const ZONES: &str = "https://api.cloudflare.com/client/v4/zones";
+
+pub(super) async fn publish(
     base: &str,
     plan: rmail_core::DnsPlan,
     proof: rmail_core::DnsRecord,
-    input: Connect,
+    credential: &str,
+    approval: Approval,
 ) -> Api<Json<Value>> {
     let client = Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .timeout(Duration::from_secs(15))
         .build()
         .map_err(|_| provider_error())?;
-    let credential = input.credential.trim();
     let zones = call(
         client
             .get(base)
@@ -211,19 +219,21 @@ async fn publish(
     }
     changes.sort_by_cached_key(Value::to_string);
     let preview = json!(changes);
-    if let Some(approved) = input.approved {
-        if approved != preview {
+    let apply = match approval {
+        Approval::Preview => false,
+        Approval::Exact(approved) if approved != preview => {
             return Err(ApiError(StatusCode::CONFLICT, "cfDnsConflict"));
         }
-        if !changes.is_empty() {
-            call(
-                client
-                    .post(format!("{url}/batch"))
-                    .bearer_auth(credential)
-                    .json(&json!({"deletes":deletes,"posts":posts,"patches":patches})),
-            )
-            .await?;
-        }
+        Approval::Exact(_) | Approval::Always => true,
+    };
+    if apply && !changes.is_empty() {
+        call(
+            client
+                .post(format!("{url}/batch"))
+                .bearer_auth(credential)
+                .json(&json!({"deletes":deletes,"posts":posts,"patches":patches})),
+        )
+        .await?;
     }
     Ok(Json(preview))
 }
@@ -255,7 +265,7 @@ mod tests {
         let task = tokio::spawn(async move {
             axum::serve(listener, app).await.unwrap();
         });
-        let run = |approved| {
+        let run = |approved: Option<Value>| {
             let record = |kind, name: &str, value: &str, priority| rmail_core::DnsRecord {
                 kind,
                 fqdn: name.into(),
@@ -286,10 +296,8 @@ mod tests {
                 &base,
                 plan,
                 record("TXT", "_crayon-verify.example.test.", "fixture-proof", None),
-                Connect {
-                    credential: "test".into(),
-                    approved,
-                },
+                "test",
+                approved.map_or(Approval::Preview, Approval::Exact),
             )
         };
         let preview = run(None).await.ok().unwrap().0;

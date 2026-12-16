@@ -8,9 +8,11 @@
   import ConnectChecklist from "./ConnectChecklist.svelte";
   import {overviewPolicyRows, recordResult, type Plan, type CheckedRecord, type RecordRow, type Policy} from "./setupGuide";
   import {verificationDelayMs} from "./verification-delay";
-  let {domain,t,received = $bindable(false),folded = false}: {domain:number; t:(key:string)=>string; received?:boolean;
+  let {domain,t,received = $bindable(false),folded = false,extra = []}: {domain:number; t:(key:string)=>string; received?:boolean;
     /** 원클릭 연결이 될 때: 레코드는 "직접 넣기" 안에 접고 상태만 보인다. 받기·보내기를 함께 확인한다. */
-    folded?:boolean} = $props();
+    folded?:boolean;
+    /** 연결 상태 맨 위에 붙는 항목(예: 네임서버 변경). */
+    extra?:{label:string; state:"done"|"checking"|"waiting"}[]} = $props();
   const endpoint = $derived("domains/" + domain + "/dns");
   let plan = $state<Plan>(), checks = $state<CheckedRecord[]>([]), ownership = $state("pending");
   let spf = $state<Policy>(), dmarc = $state<Policy>();
@@ -60,7 +62,7 @@
   onMount(() => {active = true; sending = folded; void verify(); return () => {active = false; clearTimeout(timer);};});
 </script>
 {#if folded}
-  <ConnectChecklist items={statusItems} {t}/>
+  <ConnectChecklist items={[...extra, ...statusItems]} {t}/>
   <details><summary>{t("connectManual")}</summary>
     {#if plan}<WizardRecords rows={[...inbound, ...outbound]} checked={checks} {t}/>{/if}
   </details>

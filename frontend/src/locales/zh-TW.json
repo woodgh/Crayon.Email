@@ -1062,5 +1062,20 @@
   "checkOwnership": "網域所有權",
   "check_dkim": "寄送簽章 (DKIM)",
   "check_spf": "允許的寄送伺服器 (SPF)",
-  "check_dmarc": "寄送政策 (DMARC)"
+  "check_dmarc": "寄送政策 (DMARC)",
+  "hostedTitle": "將 DNS 交給 crayon.email 託管(推薦)",
+  "hostedIntro": "只要在購買網域的地方修改兩個名稱伺服器,郵件所需的設定都由 crayon.email 自動新增與管理。任何註冊商的網域都可以。",
+  "hostedWarning": "若此網域還有網站等其他服務,其設定也會移到 crayon.email 的 DNS。現有郵件(MX)會改為 crayon.email。",
+  "hostedStart": "取得名稱伺服器",
+  "hostedChangeNs": "請在購買網域的地方將名稱伺服器改為這兩個",
+  "hostedGuide": "在網域管理頁面開啟「名稱伺服器」設定,刪除原有值,填入上面兩個值並儲存。點選即可複製。",
+  "hostedGuideGabia": "Gabia:在 My Gabia → 網域管理中開啟此網域的「名稱伺服器設定」,將上面兩個值填入主要、次要名稱伺服器並儲存。點選即可複製。",
+  "hostedWaitNote": "修改後生效可能需要幾分鐘到一天。關閉此畫面後也會自動繼續設定。",
+  "hostedApplyFailed": "與此網域既有的設定衝突,無法自動新增郵件設定。請在「手動新增」中確認。",
+  "hostedDnsFailed": "託管 DNS 時發生問題。請確認網域名稱後稍後再試。",
+  "hostedDnsOff": "此伺服器不支援 DNS 託管。",
+  "checkNameservers": "名稱伺服器變更",
+  "authorityNow": "目前此網域的 DNS 由 {provider} 管理。",
+  "authorityHostedActive": "此網域的 DNS 由 crayon.email 管理。郵件設定會自動新增。",
+  "hostedViaCloudflare": "crayon.email 透過 Cloudflare 管理 DNS,因此名稱伺服器中會顯示 cloudflare.com。"
 }

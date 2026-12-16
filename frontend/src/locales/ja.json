@@ -1062,5 +1062,20 @@
   "checkOwnership": "ドメインの所有権",
   "check_dkim": "送信署名 (DKIM)",
   "check_spf": "送信サーバーの許可 (SPF)",
-  "check_dmarc": "送信ポリシー (DMARC)"
+  "check_dmarc": "送信ポリシー (DMARC)",
+  "hostedTitle": "crayon.email に DNS を任せる(おすすめ)",
+  "hostedIntro": "ドメインを購入したところでネームサーバーを 2 つ変更するだけで、メールに必要な設定は crayon.email がすべて自動で追加・管理します。どの業者のドメインでも使えます。",
+  "hostedWarning": "このドメインでホームページなど他のサービスを使っている場合、その設定も crayon.email の DNS に移ります。既存のメール(MX)は crayon.email に切り替わります。",
+  "hostedStart": "ネームサーバーを取得",
+  "hostedChangeNs": "ドメインを購入したところでネームサーバーをこの 2 つに変更してください",
+  "hostedGuide": "ドメイン管理画面で「ネームサーバー」を開き、既存の値を消して上の 2 つを入力し保存してください。クリックするとコピーされます。",
+  "hostedGuideGabia": "Gabia:My Gabia → ドメイン管理でこのドメインの「ネームサーバー設定」を開き、1 次・2 次ネームサーバーに上の 2 つを入力して保存してください。クリックするとコピーされます。",
+  "hostedWaitNote": "反映まで数分から 1 日かかることがあります。この画面を閉じても自動で設定を続けます。",
+  "hostedApplyFailed": "このドメインの既存の設定と重なるため、メール設定を自動で追加できませんでした。「手動で追加」で確認してください。",
+  "hostedDnsFailed": "DNS の設定中に問題が発生しました。ドメイン名を確認し、しばらくしてから再試行してください。",
+  "hostedDnsOff": "このサーバーでは DNS を任せる機能を使えません。",
+  "checkNameservers": "ネームサーバーの変更",
+  "authorityNow": "現在このドメインの DNS は {provider} が管理しています。",
+  "authorityHostedActive": "このドメインの DNS は crayon.email が管理しています。メール設定は自動で追加されます。",
+  "hostedViaCloudflare": "crayon.email は Cloudflare を通じて DNS を管理します。そのためネームサーバー名に cloudflare.com が表示されます。"
 }

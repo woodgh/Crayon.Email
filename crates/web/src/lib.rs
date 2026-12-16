@@ -11,6 +11,7 @@ mod dns;
 mod cloudflare_dns;
 mod domain_connect;
 mod domain_test;
+mod hosted_dns;
 mod drafts;
 mod favicon;
 mod forwarding;

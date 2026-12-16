@@ -16,6 +16,7 @@ pub fn routes<S: Store>() -> Router<MailCore<S>> {
         .route("/api/domains/{domain}/dns/domain-connect", post(super::domain_connect::start::<S>))
         .route("/api/system/domain-connect", get(super::domain_connect::status::<S>))
         .route("/api/domains/{domain}/dns/cloudflare", post(super::cloudflare_dns::connect::<S>))
+        .route("/api/domains/{domain}/dns/hosted", get(super::hosted_dns::status::<S>).post(super::hosted_dns::start::<S>))
         .route("/api/system/service-dns", get(service_dns::<S>).put(configure_service_dns::<S>))
         .route(
             "/api/system/public-addresses",
