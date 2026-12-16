@@ -200,12 +200,14 @@
 
 <svelte:window onbeforeunload={unload} onkeydown={shortcut} />
 <section class="compose document">
-  <MailHeading icon="compose" title={t("newMail")}>
-    <div class="actions">
-      <Button icon="send" disabled={busy || !(content.to.trim() || content.cc.trim() || content.bcc.trim())} onclick={() => finish(true)}>{t("sendMail")}</Button>
-      <Button variant="plain" disabled={busy} onclick={discard}>{t("discardDraft")}</Button>
-    </div>
-  </MailHeading>
+  <div class="list-head compose-heading">
+    <MailHeading icon="compose" title={t("newMail")}>
+      <div class="actions">
+        <Button icon="send" disabled={busy || !(content.to.trim() || content.cc.trim() || content.bcc.trim())} onclick={() => finish(true)}>{t("sendMail")}</Button>
+        <Button variant="plain" disabled={busy} onclick={discard}>{t("discardDraft")}</Button>
+      </div>
+    </MailHeading>
+  </div>
   <div class="meta-rows">
     <div class="meta-row"><span aria-hidden="true">{t("fromMail")}</span><SenderPicker variant="quiet" bind:value={content.from} disabled={busy} {t}/></div>
     <div class="meta-row"><span aria-hidden="true">{t("toMail")}</span><Field label={t("toMail")} hideLabel bind:value={content.to} disabled={busy} required={false}/></div>

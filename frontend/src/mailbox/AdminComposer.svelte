@@ -47,12 +47,14 @@
   function cancel(){if(canLeave())close(false)}
 </script>
 <form class="document" onsubmit={e=>{e.preventDefault();void send()}}>
-  <MailHeading icon="compose" title={t("newMail")}>
-    <div class="actions">
-      <Button type="submit" icon="send" disabled={busy||!account||!to.trim()}>{t("sendMail")}</Button>
-      <Button variant="plain" disabled={busy} onclick={cancel}>{t("cancelEdit")}</Button>
-    </div>
-  </MailHeading>
+  <div class="list-head compose-heading">
+    <MailHeading icon="compose" title={t("newMail")}>
+      <div class="actions">
+        <Button type="submit" icon="send" disabled={busy||!account||!to.trim()}>{t("sendMail")}</Button>
+        <Button variant="plain" disabled={busy} onclick={cancel}>{t("cancelEdit")}</Button>
+      </div>
+    </MailHeading>
+  </div>
   <div class="sender"><span>{t("fromMail")}</span>
     {#if accounts.length}<Dropdown variant="quiet" label={t("fromMail")} options={accounts.map(a=>({value:String(a.id),name:a.address}))} selected={account} change={v=>account=v} disabled={busy}/>
     {:else}<span>{t(busy?"loading":"sendersUnavailable")}</span>{/if}

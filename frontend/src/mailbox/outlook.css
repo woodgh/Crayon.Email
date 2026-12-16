@@ -33,23 +33,19 @@
   list-style: none;
   padding: 0;
   margin: 0;
-  flex: 1;
+  flex: none;
 }
 .mailbox-page .messages li + li {
   border-top: var(--size-border) solid var(--color-divider);
 }
 .mailbox-page .messages li.selected {
   background: var(--color-selected);
-  box-shadow: inset var(--selection-line) 0 0 var(--color-primary);
 }
-/* Keep the selection stripe visible through the row's hover background. */
 .mailbox-page .messages > li > button.MailRow {
   position: relative;
-  border-inline-start: var(--selection-line) solid transparent;
-  padding-inline-start: calc(var(--space-sm) - var(--selection-line));
 }
-.mailbox-page .messages > li > button.MailRow:is(:hover, :focus-visible) {
-  background-clip: padding-box;
+.mailbox-page .messages > li.selected > button.MailRow:not(:has(.label-stripe)) {
+  box-shadow: inset var(--selection-line) 0 0 var(--color-primary);
 }
 .mailbox-page .pagination {
   padding-block: var(--space-md);
@@ -137,6 +133,12 @@
 }
 .mailbox-page .list-head {
   border-bottom: 0;
+}
+.mailbox-page .compose-heading {
+  margin: calc(-1 * var(--space-xl)) calc(-1 * var(--space-xl)) 0;
+}
+@media (max-width: 600px) {
+  .mailbox-page .compose-heading { margin: calc(-1 * var(--space-md)) calc(-1 * var(--space-md)) 0; }
 }
 .mailbox-page .list-head h2 {
   font-size: var(--text-title-size);

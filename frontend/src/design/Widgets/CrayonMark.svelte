@@ -1,16 +1,15 @@
 <script lang="ts">
-  let { name = "crayon.email", size = "medium" }: {
-    /** 로고 옆에 쓰는 이름. 첫 마침표는 크레용 색으로 칠한다. */
+  let { name = "Crayon.Email", size = "medium" }: {
+    /** 로고 옆에 쓰는 이름. */
     name?: string;
     size?: "medium" | "large";
   } = $props();
-  const dot = $derived(name.indexOf("."));
 </script>
 
 <!-- 앱 아이콘(탭 아이콘과 같은 크레용 그림)과 이름. 그림은 꾸밈이라 읽지 않는다. -->
 <span class="CrayonMark {size}">
   <img class="crayon" src="/assets/crayon-180.png" alt="" aria-hidden="true">
-  <span class="name">{#if dot < 0}{name}{:else}{name.slice(0, dot)}<span class="dot">.</span>{name.slice(dot + 1)}{/if}</span>
+  <span class="name">{name}</span>
 </span>
 
 <style>
@@ -39,5 +38,4 @@
     :global(:root:not([data-theme="light"])) .crayon { filter: invert(1); }
   }
   .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .dot { color: var(--color-brand); }
 </style>

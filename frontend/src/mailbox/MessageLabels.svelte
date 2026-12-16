@@ -55,7 +55,7 @@
 {/if}
 
 <style>
-  .label-stripe { position: absolute; inset-block: 0; inset-inline-start: calc(0px - var(--selection-line)); width: var(--selection-line); display: flex; flex-direction: column; pointer-events: none; }
+  .label-stripe { position: absolute; inset-block: 0; inset-inline-start: 0; width: var(--selection-line); display: flex; flex-direction: column; pointer-events: none; }
   .label-stripe > span { flex: 1; }
   .label-name { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
 

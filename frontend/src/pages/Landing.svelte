@@ -104,7 +104,7 @@
   </section>
 
   <footer>
-    <span>© 2026 crayon.email</span>
+    <span>© 2026 {t("product")}</span>
     <span>mail.crayon.email</span>
   </footer>
 </div>

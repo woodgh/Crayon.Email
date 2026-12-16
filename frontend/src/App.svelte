@@ -966,7 +966,7 @@
     {@const accountName = roles.login.split("@")[0]}
     <header class="app-header">
       <div class="app-brand">
-        <CrayonMark name="crayon.email"/>
+        <CrayonMark name={t("product")}/>
       </div>
       {#if screen === "mailbox" && roles.has_mailbox && !domainMail}
         <form class="top-search" role="search" onsubmit={(event) => { event.preventDefault(); void userMailbox?.search(topQuery); }}>
@@ -1111,12 +1111,12 @@
       {:else if screen === "landing"}
         <Landing {t} login={() => openLandingAction("login")} signup={() => openLandingAction("signup")}/>
       {:else if screen === "login"}
-        <AuthPanel brand="crayon.email" icon="signIn" title={t("signIn")}
+        <AuthPanel brand={t("product")} icon="signIn" title={t("signIn")}
           notice={passwordChanged ? t("securityChanged") : undefined} error={error ? t(error) : undefined}>
           {@render credentialForm()}
         </AuthPanel>
       {:else if screen === "invite"}
-        <AuthPanel brand="crayon.email" title={t("accountStep")} description={t("inviteAccept")} error={error ? t(error) : undefined}>
+        <AuthPanel brand={t("product")} title={t("accountStep")} description={t("inviteAccept")} error={error ? t(error) : undefined}>
           <form onsubmit={event => { event.preventDefault(); void act(acceptInvite); }}>
             <Field label={t("domainName")} value={inviteDomain} readOnly required={false}/>
             <Field label={t("localPart")} bind:value={name} disabled={busy}/>
@@ -1126,7 +1126,7 @@
           </form>
         </AuthPanel>
       {:else if screen === "signup"}
-        <AuthPanel brand="crayon.email" icon="accounts" title={t("signupLink")}
+        <AuthPanel brand={t("product")} icon="accounts" title={t("signupLink")}
           error={error ? t(error) : undefined}>
           <SignUpForm {t} {busy} {act} back={() => { error = ""; screen = "login"; }}
             done={async (name, secret) => {
