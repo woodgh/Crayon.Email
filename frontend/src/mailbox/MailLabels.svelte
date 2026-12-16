@@ -92,9 +92,16 @@
   .palette { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs); margin-top: var(--space-xs); }
   .swatch, .custom { position: relative; display: grid; place-items: center; width: var(--control-height); height: var(--control-height); cursor: pointer; }
   .palette input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-  .dot { display: grid; place-items: center; width: var(--space-lg); height: var(--space-lg); border-radius: 50%; background: var(--shade); color: #17191c; pointer-events: none; }
-  input:checked + .dot, .dot.chosen { outline: var(--size-border) solid var(--color-text); outline-offset: var(--space-xxs); }
-  input:focus-visible + .dot { outline: var(--size-focus-ring) solid var(--color-focus); outline-offset: var(--space-xxs); }
+  .dot { display: grid; place-items: center; width: var(--size-icon-large); height: var(--size-icon-large); border-radius: 50%; background: var(--shade); color: var(--color-text); pointer-events: none; }
+  .dot :global([data-icon="check"]) {
+    box-sizing: border-box;
+    width: var(--size-icon);
+    height: var(--size-icon);
+    padding: var(--size-border);
+    border-radius: 50%;
+    background: var(--color-surface-raised);
+  }
+  input:focus-visible + .dot { outline: var(--size-focus-ring) solid var(--color-focus); outline-offset: var(--size-focus-ring); }
   .custom .dot:not(.chosen) { background: var(--color-surface); color: var(--color-text-secondary);  }
   form { display: grid; gap: var(--space-md); }
   footer { justify-content: flex-end; }

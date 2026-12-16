@@ -1,4 +1,6 @@
 <script lang="ts">
+  import DomainClaim from "../domains/DomainClaim.svelte";
+  let claimSecret = $state("");
   import DesignMessage from "../design/DesignMessage.svelte";
   import "../design/wizard-dialog.css";
   import { onMount } from "svelte";
@@ -13,7 +15,8 @@
   import Field from "../design/DesignTextField.svelte";
   import Password from "../design/DesignPasswordField.svelte";
 
-  let { t, close, initialLogin }: {
+  let { t, close, serverAdmin, initialLogin }: {
+    serverAdmin: boolean;
     initialLogin?: string;
     t: (key: string) => string;
     /** 창을 닫는다. 받기 연결을 마치고 닫으면 openMailbox가 true다. */
@@ -48,7 +51,7 @@
     busy = true;
     try {
       const { id } = await api<{id: number}>("domains", "POST", {
-        name: canonical, description: description.trim(),
+        name: canonical, claim_secret: claimSecret, description: description.trim(),
         dns: { hostname: "mail.crayon.email" },
         account: matchingLogin ? undefined : { local: local.trim(), password },
       });
@@ -76,6 +79,7 @@
         <ConnectSteps name={created.name} domain={created.id} {t} bind:received/>
       {:else if step === 0}
         <DomainNameField label={t("domainName")} bind:value={name}/>
+        {#if !serverAdmin}<DomainClaim domain={canonical} {t} bind:secret={claimSecret}/>{/if}
         <DnsAuthority name={canonical} {t}/>
         <Field label={t("domainDescription")} bind:value={description} required={false}/>
       {:else}

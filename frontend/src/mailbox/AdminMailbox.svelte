@@ -20,7 +20,9 @@
   import {onMount} from "svelte";
   import {api, ApiError, type Page} from "../services/api";
   import type {Domain} from "../services/domain-directory";
-  import Pagination from "../design/Widgets/Pagination.svelte";
+  import MailLoadMore from "./MailLoadMore.svelte";
+  import MailDateDivider from "./MailDateDivider.svelte";
+  import MailRecipients from "./MailRecipients.svelte";
   import MailRow from "../design/Widgets/MailRow.svelte";
   import { formatBytes } from "../services/format";
   import Button from "../design/DesignButton.svelte";
@@ -61,7 +63,7 @@
   function shortTime(seconds:number){const date=new Date(seconds*1000);return date.toDateString()===new Date().toDateString()?date.toLocaleTimeString(lang,{hour:"numeric",minute:"2-digit"}):date.toLocaleDateString(lang,{month:"short",day:"numeric"});}
   let domains=$state<Domain[]>([]), domain=$state(""), folder=$state("Inbox"), offset=$state(0);
   let busy=$state(true), error=$state(""), more=$state(false), entries=$state<Entry[]>([]);
-  type Preview={text:string|null;html:string|null};
+  type Preview={recipients?: {to:string[];cc:string[]};text:string|null;html:string|null};
   let selected=$state<Entry|null>(null), body=$state<Preview|null>(null);
   let readError=$state("");
   function selectEntry(entry:Entry|null){
@@ -79,7 +81,9 @@
       if(selected?.mailbox===target.mailbox && selected?.uid===target.uid)readError=e instanceof ApiError?e.code:"network";
     }finally{bodyBusy=false}
   }
-  let pageSize=$state(10);
+  let pendingMatches: Entry[] = [];
+  let sourceMore = true;
+  let appending = $state(false);
   async function messageAction(action:"delete"|"reply"|"restore"){
     if(!selected || busy)return;
     const permanent=folder==="Trash";
@@ -95,7 +99,6 @@
       }else{
         if(action==="restore")await api(path+"/restore","POST",{});
         else await api(path+"/remove","POST",{permanent});
-        if(offset && entries.length===1)offset-=pageSize;
         await load();
       }
     }catch(e){readError=e instanceof ApiError?e.code:"network"}
@@ -103,9 +106,16 @@
   }
   let domainsLoaded=$state(false);
   let loadVersion = 0;
-  async function load(){
-    const version = ++loadVersion;
-    selectEntry(null);busy=true;error="";entries=[];more=false;
+  function load(){ return readPage(false); }
+  async function readPage(append: boolean){
+    if (append && (appending || busy || !more)) return;
+    const version = append ? loadVersion : ++loadVersion;
+    if (append) appending = true;
+    else {
+      selectEntry(null); busy=true; entries=[]; offset=0; more=false;
+      sourceMore=true; pendingMatches=[]; appending=false;
+    }
+    error="";
     try {
       if(!domainsLoaded){
         let after:number|null=null;
@@ -120,22 +130,20 @@
       if(folder==="Outbox")return;
       const query=new URLSearchParams({folder,offset:String(offset)});
       if(domain)query.set("domain",domain);
-      const matches: Entry[] = [];
-      let cursor = activeLabel ? 0 : offset;
-      do {
-        query.set("offset",String(cursor));
-        const page=await api<{items:Entry[];more:boolean;page_size:number}>("admin/mailbox?"+query);
-        if(version !== loadVersion)return;
-        pageSize=page.page_size;
-        if(!activeLabel){ entries=page.items; more=page.more; return; }
-        matches.push(...page.items.filter(item => matchesLabel(login,item.mailbox,item.uid,activeLabel)));
-        cursor += page.items.length;
-        if(!page.more || !page.items.length)break;
-      } while(matches.length <= offset + pageSize);
-      entries=matches.slice(offset,offset+pageSize);
-      more=matches.length>offset+pageSize;
+      while (pendingMatches.length < 10 && sourceMore) {
+        query.set("offset", String(offset));
+        const page = await api<{items:Entry[];more:boolean}>("admin/mailbox?"+query);
+        if (version !== loadVersion) return;
+        offset += page.items.length;
+        sourceMore = page.more && page.items.length > 0;
+        pendingMatches.push(...page.items.filter(item => matchesLabel(login,item.mailbox,item.uid,activeLabel)));
+      }
+      const batch = pendingMatches.splice(0, 10);
+      const existing = new Set(entries.map(entry => entry.mailbox + ":" + entry.uid));
+      entries = [...entries, ...batch.filter(entry => !existing.has(entry.mailbox + ":" + entry.uid))];
+      more = sourceMore || pendingMatches.length > 0;
     } catch(e){if(version === loadVersion)error=e instanceof ApiError?e.code:"network"}
-    finally{if(version === loadVersion)busy=false}
+    finally{if(version === loadVersion){busy=false;appending=false}}
   }
   /** 바깥(사이드바)에서 새 메일 또는 폴더를 연다. 쓰던 메일이 있으면 확인을 거친다. */
   export function open(name:string){
@@ -187,8 +195,9 @@
         {:else}
           {#if !entries.length}<p class="folder-empty">{t("emptyFolder")}</p>
           {:else}<ul class="messages">
-            {#each entries as entry (entry.mailbox+"-"+entry.uid)}
+            {#each entries as entry, index (entry.mailbox+"-"+entry.uid)}
               {@const active = selected?.mailbox === entry.mailbox && selected?.uid === entry.uid}
+              <MailDateDivider date={entry.date} previous={entries[index-1]?.date} {lang}/>
               <li class:selected={active}><MailRow icon={folder==="Sent" ? "send" : folder==="Trash" ? "trash" : folder==="Spam" ? "security" : "mailbox"}
                 avatar={sender(entry)} primary={sender(entry)} secondary={entry.subject || t("noSubject")}
                 time={shortTime(entry.date)} datetime={new Date(entry.date*1000).toISOString()}
@@ -198,11 +207,7 @@
                 </li>
             {/each}
           </ul>{/if}
-          <div class="pagination">
-            <Pagination page={1+offset/pageSize} hasPrevious={offset>0} hasNext={more} disabled={busy} {lang}
-              label={t("folder"+folder)} previousLabel={t("queuePrevious")} nextLabel={t("queueNext")}
-              previous={()=>{offset=Math.max(0,offset-pageSize);void load()}} next={()=>{offset+=pageSize;void load()}}/>
-          </div>
+          {#if more && !appending}<MailLoadMore label={t("loading")} load={() => void readPage(true)}/>{/if}
         {/if}
       </section>
       {/snippet}
@@ -225,9 +230,8 @@
           <header class="reader-head">
             <h2 class="subject">{selected.subject || t("noSubject")}</h2>
             <strong>{selected.from_name ? `${selected.from_name} <${selected.from_address ?? ""}>` : (selected.from_address ?? t("unknownSender"))}</strong>
+            <MailRecipients recipients={body?.recipients} {t}/>
             <div class="reader-meta">
-              <span>{selected.address}</span>
-              <span>·</span>
               <time datetime={new Date(selected.date*1000).toISOString()}>{new Date(selected.date*1000).toLocaleString(lang)}</time>
               <span>·</span>
               <span>{formatBytes(selected.bytes, lang)}</span>

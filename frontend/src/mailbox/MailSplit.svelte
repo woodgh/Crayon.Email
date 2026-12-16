@@ -23,7 +23,7 @@
 </div>
 
 <style>
-  .list-slot { display: grid; min-width: 0; }
+  .list-slot { display: grid; min-width: 0; min-height: 0; }
   @media (max-width: 900px) {
     .outlook > :global(.separator), .has-selection .list-slot { display: none; }
   }

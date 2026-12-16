@@ -23,7 +23,7 @@
   }: {
     /** 없으면 아이콘만 있는 단추다. 이때 label(스크린 리더 이름)이 필요하다. */
     children?: Snippet;
-    variant?: "primary" | "secondary" | "plain" | "danger";
+    variant?: "primary" | "secondary" | "plain" | "danger" | "landingAccent" | "landingInk" | "landingOutline";
     size?: "small" | "medium" | "large";
     type?: "submit" | "button";
     form?: string;
@@ -221,6 +221,25 @@
     --button-text: var(--button-danger-foreground);
     --button-edge: var(--button-danger-border);
     --button-border-width: var(--button-danger-border-width);
+  }
+  /* 랜딩 화면 전용 변형. 색은 토큰의 landing 묶음에서 온다. */
+  .landingAccent {
+    --button-background: var(--button-landing-accent-background);
+    --button-text: var(--button-landing-accent-foreground);
+    --button-edge: var(--button-landing-accent-border);
+    --button-border-width: var(--button-landing-accent-border-width);
+  }
+  .landingInk {
+    --button-background: var(--button-landing-ink-background);
+    --button-text: var(--button-landing-ink-foreground);
+    --button-edge: var(--button-landing-ink-border);
+    --button-border-width: var(--button-landing-ink-border-width);
+  }
+  .landingOutline {
+    --button-background: var(--button-landing-outline-background);
+    --button-text: var(--button-landing-outline-foreground);
+    --button-edge: var(--button-landing-outline-border);
+    --button-border-width: var(--button-landing-outline-border-width);
   }
   /* 넓은 화면은 글만, 좁은 화면은 아이콘만 보인다. */
   @media (min-width: 601px) {

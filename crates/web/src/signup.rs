@@ -15,6 +15,7 @@ use std::net::SocketAddr;
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Signup {
+    claim_secret: Option<String>,
     domain: Option<String>,
     login: String,
     password: String,
@@ -36,11 +37,17 @@ async fn state<S: Store>(State(core): State<MailCore<S>>) -> Api<Json<Value>> {
 async fn sign_up<S: Store>(
     State(core): State<MailCore<S>>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
     data: Payload<Signup>,
 ) -> Api<(StatusCode, Json<Value>)> {
     let request = payload(data)?;
+    let peer = super::request::client_ip(peer.ip(), &headers)?;
+    let domain = request.domain.as_deref().or_else(|| request.login.rsplit_once('@').map(|(_, domain)| domain))
+        .ok_or(ApiError(StatusCode::BAD_REQUEST, "invalid_domain"))?;
+    if !rmail_net::reserve_signup(peer) { return Err(ApiError(StatusCode::TOO_MANY_REQUESTS, "signup_throttled")); }
+    super::domain_claim::verify(domain, request.claim_secret.as_deref()).await?;
     work(move || {
-        let tenant = rmail_net::signup_attempt(peer.ip(), || {
+        let tenant = rmail_net::reserved_signup_attempt(|| {
             core.sign_up_with_domain(&request.login, &request.password, request.domain.as_deref())
         })
         .map_err(|error| match error {
@@ -117,12 +124,13 @@ async fn invite_domain<S: Store>(
 struct MailboxInvite { token: String, local: String, password: String }
 
 async fn redeem_invite<S: Store>(
-    State(core): State<MailCore<S>>, ConnectInfo(peer): ConnectInfo<SocketAddr>, data: Payload<MailboxInvite>,
+    State(core): State<MailCore<S>>, ConnectInfo(peer): ConnectInfo<SocketAddr>, headers: HeaderMap, data: Payload<MailboxInvite>,
 ) -> Api<Json<Value>> {
     let request = payload(data)?;
     work(move || {
-        let invite = rmail_core::SessionToken::from_bearer(request.token);
-        let address = rmail_net::signup_attempt(peer.ip(), || {
+        let peer = super::request::client_ip(peer.ip(), &headers)?;
+    let invite = rmail_core::SessionToken::from_bearer(request.token);
+        let address = rmail_net::signup_attempt(peer, || {
             core.redeem_mailbox_invite(&invite, &request.local, &request.password)
         }).map_err(|error| match error {
             rmail_net::PasswordAttemptError::Throttled => ApiError(StatusCode::TOO_MANY_REQUESTS, "signup_throttled"),

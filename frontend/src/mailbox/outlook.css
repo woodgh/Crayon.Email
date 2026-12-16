@@ -7,10 +7,11 @@
   display: grid;
   grid-template-columns: var(--list-width, clamp(20%, calc(var(--space-xxxl) * 8), 70%)) 0 minmax(0, 1fr);
   /* 위 막대 아래를 꽉 채우는 평평한 판. 목록과 읽기 창은 선 하나로 나눈다. */
-  min-height: calc(100dvh - var(--space-xxxl) - var(--space-xs) - var(--size-border));
+  height: calc(100dvh - var(--space-xxxl) - var(--space-xs) - var(--size-border));
   background: var(--color-background);
   overflow: clip;
 }
+.mailbox-page .list-pane, .mailbox-page .reading-pane { min-height: 0; overflow-y: auto; }
 .mailbox-page .list-pane {
   display: flex;
   flex-direction: column;

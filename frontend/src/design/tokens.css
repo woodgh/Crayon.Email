@@ -3,12 +3,12 @@
 
 :root {
     color-scheme: light dark;
-    --color-background: #FFFBF2;
-    --color-panel: #FFFBF2;
-    --color-surface: #FFF5E4;
+    --color-background: #FFFFFF;
+    --color-panel: #FFFFFF;
+    --color-surface: #FFFFFF;
     --color-surface-raised: #FFFFFF;
     --color-border: #E6DCCF;
-    --color-divider: #EFE6D3;
+    --color-divider: #E6E6E6;
     --color-border-strong: #3A3530;
     --color-text: #3A3530;
     --color-text-secondary: #6B635A;
@@ -77,7 +77,7 @@
     --color-crayon-green: #A8D8B9;
     --color-crayon-coral: #F2A79C;
     --color-crayon-lavender: #CDB8E8;
-    --color-paper-dot: #EFE6D3;
+    --color-paper-dot: #E6E6E6;
     --color-crayon-coral-soft: #FDE2DD;
     --color-crayon-yellow-soft: #FCF0C8;
     --color-crayon-green-soft: #DCF0E2;
@@ -87,6 +87,22 @@
     --color-crayon-yellow-ink: #7A5B10;
     --color-crayon-green-ink: #24603A;
     --color-crayon-logo-tip: #FBE3D6;
+    --color-landing-ground: #F6F7FB;
+    --color-landing-panel: #FFFFFF;
+    --color-landing-ink: #171C2B;
+    --color-landing-muted: #4F5680;
+    --color-landing-line: #E3E5EF;
+    --color-landing-glyph: #D5D8E6;
+    --color-landing-accent: #1C32FF;
+    --color-on-landing-accent: #FFFFFF;
+    --color-landing-accent-soft: #EEF0FF;
+    --color-landing-ok: #0B7A3E;
+    --color-landing-ok-soft: #E3F5EA;
+    --color-landing-code: #171C2B;
+    --color-on-landing-code: #C9CCE0;
+    --color-landing-code-muted: #8B91B9;
+    --color-landing-code-info: #8EC4FF;
+    --color-landing-code-ok: #7FD8A4;
     --font-family: -apple-system, "BlinkMacSystemFont", "SF Pro Text", "Apple SD Gothic Neo", "Segoe UI", "Malgun Gothic", "Noto Sans KR", "Roboto", sans-serif;
     --font-family-mono: "D2Coding", "Nanum Gothic Coding", "SF Mono", "Menlo", "Consolas", monospace;
     --text-caption-size: 0.6875rem;
@@ -116,6 +132,39 @@
     --text-input-touch-size: 1rem;
     --text-input-touch-line: 1.5rem;
     --text-input-touch-weight: 400;
+    --text-landing-hero-size: 4.5rem;
+    --text-landing-hero-line: 4.75rem;
+    --text-landing-hero-weight: 600;
+    --text-landing-hero-compact-size: 2.5rem;
+    --text-landing-hero-compact-line: 2.75rem;
+    --text-landing-hero-compact-weight: 600;
+    --text-landing-section-size: 3rem;
+    --text-landing-section-line: 3.25rem;
+    --text-landing-section-weight: 600;
+    --text-landing-section-compact-size: 2rem;
+    --text-landing-section-compact-line: 2.25rem;
+    --text-landing-section-compact-weight: 600;
+    --text-landing-closing-size: 3.5rem;
+    --text-landing-closing-line: 3.75rem;
+    --text-landing-closing-weight: 600;
+    --text-landing-closing-compact-size: 2.25rem;
+    --text-landing-closing-compact-line: 2.5rem;
+    --text-landing-closing-compact-weight: 600;
+    --text-landing-card-size: 1.375rem;
+    --text-landing-card-line: 1.75rem;
+    --text-landing-card-weight: 600;
+    --text-landing-spec-size: 1.25rem;
+    --text-landing-spec-line: 1.5rem;
+    --text-landing-spec-weight: 600;
+    --text-landing-lead-size: 1.125rem;
+    --text-landing-lead-line: 1.75rem;
+    --text-landing-lead-weight: 400;
+    --text-landing-wordmark-size: 10.5rem;
+    --text-landing-wordmark-line: 10.5rem;
+    --text-landing-wordmark-weight: 600;
+    --text-landing-wordmark-compact-size: 3.25rem;
+    --text-landing-wordmark-compact-line: 3.25rem;
+    --text-landing-wordmark-compact-weight: 600;
     --space-xs: 4px;
     --space-sm: 8px;
     --space-md: 8px;
@@ -181,6 +230,21 @@
     --button-danger-border: var(--color-transparent);
     --button-danger-border-width: 0px;
     --button-danger-radius: var(--radius-sm);
+    --button-landing-accent-background: var(--color-landing-accent);
+    --button-landing-accent-foreground: var(--color-on-landing-accent);
+    --button-landing-accent-border: var(--color-landing-accent);
+    --button-landing-accent-border-width: var(--size-rim);
+    --button-landing-accent-radius: var(--radius-sm);
+    --button-landing-ink-background: var(--color-landing-ink);
+    --button-landing-ink-foreground: var(--color-landing-ground);
+    --button-landing-ink-border: var(--color-landing-ink);
+    --button-landing-ink-border-width: var(--size-rim);
+    --button-landing-ink-radius: var(--radius-sm);
+    --button-landing-outline-background: var(--color-landing-panel);
+    --button-landing-outline-foreground: var(--color-landing-ink);
+    --button-landing-outline-border: var(--color-landing-muted);
+    --button-landing-outline-border-width: var(--size-rim);
+    --button-landing-outline-radius: var(--radius-sm);
     --button-small-height: 36px;
     --button-small-padding-x: var(--space-md);
     --button-small-gap: var(--space-xs);
@@ -356,6 +420,22 @@
         --color-crayon-yellow-ink: #F9DC8C;
         --color-crayon-green-ink: #A8D8B9;
         --color-crayon-logo-tip: #FBE3D6;
+        --color-landing-ground: #0F1014;
+        --color-landing-panel: #16171C;
+        --color-landing-ink: #ECEDF3;
+        --color-landing-muted: #A3A8C3;
+        --color-landing-line: #262833;
+        --color-landing-glyph: #2B2D3A;
+        --color-landing-accent: #8C9BFF;
+        --color-on-landing-accent: #0B1040;
+        --color-landing-accent-soft: #1B2040;
+        --color-landing-ok: #7FD8A4;
+        --color-landing-ok-soft: #13291D;
+        --color-landing-code: #0A0B0E;
+        --color-on-landing-code: #C9CCE0;
+        --color-landing-code-muted: #8B91B9;
+        --color-landing-code-info: #8EC4FF;
+        --color-landing-code-ok: #7FD8A4;
     }
 }
 
@@ -449,6 +529,22 @@
     --color-crayon-yellow-ink: #F9DC8C;
     --color-crayon-green-ink: #A8D8B9;
     --color-crayon-logo-tip: #FBE3D6;
+    --color-landing-ground: #0F1014;
+    --color-landing-panel: #16171C;
+    --color-landing-ink: #ECEDF3;
+    --color-landing-muted: #A3A8C3;
+    --color-landing-line: #262833;
+    --color-landing-glyph: #2B2D3A;
+    --color-landing-accent: #8C9BFF;
+    --color-on-landing-accent: #0B1040;
+    --color-landing-accent-soft: #1B2040;
+    --color-landing-ok: #7FD8A4;
+    --color-landing-ok-soft: #13291D;
+    --color-landing-code: #0A0B0E;
+    --color-on-landing-code: #C9CCE0;
+    --color-landing-code-muted: #8B91B9;
+    --color-landing-code-info: #8EC4FF;
+    --color-landing-code-ok: #7FD8A4;
 }
 
 @media (prefers-reduced-motion: reduce) {

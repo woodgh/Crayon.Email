@@ -18,12 +18,12 @@ for protocol in ["HTTPS", "SMTP", "SUBMISSION", "SMTPS", "IMAP", "IMAPS"]:
     env[f"CRAYON_MAIL_{protocol}_PORT"] = "0"
 
 
-def compose(*args, capture=False, override=None):
+def compose(*args, capture=False, override=None, input_text=None):
     files = ["-f", str(ROOT / "compose.yaml")]
     if override:
         files += ["-f", str(override)]
     return subprocess.run(["docker", "compose", "-p", project, *files, *args], cwd=ROOT, env=env,
-                          check=True, stdout=subprocess.PIPE if capture else None, text=True).stdout
+                          check=True, input=input_text, stdout=subprocess.PIPE if capture else None, text=True).stdout
 
 
 def inside(*args):
@@ -105,7 +105,16 @@ try:
         admin_setup = dict(admin, setup_token=inside("cat", "data/keys/remote-setup.token"))
     else:
         admin_setup = admin
-    api("POST", "setup", 201, admin_setup)
+    if setup.get("local_admin_required"):
+        api("POST", "setup", 403, admin)
+        compose("stop", "mailserver")
+        compose("run", "--no-deps", "--rm", "-T", "mailserver", "init-admin", admin["login"],
+                "--password-stdin", input_text=admin["password"] + "\n")
+        compose("up", "-d", "--wait", "--wait-timeout", "120")
+        api("POST", "signup", 403, {"login":"inbox@unclaimed.example", "domain":"unclaimed.example",
+                                    "password":secrets.token_urlsafe(32)})
+    else:
+        api("POST", "setup", 201, admin_setup)
     _, cookie = api("POST", "session", 204, admin)
     domain, _ = api("POST", "domains", 201, {"name": "compose.example"}, cookie)
     password = secrets.token_urlsafe(32)

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { MediaQuery } from "svelte/reactivity";
   import DesignMessageHost from "./design/DesignMessageHost.svelte";
   import DesignMessage from "./design/DesignMessage.svelte";
   import Landing from "./pages/Landing.svelte";
@@ -69,6 +70,7 @@
   let composing=$state(false);
   let sidebarOpen = $state(true);
   /** 사이드바 도메인 선택에 보이는 도메인(첫 페이지). */
+  const mobileHeader = new MediaQuery("(max-width: 600px)");
   let scopeDomainsLoaded = $state(false);
   let scopeDomains = $state<DomainSummary[]>([]);
   let passwordChanged=$state(false);
@@ -380,6 +382,7 @@
     login = result.address;
     go("login");
   }
+  let localAdminRequired = $state(false);
   let setupRequired = $state(false);
   /** 전달 확인 링크의 코드. 로그인 전이면 로그인한 뒤 전달 화면에서 쓴다. */
   let forwardCode = $state("");
@@ -396,11 +399,13 @@
     if (ssoError || signedIn || connected || forwardLink) history.replaceState(null, "", location.pathname);
     const setup = await api<{
       setup_required: boolean;
+      local_admin_required?: boolean;
       default_locale: string;
     }>("setup");
     serverLang = setup.default_locale;
     lang = chooseLocale(tags, null, navigator.languages, serverLang);
     setupRequired = setup.setup_required;
+    localAdminRequired = !!setup.local_admin_required;
     inviteToken = new URLSearchParams(location.hash.slice(1)).get("invite") ?? "";
     if (inviteToken) {
       const result = await api<{domain: string}>("mailbox-invites/domain", "POST", { token: inviteToken });
@@ -632,7 +637,6 @@
   let userMailbox = $state<ReturnType<typeof Mailbox>>();
   let topQuery = $state("");
   const railActions = $derived(roles ? [
-    ...(roles.has_mailbox ? [{ id: "rules", icon: "rules" as IconName, text: t("personalSenderRules") }] : []),
     { id: "signOut", icon: "signOut" as IconName, text: t("signOut") },
   ] : []);
   const section = $derived(
@@ -642,7 +646,6 @@
   const railCurrent = $derived(
     screen === "forward" ? "forward"
       : customer && screen === "mailbox" ? "mailbox"
-      : customer && screen === "contacts" ? "contacts"
       : customer && screen === "domainDetail" ? "connect"
       : screen === "contacts" && contactTree.length ? "contacts:" + activeGroup : screen === "mailbox" ? (mailTree.some((m) => m.id === "mailbox:" + mailView) ? "mailbox:" + mailView : "mailbox")
       : screen === "accounts" || screen === "allAccounts" || screen === "account" ? "accounts"
@@ -794,36 +797,43 @@
     {value: "accountSecurityMenu", icon: "accounts", key: "accountSecurityMenu"},
     {value: "subscription", icon: "limits", key: "subscriptionMenu"},
   ];
-  // 자기 메일함이 있으면 '메일 앱 연결 설정'(휴대폰·메일 앱에 추가)을 계정 메뉴에서 바로 연다.
-  const accountOptions = $derived([
-    ...accountItems.filter(item => item.value !== "subscription" || (roles && !roles.server_admin)),
-    ...(roles?.has_mailbox && !domainMail ? [{value: "mailApps" as const, icon: "connections" as IconName, key: "clientSettings"}] : []),
-  ].map(item => ({...item, name: t(item.key)})));
+  const accountOptions = $derived(accountItems
+    .filter(item => item.value !== "subscription" || (roles && !roles.server_admin))
+    .map(item => ({...item, name: t(item.key)})));
   let accountSetting = $state<AccountSetting>("general");
   /** 메일함을 열 수 있는가. 메일함만 본 화면에 두고, 나머지 화면은 모두 가운데 설정 창에서 연다. */
   const canMail = $derived(!!roles && (roles.has_mailbox || (domainMail && (!managesDomains || !!selected))));
-  const settingsMode = $derived(!!roles && !setupSteps && !["mailbox", "loading", "failed", "landing", "login", "signup", "invite", "setup"].includes(screen));
-  /** 사이드바에는 앱 이름과 메일 폴더만 둔다. */
+  const settingsMode = $derived(!!roles && !setupSteps && !["mailbox", "contacts", "loading", "failed", "landing", "login", "signup", "invite", "setup"].includes(screen));
+  /** 편지함 목록 다음에 주소록을 표시한다. */
   const sidebarItems = $derived.by(() => {
-    if (!canMail) return [];
+    const contacts = settingsLinks.filter(item => item.id === "contacts");
+    if (!canMail) return contacts;
     const entry = navItems.find((item) => item.id === "mailbox");
-    if (entry?.children) return entry.children;
-    return roles?.client_mail_only ? [{ id: "mailbox", icon: "mailbox" as IconName, text: t("mailbox") }] : mailTree;
+    const folders = entry?.children ?? (roles?.client_mail_only ? [{ id: "mailbox", icon: "mailbox" as IconName, text: t("mailbox") }] : mailTree);
+    return [...folders, ...contacts];
   });
+  /** 관리 메뉴. '더 보기' 묶음은 펼쳐서 한 줄씩 두고, 메일함은 본 화면에 있으므로 뺀다. */
+  const settingsLinks = $derived(navItems
+    .flatMap((item) => item.id === "more" ? (item.children ?? []) : [item])
+    .filter((item) => item.id !== "mailbox" && item.id !== "spam")
+    .map((item) => item.id === "contacts" ? item : { ...item, children: undefined }));
+  function isPersonalLink(item: {id: string}) {
+    return item.id === "accounts";
+  }
   const personalSettings = $derived([
     ...(roles?.has_mailbox && !customer ? [{ id: "forward", icon: "send" as IconName, text: t("forwardMenu") }] : []),
     ...accountOptions.map((item) => ({ id: "pref:" + item.value, icon: item.icon, text: item.name })),
+    ...settingsLinks.filter(isPersonalLink),
     ...railActions,
   ]);
-  /** 관리 메뉴. '더 보기' 묶음은 펼쳐서 한 줄씩 두고, 메일함은 본 화면에 있으므로 뺀다. */
-  const manageSettings = $derived(navItems
-    .flatMap((item) => item.id === "more" ? (item.children ?? []) : [item])
-    .filter((item) => item.id !== "mailbox")
-    .map((item) => item.id === "contacts" ? item : { ...item, children: undefined }));
+  const manageSettings = $derived(settingsLinks.filter(item => item.id !== "contacts" && !isPersonalLink(item)));
   const settingsCurrent = $derived(screen === "preferences" ? "pref:" + accountSetting : railCurrent);
+  let settingsNavOpen = $state(false);
+  const settingsTitle = $derived([...personalSettings, ...manageSettings].find(item => item.id === settingsCurrent)?.text ?? t("settingsMenu"));
   let settingsDialog = $state<Dialog>();
   $effect(() => { if (settingsMode) settingsDialog?.open(); });
   function selectSetting(id: string) {
+    settingsNavOpen = false;
     if (id.startsWith("pref:")) openAccountSetting(id.slice("pref:".length));
     else openRail(id);
   }
@@ -833,6 +843,7 @@
   }
   /** 설정 창을 닫으면 메일함으로 돌아간다. 메일함을 열 수 없으면 창을 그대로 둔다. */
   function dismissSettings() {
+    settingsNavOpen = false;
     if (!settingsMode) return;
     if (canMail) openRail("mailbox");
     else void tick().then(() => settingsDialog?.open());
@@ -842,13 +853,6 @@
     else openRail(id);
   }
   function openAccountSetting(value: string) {
-    if (value === "mailApps") {
-      void act(async () => {
-        if (screen !== "mailbox") { go("mailbox"); await tick(); }
-        await userMailbox?.showClientSettings();
-      });
-      return;
-    }
     const item = accountItems.find(item => item.value === value);
     if (item) {
       error = "";
@@ -882,7 +886,9 @@
       {@render accountPreference("appearance")}
     </dl>
   {:else if setting === "accountSecurityMenu" && roles}
-    <dl class="preference-settings"><dt>{t("currentEmail")}</dt><dd><bdi>{roles.login}</bdi></dd></dl>
+    <Card borderless>
+      <Field label={t("currentEmail")} value={roles.login} type="email" readOnly required={false}/>
+    </Card>
     <AccountPassword {t} {busy} {act} signedOut={afterPasswordChange}/>
     {#if roles && !roles.server_admin}
       <Card borderless icon="trash" title={t("withdrawAccount")}>
@@ -915,13 +921,21 @@
     <Button variant="secondary" fieldStyle width="fill" icon="plus" disabled={busy || composing} onclick={() => (wizard = true)}>{t("addDomain")}</Button>
   {:else if scopeDomains.length}
     <DomainDropdown
-      options={scopeDomains.map((d) => ({ value: String(d.id), name: d.name }))}
+      variant="quiet"
+      options={[{ value: "", name: t("allDomains"), dividerAfter: true }, ...scopeDomains.map(d => ({ value: String(d.id), name: d.name }))]}
       displayValue={selected && String(selected.id) === scopeValue ? selected.name : undefined}
       selected={scopeValue}
       label={t("domainScope")}
       disabled={busy || composing}
       action={addsDomains ? { label: t("addDomain"), icon: "plus", run: () => (wizard = true) } : undefined}
       change={(value) => {
+        if (value === "") {
+          if (screen === "mailbox" && domainMail && !adminMailbox?.filter("")) return;
+          selected = null;
+          mailDomain = "";
+          if (sectionScreens.domains.includes(screen) || screen === "contacts") go("overview");
+          return;
+        }
         const found = scopeDomains.find((d) => String(d.id) === value);
         if (found && (screen === "accounts" || screen === "account" || screen === "allAccounts")) {
           void act(() => loadAccounts(found));
@@ -963,10 +977,12 @@
 {/snippet}
 <div class="shell" class:bare={!roles} class:framed={!!roles}>
   {#if roles}
-    {@const accountName = roles.login.split("@")[0]}
     <header class="app-header">
       <div class="app-brand">
         <CrayonMark name={t("product")}/>
+        {#if mobileHeader.current && managesDomains}
+          <div class="header-domain">{@render domainScope()}</div>
+        {/if}
       </div>
       {#if roles.server_admin && screen === "mailbox" && roles.has_mailbox && !domainMail}
         <form class="top-search" role="search" onsubmit={(event) => { event.preventDefault(); void userMailbox?.search(topQuery); }}>
@@ -975,12 +991,12 @@
         </form>
       {/if}
       <div class="app-tools">
-        <button type="button" class="account-trigger" title={roles.login}
-          disabled={busy || composing} onclick={() => openAccountSetting("accountSecurityMenu")}>{t("namedAccount").replace("{name}", () => accountName)}</button>
+        <Button variant="plain" icon="settings" label={t("settingsMenu")}
+          disabled={busy || composing} onclick={() => openAccountSetting("accountSecurityMenu")}/>
       </div>
     </header>
     <SideBar
-      scope={managesDomains ? domainScope : undefined}
+      scope={managesDomains && !mobileHeader.current ? domainScope : undefined}
       itemsHeading={t("mailFoldersHeading")}
       items={roles.client_mail_only ? sidebarItems.filter(item => item.id !== "mailbox:compose") : sidebarItems}
       actions={[]}
@@ -1139,9 +1155,9 @@
       {:else if screen === "setup"}<div class="setup">
           <header>
             <h1>{t("adminStep")}</h1>
-            <p>{t("adminHelp")}</p>
+            <p>{t(localAdminRequired ? "localAdminRequired" : "adminHelp")}</p>
           </header>
-          {@render credentialForm()}
+          {#if !localAdminRequired}{@render credentialForm()}{/if}
         </div>
       {:else if screen === "domain"}
         <PageTitle title={t("domainStep")}/>
@@ -1163,7 +1179,7 @@
           </div>{/if}
         </div>
       {:else if screen==="domainDetail" && selectedSummary}
-        <DomainOverview startDns={() => {
+        <DomainOverview serverAdmin={!!roles?.server_admin} startDns={() => {
           if (dnsSetupDomain !== selectedSummary?.id) return false;
           dnsSetupDomain = null;
           return true;
@@ -1315,8 +1331,13 @@
   </main>
   {/snippet}
   {#if settingsMode && roles}
-    <Dialog bind:this={settingsDialog} compact wide large headingIcon="settings" label={t("settingsMenu")} doneLabel={t("closeMenu")} ondismiss={dismissSettings}>
-      <div class="account-settings app-settings">
+    <Dialog bind:this={settingsDialog} --dialog-max-width="44rem" compact wide large headingIcon="settings" label={t("settingsMenu")} doneLabel={t("closeMenu")} ondismiss={dismissSettings}>
+      <div class="app-settings">
+        {#if mobileHeader.current}
+          <Button variant="secondary" fieldStyle width="fill" icon={settingsNavOpen ? "chevronDown" : "chevronRight"}
+            expanded={settingsNavOpen} onclick={() => settingsNavOpen = !settingsNavOpen}>{settingsTitle}</Button>
+        {/if}
+        {#if !mobileHeader.current || settingsNavOpen}
         <nav aria-label={t("settingsMenu")}>
           <span class="settings-group">{t("mySettings")}</span>
           <NavList dense items={personalSettings} current={settingsCurrent} label={t("mySettings")} disabled={busy} select={selectSetting}/>
@@ -1326,7 +1347,8 @@
             <NavList dense items={manageSettings} current={settingsCurrent} label={group} disabled={busy} select={selectSetting}/>
           {/if}
         </nav>
-        <section class="settings-pane app-settings-pane" aria-label={personalSettings.concat(manageSettings).find((item) => item.id === settingsCurrent)?.text ?? t("settingsMenu")}>
+        {/if}
+        <section class="app-settings-pane" aria-label={settingsTitle}>
           {@render page()}
         </section>
       </div>
@@ -1340,7 +1362,7 @@
 </div>
 
 {#if wizard && addsDomains}
-  <DomainWizard {t} initialLogin={scopeDomainsLoaded && !scopeDomains.length && !roles?.has_mailbox ? roles?.login : undefined} close={(domain, next) => {
+  <DomainWizard serverAdmin={!!roles?.server_admin} {t} initialLogin={scopeDomainsLoaded && !scopeDomains.length && !roles?.has_mailbox ? roles?.login : undefined} close={(domain, next) => {
       wizard = false;
       if (!domain) return;
       if (next) {
@@ -1370,39 +1392,29 @@
   .app-brand :global(.CrayonMark) { font-size: var(--text-body-bold-size); line-height: var(--text-body-bold-line); }
   .top-search { flex: 1 1 auto; max-width: calc(var(--space-xxxl) * 11); }
   .app-tools { min-width: 0; flex: 1 1 0; display: flex; justify-content: flex-end; align-items: center; gap: var(--space-xs); }
-  .account-trigger { max-width: 100%; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: var(--control-height); padding: 0 var(--space-md); border: 0; border-radius: var(--radius-full); background: transparent; color: var(--color-text); font: inherit; font-size: var(--text-caption-size); font-weight: var(--text-body-bold-weight); cursor: pointer; }
-  .account-trigger:disabled { opacity: var(--state-disabled); cursor: default; }
   .shell.framed > :global(.SideBar) { background: var(--color-background); border-inline-end: var(--size-border) solid var(--color-divider); }
   .shell.framed > :global(.SideBar.compact) { top: 0; }
   @media (max-width: 600px) {
     .shell.framed { grid-template-columns: minmax(0, 1fr); }
     .app-header { gap: var(--space-sm); padding-inline: var(--space-sm); }
+    .app-brand { flex: 2 1 0; }
+    .header-domain { min-width: 0; flex: 1; }
     .app-brand :global(.CrayonMark .name) { display: none; }
   }
   /* 메일함은 위 막대 아래를 여백 없이 채운다. */
   :global(.scroll) > main.single.mail-page { padding: 0; }
   main.single.mail-page article.wide { width: 100%; max-width: none; padding: 0; }
-  .account-settings { min-height: 0; grid-template-rows: minmax(0, 1fr); display: grid; grid-template-columns: 10rem minmax(0, 1fr); gap: var(--space-md); }
-  .account-settings nav { overflow-y: auto; display: grid; align-content: start; gap: var(--space-xs); border-inline-end: var(--size-border) solid var(--color-divider); padding-inline-end: var(--space-sm); }
-  .account-settings nav :global(button) { justify-content: flex-start; }
-  .account-settings nav :global([aria-pressed="true"]) { background: var(--color-selected); color: var(--color-text); }
-  .settings-pane { min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: grid; align-content: start; gap: var(--space-lg); padding: var(--space-xs); }
-  .settings-pane bdi { overflow-wrap: anywhere; }
-  .app-settings { grid-template-columns: 13rem minmax(0, 1fr); }
-  .app-settings nav { align-content: start; gap: var(--space-xxs, 2px); }
-  .settings-group { padding: var(--space-md) var(--space-sm) var(--space-xs); color: var(--color-text-secondary); font-size: var(--text-caption-size); line-height: var(--text-caption-line); font-weight: var(--text-body-bold-weight); }
-  .app-settings-pane { padding: 0; }
+  .app-settings { display: grid; min-height: 0; grid-template-columns: 10rem minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: var(--space-md); }
+  .app-settings > nav { overflow-y: auto; display: grid; align-content: start; gap: var(--space-xs); border-inline-end: var(--size-border) solid var(--color-divider); padding-inline-end: var(--space-sm); }
+  .settings-group { padding: var(--space-xs) var(--space-sm); color: var(--color-text-secondary); font-size: var(--text-caption-size); font-weight: var(--text-body-bold-weight); }
+  .settings-group:not(:first-child) { margin-top: var(--space-md); }
+  .app-settings-pane { min-width: 0; min-height: 0; overflow: auto; overscroll-behavior: contain; }
   .app-settings-pane :global(main.single) { min-height: 0; padding: 0; }
   .app-settings-pane :global(main.single article) { width: 100%; max-width: none; padding: 0; }
   @media (max-width: 600px) {
-    .account-settings { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: var(--space-sm); }
-    .account-settings nav { grid-auto-flow: column; grid-auto-columns: minmax(max-content, 1fr); overflow-x: auto; border-inline-end: 0; border-bottom: var(--size-border) solid var(--color-divider); padding: 0 0 var(--space-sm); }
-    .account-settings nav :global(button) { justify-content: center; padding-inline: var(--space-xs); }
-  }
-  /* 좁은 화면의 설정 창은 메뉴를 위에 세로 목록으로 두고, 메뉴만 따로 스크롤한다. */
-  @media (max-width: 600px) {
-    .app-settings nav { grid-auto-flow: row; grid-auto-columns: auto; max-height: 12rem; overflow-x: hidden; overflow-y: auto; }
-    .app-settings nav :global(button) { justify-content: flex-start; }
+    .app-settings { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: var(--space-sm); }
+    .app-settings:has(> nav) { grid-template-rows: auto minmax(0, auto) minmax(0, 1fr); }
+    .app-settings > nav { max-height: 35dvh; border-inline-end: 0; border-bottom: var(--size-border) solid var(--color-divider); padding: 0 0 var(--space-sm); }
   }
   .preference-settings {
     display: grid;
@@ -1413,8 +1425,11 @@
   }
   .preference-settings dd { margin: 0; }
   .preference-settings dd :global(.DesignDropdownButton) { min-width: 0; }
-  main.single.landing-page article { width: min(100%, var(--breakpoint-wide)); padding-inline: var(--space-lg); }
-  main.single.landing-page { align-content: start; }
+  /* 랜딩은 띠가 화면 가로 끝까지 닿고, 안쪽 폭은 Landing이 정한다. */
+  :global(.scroll) > main.single.landing-page { padding: 0; }
+  main.single.landing-page article { width: 100%; max-width: none; padding: 0; }
+  main.single.landing-page article > :global(*) { max-width: none; }
+  main.single.landing-page { align-content: start; background: var(--color-landing-ground); }
 
   .signup-prompt { margin: 0; text-align: center; color: var(--color-text-secondary); }
   .signup-prompt button { padding: 0; border: 0; background: transparent; color: var(--color-text); font: inherit; text-decoration: underline; cursor: pointer; }

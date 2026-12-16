@@ -1,4 +1,6 @@
 <script lang="ts">
+  import DomainClaim from "../domains/DomainClaim.svelte";
+  let claimSecret = $state("");
   import { formatBytes } from "../services/format";
   import { untrack } from "svelte";
   import Button from "../design/DesignButton.svelte";
@@ -7,7 +9,8 @@
   import { api } from "../services/api";
   import type { DomainSummary } from "../services/domain-directory";
 
-  let { domain, lang, t, busy, act, saved }: {
+  let { domain, serverAdmin, lang, t, busy, act, saved }: {
+    serverAdmin: boolean;
     domain: DomainSummary;
     lang: string;
     t: (key: string) => string;
@@ -28,7 +31,7 @@
     if (field === "name" && !window.confirm(t("domainRenameImpact").replace("{domain}", normalized))) return;
     const nextName = field === "name" ? normalized : domain.name;
     const nextDescription = field === "description" ? description.trim() : domain.description;
-    await api("domains/" + domain.id, "PUT", {previous: domain.name, name: nextName, description: nextDescription});
+    await api("domains/" + domain.id, "PUT", {claim_secret: claimSecret, previous: domain.name, name: nextName, description: nextDescription});
     if (field === "name") name = nextName;
     else description = nextDescription;
     confirmed[field] = true;
@@ -62,6 +65,7 @@
         <tr>
           <td colspan="2" class="editable">
             {@render editor("name")}
+            {#if !serverAdmin && changed("name")}<DomainClaim domain={normalized} {t} bind:secret={claimSecret}/>{/if}
           </td>
         </tr>
         <tr>

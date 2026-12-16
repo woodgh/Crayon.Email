@@ -45,12 +45,18 @@ pub fn signup_attempt<T>(
     peer: IpAddr,
     attempt: impl FnOnce() -> Result<T, Error>,
 ) -> Result<T, PasswordAttemptError> {
+    if !reserve_signup(peer) { return Err(PasswordAttemptError::Throttled); }
+    reserved_signup_attempt(attempt)
+}
+
+pub fn reserve_signup(peer: IpAddr) -> bool {
+    reserve(&SIGNUPS, peer, Duration::from_secs(3600), 5)
+}
+
+pub fn reserved_signup_attempt<T>(attempt: impl FnOnce() -> Result<T, Error>) -> Result<T, PasswordAttemptError> {
     let _permit = VERIFIERS
         .try_acquire()
         .map_err(|_| PasswordAttemptError::Throttled)?;
-    if !reserve(&SIGNUPS, peer, Duration::from_secs(3600), 5) {
-        return Err(PasswordAttemptError::Throttled);
-    }
     attempt().map_err(PasswordAttemptError::Core)
 }
 

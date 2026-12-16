@@ -45,7 +45,7 @@ struct Cli {
     /// Local HTTPS dashboard address (default 127.0.0.1:8443 when no listener is specified).
     #[arg(long, global = true, value_name = "ADDRESS:PORT")]
     https_listen: Option<std::net::SocketAddr>,
-    /// Enable remote HTTPS administration with an explicit TLS identity and one-time setup token.
+    /// Enable remote HTTPS administration with an explicit TLS identity and locally provisioned administrator.
     #[arg(long, global=true, requires_all=["https_listen","tls_identity"])]
     remote_dashboard: bool,
     /// Also serve the dashboard on loopback using its existing local TLS identity.
@@ -218,6 +218,8 @@ enum Command {
     Status,
     /// Assign a sign-in email to an existing username with the server stopped.
     SetLoginEmail { login: String, email: String },
+    /// Create the first administrator locally, with the server stopped.
+    InitAdmin { login: String, #[arg(long)] password_stdin: bool },
     /// Reset a local account password with the server stopped.
     ResetPassword {
         login: String,
@@ -297,6 +299,12 @@ async fn execute(
             let core = rmail_core::MailCore::new(rmail_storage::LocalStore::start(&cli.data_dir)?);
             core.migrate_login_email_offline(&login, &email)?;
             println!("Sign-in email updated.");
+        }
+        Command::InitAdmin { login, password_stdin } => {
+            let password = recovery::read_password(password_stdin)?;
+            let core = rmail_core::MailCore::new(rmail_storage::LocalStore::start(&cli.data_dir)?);
+            core.bootstrap(&login, &password)?;
+            println!("Administrator created.");
         }
         Command::ResetPassword {
             login,

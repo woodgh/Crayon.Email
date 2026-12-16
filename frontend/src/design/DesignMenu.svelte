@@ -14,7 +14,7 @@
     action,
   }: {
     optionIcon?: Snippet<[{value:string;name:string}]>;
-    options: { value: string; name: string; icon?: IconName }[];
+    options: { value: string; name: string; icon?: IconName; dividerAfter?: boolean }[];
     selected: string;
     choose: (s: string) => void;
     close: () => void;
@@ -84,7 +84,7 @@
       {#if optionIcon}{@render optionIcon(option)}{:else if option.icon}<Icon name={option.icon}/>{/if}
       <span class="text">{option.name}</span>
       <span class="check" aria-hidden="true">{#if option.value === selected}<Icon name="check" />{/if}</span>
-    </button>{/each}
+    </button>{#if option.dividerAfter}<div class="separator" role="separator"></div>{/if}{/each}
   {#if action}<div class="separator" role="separator"></div><button type="button" role="menuitem" class="action" onclick={action.run}>
       <Icon name={action.icon} />
       <span class="text">{action.label}</span>

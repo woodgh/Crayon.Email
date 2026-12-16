@@ -358,11 +358,12 @@ async fn reset_account_password<S: Store>(
     headers: HeaderMap,
     data: Payload<PasswordReset>,
 ) -> Api<StatusCode> {
+    let client = super::request::client_ip(peer.ip(), &headers)?;
     let session = token(&headers)?;
     let account = id(&raw, "invalid_account_id")?;
     let reset = payload(data)?;
     work(move || {
-        let actor = rmail_net::password_attempt(peer.ip(), || {
+        let actor = rmail_net::password_attempt(client, || {
             core.reset_account_password(&session, account, &reset.new_password)
         }).map_err(|error| match error {
             rmail_net::PasswordAttemptError::Throttled => super::ApiError(StatusCode::TOO_MANY_REQUESTS,"login_throttled"),
@@ -380,6 +381,7 @@ struct Activation {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct DomainEdit {
+    claim_secret: Option<String>,
     previous: String,
     name: String,
     description: String,
@@ -394,6 +396,9 @@ async fn edit_domain<S: Store>(
     let auth = token(&headers)?;
     let domain = id(&raw, "invalid_domain_id")?;
     let edit = payload(data)?;
+    if edit.name != edit.previous {
+        super::domain_claim::verify_tenant(&core, &headers, &edit.name, edit.claim_secret.as_deref()).await?;
+    }
     work(move || {
         core.edit_domain(&auth, domain, &edit.previous, &edit.name, &edit.description)?;
         Ok(StatusCode::NO_CONTENT)
@@ -554,6 +559,7 @@ async fn revoke<S: Store>(
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Domain {
+    claim_secret: Option<String>,
     dns: Option<super::dns::DnsSettingsInput>,
     account: Option<InitialAccount>,
     name: String,
@@ -583,6 +589,7 @@ async fn domain<S: Store>(
 ) -> Api<(StatusCode, Json<Value>)> {
     let token = token(&headers)?;
     let d = payload(data)?;
+    super::domain_claim::verify_tenant(&core, &headers, &d.name, d.claim_secret.as_deref()).await?;
     let dns = d.dns.map(rmail_core::DnsSettings::try_from).transpose()?;
     work(move || {
         Ok((

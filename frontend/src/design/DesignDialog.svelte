@@ -25,7 +25,7 @@
 
 <style>
   .wide { height: min(36rem, calc(100dvh - var(--space-xl))); }
-  .large { width: min(calc(100% - var(--space-xl)), var(--breakpoint-wide)); height: min(52rem, calc(100dvh - var(--space-xl))); }
+  .large { width: min(calc(100% - var(--space-xl)), var(--dialog-max-width, var(--breakpoint-wide))); height: min(52rem, calc(100dvh - var(--space-xl))); }
   .wide > .dialog-body { flex: 1; align-content: stretch; grid-template-rows: minmax(0, 1fr); }
   @media (max-width: 600px) {
     .wide { height: min(42rem, calc(100dvh - var(--space-lg))); }

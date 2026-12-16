@@ -1,4 +1,6 @@
 <script lang="ts">
+  import DomainClaim from "../domains/DomainClaim.svelte";
+  let claimSecret = $state("");
   import { api } from "../services/api";
   import Button from "../design/DesignButton.svelte";
   import Field from "../design/DesignTextField.svelte";
@@ -19,7 +21,7 @@
   async function submit() {
     const suffix = domain.trim().toLowerCase().replace(/\.$/, "");
     const name = local.trim().toLowerCase() + "@" + suffix;
-    await api("signup", "POST", { domain: suffix, login: name, password });
+    await api("signup", "POST", { domain: suffix, login: name, password, claim_secret: claimSecret });
     const secret = password;
     password = "";
     await done(name, secret);
@@ -28,6 +30,7 @@
 
 <form onsubmit={(e) => { e.preventDefault(); void act(submit); }}>
   <DomainNameField label={t("domainName")} bind:value={domain}/>
+  <DomainClaim {domain} {t} bind:secret={claimSecret}/>
   <Field label={t("localPart")} bind:value={local} suffixText={"@" + domain.trim().replace(/\.$/, "")} disabled={busy}/>
   <Password label={t("password")} show={t("showPassword")} hide={t("hidePassword")} bind:value={password}
     autocomplete="new-password" disabled={busy}>

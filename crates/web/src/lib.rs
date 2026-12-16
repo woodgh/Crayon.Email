@@ -9,6 +9,7 @@ pub use client_settings::{ClientListeners, ManagedCertificate};
 mod directory;
 mod dns;
 mod cloudflare_dns;
+mod domain_claim;
 mod domain_connect;
 mod domain_test;
 mod hosted_dns;
@@ -202,18 +203,21 @@ async fn health<S: Store>(State(core): State<MailCore<S>>) -> Api<Json<Value>> {
         .map_err(|_| ApiError(StatusCode::SERVICE_UNAVAILABLE, "storage_timeout"))?
 }
 async fn status<S: Store>(
+    axum::Extension(access): axum::Extension<SetupAccess>,
     State(core): State<MailCore<S>>,
 ) -> Api<Json<Value>> {
     work(move || {
         let required = core.setup_required()?;
-        Ok(Json(json!({"setup_required":required,"default_locale":core.server_locale()?})))
+        Ok(Json(json!({"setup_required":required,"local_admin_required":required && access.is_remote(),"default_locale":core.server_locale()?})))
     })
     .await
 }
 async fn bootstrap<S: Store>(
+    axum::Extension(access): axum::Extension<SetupAccess>,
     State(core): State<MailCore<S>>,
     data: Payload<Bootstrap>,
 ) -> Api<StatusCode> {
+    if access.is_remote() { return Err(ApiError(StatusCode::FORBIDDEN, "localAdminRequired")); }
     let creds = payload(data)?;
     work(move || {
         if !core.setup_required()? {
@@ -231,16 +235,18 @@ async fn bootstrap<S: Store>(
 async fn login<S: Store>(
     State(core): State<MailCore<S>>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
     data: Payload<Credentials>,
 ) -> Api<Response> {
     let creds = payload(data)?;
+    let address = request::client_ip(peer.ip(), &headers)?;
     let session = work(move || {
         let mut guard = Login::new(&core, None);
         guard
             .sign_in_from(
                 &creds.login,
                 &creds.password,
-                peer.ip(),
+                address,
                 rmail_core::SessionSource::Web,
             )
             .map_err(|e| match e {
@@ -379,10 +385,11 @@ async fn change_password<S: Store>(
     headers: HeaderMap,
     data: Payload<PasswordChange>,
 ) -> Api<Response> {
+    let address = request::client_ip(peer.ip(), &headers)?;
     let session = token(&headers)?;
     let change = payload(data)?;
     work(move || {
-        rmail_net::password_attempt(peer.ip(), || {
+        rmail_net::password_attempt(address, || {
             core.change_password(&session, &change.current_password, &change.new_password)
         })
         .map_err(|error| match error {
@@ -408,10 +415,11 @@ async fn withdraw<S: Store>(
     State(core): State<MailCore<S>>, ConnectInfo(peer): ConnectInfo<SocketAddr>,
     headers: HeaderMap, data: Payload<Withdrawal>,
 ) -> Api<Response> {
+    let address = request::client_ip(peer.ip(), &headers)?;
     let session = token(&headers)?;
     let input = payload(data)?;
     work(move || {
-        rmail_net::password_attempt(peer.ip(), || core.withdraw(&session, &input.current_password))
+        rmail_net::password_attempt(address, || core.withdraw(&session, &input.current_password))
             .map_err(|error| match error {
                 rmail_net::PasswordAttemptError::Throttled => ApiError(StatusCode::TOO_MANY_REQUESTS, "login_throttled"),
                 rmail_net::PasswordAttemptError::Core(Error::Denied) => ApiError(StatusCode::FORBIDDEN, "incorrect_password"),
@@ -508,6 +516,7 @@ pub async fn serve_configured<S: Store>(
             "/api/mail/apple-profile",
             get(client_settings::apple::<S>),
         )
+        .layer(axum::Extension(access))
         .layer(axum::Extension(cert.clone()))
         .merge(mailbox::routes::<S>().merge(drafts::routes::<S>()).route_layer(
             middleware::from_fn_with_state(core.clone(), personal_web_mail::<S>),

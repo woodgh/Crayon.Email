@@ -17,6 +17,9 @@
   import Composer from "./Composer.svelte";
   import Field from "../design/DesignTextField.svelte";
   import Dropdown from "../design/DesignDropdownButton.svelte";
+  import MailLoadMore from "./MailLoadMore.svelte";
+  import MailDateDivider from "./MailDateDivider.svelte";
+  import MailRecipients from "./MailRecipients.svelte";
   import MailRow from "../design/Widgets/MailRow.svelte";
   import Button from "../design/DesignButton.svelte";
   let {
@@ -43,6 +46,7 @@
     view?: string;
   } = $props();
   type Attachment = { id: number; name: string };
+  let recipients = $state<{to:string[];cc:string[]} | null>(null);
   let attachments = $state<Attachment[]>([]);
   type Folder = { id: number; name: string; unread: number; messages: number };
   type Message = {
@@ -146,7 +150,7 @@
     let cursor = more ? next : null;
     const matches: Message[] = [];
     do {
-      const suffix = cursor == null ? "" : "?after=" + cursor;
+      const suffix = "?limit=10" + (cursor == null ? "" : "&after=" + cursor);
       const page: Page = applied
         ? await api<Page>(base + "/search" + suffix, "POST", applied)
         : await api<Page>(base + suffix);
@@ -177,6 +181,7 @@
   async function openMessage(m: Message) {
     attachments = [];
     selected = m;
+    recipients = null;
     dkim = null;
     dmarc = null;
     spf = null;
@@ -187,7 +192,8 @@
     formatted = false;
     text = null;
     pane = "preview";
-    const body = await api<{ text: string | null; html: string | null; has_external_images: boolean; link_warnings: [string, string][]; dkim: DkimCheck[] | null; spf: SpfCheck | null; dmarc: DmarcCheck | null }>(path + "/" + m.uid);
+    const body = await api<{ recipients?: {to:string[];cc:string[]}; text: string | null; html: string | null; has_external_images: boolean; link_warnings: [string, string][]; dkim: DkimCheck[] | null; spf: SpfCheck | null; dmarc: DmarcCheck | null }>(path + "/" + m.uid);
+    recipients = body.recipients ?? null;
     dkim = body.dkim;
     spf = body.spf;
     dmarc = body.dmarc;
@@ -282,14 +288,14 @@
     };
   };
   let draft = $state<Draft | null>(null),
-    savedDrafts = $state<{ id: number; subject: string }[]>([]),
+    savedDrafts = $state<{ id: number; subject: string; updated: number }[]>([]),
     draftNext = $state<number | null>(null),
     notice = $state("");
   async function loadDrafts(more = false) {
     const page = await api<{
-      items: { id: number; subject: string }[];
+      items: { id: number; subject: string; updated: number }[];
       next: number | null;
-    }>("mail/drafts" + (more ? "?after=" + draftNext : ""));
+    }>("mail/drafts?limit=10" + (more ? "&after=" + draftNext : ""));
     savedDrafts = more ? [...savedDrafts, ...page.items] : page.items;
     draftNext = page.next;
   }
@@ -468,20 +474,22 @@
         {/if}
         {#if error}
           <div class="pane-error"><DesignMessage error text={t(error)}/><Button onclick={() => act(refresh)}>{t("retry")}</Button></div>
-        {:else if !busy}
+        {:else if !busy || items.length || savedDrafts.length}
           {#if folder?.name === "Drafts" && !applied && !activeLabel && savedDrafts.length}
             <ul class="messages">
-              {#each savedDrafts as d (d.id)}
+              {#each savedDrafts as d, index (d.id)}
+                <MailDateDivider date={d.updated} previous={savedDrafts[index-1]?.updated} {lang}/>
                 <li><MailRow icon="audit" primary={d.subject || t("noSubject")} secondary={t("folderDrafts")}
-                  time="" datetime="" onclick={() => act(() => compose(d.id))}/></li>
+                  time={shortTime(d.updated)} datetime={new Date(d.updated * 1000).toISOString()} onclick={() => act(() => compose(d.id))}/></li>
               {/each}
             </ul>
-            {#if draftNext}<div class="more"><Button variant="secondary" disabled={busy} onclick={() => act(() => loadDrafts(true))}>{t("loadMore")}</Button></div>{/if}
+            {#if draftNext && !busy}<MailLoadMore label={t("loading")} load={() => void act(() => loadDrafts(true))}/>{/if}
           {/if}
           {#if visibleItems.length}
             <ul class="messages">
-              {#each visibleItems as m (m.uid)}
+              {#each visibleItems as m, index (m.uid)}
                 {@const sender = m.from_name ?? m.from_address ?? t("unknownSender")}
+                <MailDateDivider date={m.internal_date} previous={visibleItems[index-1]?.internal_date} {lang}/>
                 <li class:selected={selected?.uid === m.uid}><MailRow
                   icon={folderIcon(folder?.name)}
                   avatar={sender}
@@ -496,10 +504,11 @@
                 </li>
               {/each}
             </ul>
-            {#if next && folder}<div class="more"><Button variant="secondary" disabled={busy} onclick={() => act(() => list(folder!, true))}>{t("loadMore")}</Button></div>{/if}
+
           {:else if !(folder?.name === "Drafts" && !applied && !activeLabel && savedDrafts.length)}
             <p class="folder-empty">{t(applied ? "noMailMatches" : "emptyFolder")}</p>
           {/if}
+          {#if next && folder && !busy}<MailLoadMore label={t("loading")} load={() => void act(() => list(folder!, true))}/>{/if}
         {/if}
       </section>
       {/snippet}
@@ -534,6 +543,7 @@
           <header class="reader-head">
             <h2 class="subject">{selected.subject || t("noSubject")}</h2>
             <strong>{selected.from_name ? `${selected.from_name} <${selected.from_address ?? ""}>` : (selected.from_address ?? t("unknownSender"))}</strong>
+            <MailRecipients {recipients} {t}/>
             <div class="reader-meta"><time datetime={new Date(selected.internal_date * 1000).toISOString()}>{new Date(selected.internal_date * 1000).toLocaleString(lang)}</time></div>
           </header>
           {#if dmarc}
@@ -612,11 +622,6 @@
     align-items: center;
     flex-wrap: wrap;
     gap: var(--space-xs);
-  }
-  .more {
-    display: flex;
-    justify-content: center;
-    padding-block: var(--space-md);
   }
   .search-form {
     display: grid;

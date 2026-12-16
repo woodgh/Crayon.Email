@@ -28,3 +28,13 @@
 :is(.account-bar [role="menuitemradio"], .account-settings nav button) > [data-icon="accounts"] {
   --icon-ink: var(--color-plum-ink);
 }
+
+/* Mailbox navigation uses one hue per action or folder, including the admin outbox. */
+.SideBar .item[href="#mailbox:compose"] > .DesignIcon { --icon-ink: var(--color-plum-ink); }
+.SideBar .item[href="#mailbox:Inbox"] > .DesignIcon { --icon-ink: var(--color-crayon-blue); }
+.SideBar .item[href="#mailbox:Sent"] > .DesignIcon { --icon-ink: var(--color-crayon-green-ink); }
+.SideBar .item[href="#mailbox:Drafts"] > .DesignIcon { --icon-ink: var(--color-crayon-yellow-ink); }
+.SideBar .item[href="#mailbox:Archive"] > .DesignIcon { --icon-ink: color-mix(in srgb, var(--color-crayon-blue) 48%, var(--color-crayon-green)); }
+.SideBar .item[href="#mailbox:Spam"] > .DesignIcon { --icon-ink: var(--color-danger); }
+.SideBar .item[href="#mailbox:Trash"] > .DesignIcon { --icon-ink: color-mix(in srgb, var(--color-crayon-lavender), var(--color-crayon-coral)); }
+.SideBar .item[href="#mailbox:Outbox"] > .DesignIcon { --icon-ink: var(--color-pink-ink); }

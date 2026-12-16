@@ -1,5 +1,5 @@
 <script lang="ts">
-  let { name = "Crayon.Email", size = "medium" }: {
+  let { name = "Crayon Email", size = "medium" }: {
     /** 로고 옆에 쓰는 이름. */
     name?: string;
     size?: "medium" | "large";

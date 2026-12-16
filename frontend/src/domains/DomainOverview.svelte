@@ -10,7 +10,8 @@
   import ActivationButton from "./ActivationButton.svelte";
   import type { DomainSummary } from "../services/domain-directory";
 
-  let { domain = $bindable(), lang, t, busy, act, refresh, saved, startDns, children }: {
+  let { domain = $bindable(), serverAdmin, lang, t, busy, act, refresh, saved, startDns, children }: {
+    serverAdmin: boolean;
     domain: DomainSummary;
     lang: string;
     t: (key: string) => string;
@@ -32,7 +33,7 @@
     {/snippet}
     {#key domain.id}
       <CloudflareConnect name={domain.name} {startDns} {t} domain={domain.id}/>
-      <DomainProfileForm {lang} {domain} {t} {busy} {act} {saved}/>
+      <DomainProfileForm {serverAdmin} {lang} {domain} {t} {busy} {act} {saved}/>
     {/key}
 
   </Card>

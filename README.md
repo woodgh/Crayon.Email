@@ -302,7 +302,17 @@ For a VPS or container, enable remote access explicitly and supply a certificate
   --tls-cert /path/to/fullchain.pem --tls-key /path/to/privkey.pem
 ```
 
-Open the dashboard and create the first administrator before exposing it publicly.
+For a fresh installation, create the first administrator locally while the server is stopped. The command prompts for a password. Existing installations keep their administrator.
+
+```sh
+./mailserver init-admin admin@example.com --data-dir ./data
+# With Compose, use the same service volume:
+docker compose run --rm --no-deps mailserver init-admin admin@example.com
+```
+
+For a reverse proxy, set `CRAYON_TRUSTED_PROXY_IP` in the mailserver environment to the IP of the immediate proxy **as seen by the container** only if that address is exclusive to the proxy. Restrict access to the backend port and configure the proxy to overwrite `X-Real-IP` with a verified client address on every request. Without the setting, web rate limits use the connection peer and ignore forwarding headers.
+
+New tenant signups, additional domains and tenant domain renames require the TXT record shown in the form. Publish it at the current authoritative DNS provider, then submit from the same form. The record is a digest of a browser-generated private claim secret and the exact domain. Only the digest is published. Existing domains are not retroactively verified.
 
 ### Local administration
 
@@ -338,7 +348,7 @@ For the browser integration test, set `RMAIL_BROWSER` to a Chromium executable a
 | PUT /api/accounts/{account}/password | Resets a managed mailbox password and revokes its sessions. In Accounts, choose Reset password next to the mailbox. Domain administrators can reset ordinary accounts in their assigned domains. A server administrator can also reset accounts with administrator privileges. |
 | PUT /api/preferences/password | Changes the signed-in principal’s password with `current_password` and `new_password`, then revokes all sessions for that principal |
 | GET /api/setup | Returns `setup_required` and `default_locale` |
-| POST /api/setup | Creates the first administrator with `login`, `password` and optional server UI `locale` |
+| POST /api/setup | Local-only dashboard mode. Creates the first administrator with `login`, `password` and optional server UI `locale` |
 | POST /api/session | Signs in with `login` and `password` and sets a secure session cookie |
 | GET /api/session | Returns `server_admin` and `domain_admin` for the current session |
 | DELETE /api/session | Revokes the session and expires the cookie |
@@ -393,7 +403,7 @@ Open **Domains → Server overview** to see current connections, resident proces
 
 Server administrators can open **Domains → Mail queue** to review recipients and manually retry or cancel eligible deliveries. Use **Delivery status** to list pending, sending, accepted, failed or cancelled recipient deliveries. Enter a full recipient address to find deliveries to that mailbox. Clear the field and search again to include all recipients. The optional `state` and `recipient` query parameters on `GET /api/queue` apply together before pagination. The address matches the SMTP envelope recipient exactly, ignoring case in the domain. Each item includes the envelope sender and recipient, state, attempt count, due time (Unix seconds), and last SMTP reply code when available. For deferred deliveries, the queue also shows the enhanced SMTP status supplied by the receiving server, such as `452 4.2.2` for a full mailbox. Retrying schedules a worker attempt. A remote SMTP acceptance updates delivery status but cannot confirm inbox placement.
 
-Send JSON request bodies with `Content-Type: application/json`. Include `X-RMail-Request: 1` for all mutations. Browsers must use the same origin. Bootstrap is available until the first administrator is created. Authenticated requests use the `__Host-rmail` cookie.
+Send JSON request bodies with `Content-Type: application/json`. Include `X-RMail-Request: 1` for all mutations. Browsers must use the same origin. Local dashboard bootstrap is available until the first administrator is created. Remote dashboard installations use the init-admin command. Authenticated requests use the `__Host-rmail` cookie.
 
 The domain DNS configuration screen lists active inbound SMTP, IMAP and submission ports, identifies loopback-only listeners, and shows which client ports use STARTTLS or implicit TLS. For a custom inbound port, the dashboard and downloadable DNS guide show the public TCP port 25 and the configured listener port together. Internet reachability requires an external check.
 

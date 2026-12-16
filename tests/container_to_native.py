@@ -63,7 +63,21 @@ def main(image, binary):
             credentials = dict(admin)
             if setup.get("setup_token_required"):
                 credentials["setup_token"] = command("exec", name, "cat", "data/keys/remote-setup.token")
-            provisioning_request(opener, base, "setup", credentials, 201)
+            if setup.get("local_admin_required"):
+                command("stop", name)
+                subprocess.run(["docker", "run", "--rm", "-i", "--volumes-from", name, image,
+                                "init-admin", admin["login"], "--password-stdin"],
+                               input=admin["password"] + "\n", text=True, check=True)
+                command("start", name)
+                base = f"https://127.0.0.1:{port(8443)}/api/"
+                for _ in range(100):
+                    try:
+                        with opener.open(base + "health", timeout=2):
+                            break
+                    except (OSError, urllib.error.URLError):
+                        time.sleep(0.1)
+            else:
+                provisioning_request(opener, base, "setup", credentials, 201)
             cookie = session_cookie(opener, base, admin)
             domain = create_domain(opener, base, cookie)
             dns_path = f"domains/{domain}/dns"

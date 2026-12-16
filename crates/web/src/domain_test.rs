@@ -38,6 +38,7 @@ async fn run<S: Store>(
     headers: HeaderMap,
     data: Payload<TestMail>,
 ) -> Api<Json<ResultView>> {
+    let client = super::request::client_ip(peer.ip(), &headers)?;
     let admin = token(&headers)?;
     let domain = id(&raw, "invalid_domain_id")?;
     let input = payload(data)?;
@@ -57,7 +58,7 @@ async fn run<S: Store>(
             .sign_in_from(
                 &address,
                 &input.password,
-                peer.ip(),
+                client,
                 SessionSource::Web,
             )
             .map_err(|e| match e {

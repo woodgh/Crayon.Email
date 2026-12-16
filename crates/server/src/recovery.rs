@@ -14,6 +14,13 @@ pub fn reset(
         return Err("No mail database found in the selected data directory".into());
     }
     let core = MailCore::new(LocalStore::start(directory)?);
+    let password = read_password(from_stdin)?;
+    core.reset_password_offline(login, &password)?;
+    println!("Password reset. All sessions for this account have been revoked.");
+    Ok(())
+}
+
+pub fn read_password(from_stdin: bool) -> Result<String, Box<dyn std::error::Error + Send + Sync>> {
     let password = if from_stdin {
         let stdin = io::stdin();
         if stdin.is_terminal() {
@@ -37,7 +44,5 @@ pub fn reset(
         }
         password
     };
-    core.reset_password_offline(login, &password)?;
-    println!("Password reset. All sessions for this account have been revoked.");
-    Ok(())
+    Ok(password)
 }

@@ -11,7 +11,6 @@
   import Button from "../design/DesignButton.svelte";
   import Editor from "../design/DesignDocumentEditor.svelte";
   import TextArea from "../design/DesignTextArea.svelte";
-  import Dropdown from "../design/DesignDropdownButton.svelte";
   import Field from "../design/DesignTextField.svelte";
   import Icon from "../design/DesignIcon.svelte";
   let {
@@ -219,18 +218,6 @@
     <div class="meta-row"><span aria-hidden="true">{t("bccMail")}</span><Field label={t("bccMail")} hideLabel bind:value={content.bcc} disabled={busy} required={false}/></div>
   </div>
   <div class="subject"><Field label={t("subjectMail")} placeholder={t("subjectMail")} hideLabel bind:value={content.subject} disabled={busy} required={false}/></div>
-    <Dropdown
-      variant="quiet"
-      size="small"
-      label={t("bodyFormat")}
-      selected={content.plain_text ? "plain" : "markdown"}
-      options={[
-        { value: "markdown", name: t("markdownFormat") },
-        { value: "plain", name: t("plainFormat") },
-      ]}
-      change={(value) => (content.plain_text = value === "plain")}
-      disabled={busy}
-    />
   {#if content.plain_text}
     <TextArea
       label={t("plainBody")}
