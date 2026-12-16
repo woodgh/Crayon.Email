@@ -1081,7 +1081,7 @@
   "landingGetStarted": "시작하기",
   "landingHeroLine1": "내 도메인에",
   "landingHeroLine2": "메일을 연결하세요.",
-  "landingLead": "Domain Connect를 지원하는 DNS 업체는 승인 한 번, 그 밖의 업체는 레코드 두 줄이면 됩니다. 나머지 설정은 crayon.email이 대신합니다.",
+  "landingLead": "Domain Connect를 지원하는 DNS 업체는 승인 한 번,\n그 밖의 업체는 레코드 두 줄이면 됩니다.\n나머지 설정은 crayon.email이 대신합니다.",
   "landingStart": "무료로 시작하기",
   "landingSeeHow": "작동 방식 보기",
   "landingNoCard": "카드 등록 없이 시작합니다.",

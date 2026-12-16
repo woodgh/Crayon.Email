@@ -31,7 +31,7 @@
   import CrayonMark from "./design/Widgets/CrayonMark.svelte";
   import DomainDropdown from "./domains/DomainDropdown.svelte";
   import AuthPanel from "./design/Widgets/AuthPanel.svelte";
-  import type { IconName } from "./design/DesignIcon.svelte";
+  import Icon, { type IconName } from "./design/DesignIcon.svelte";
   import AuditLog, {readAudit,type AuditPage} from "./pages/AuditLog.svelte";
   import Overview from "./pages/Overview.svelte";
   import ForwardPage from "./pages/ForwardPage.svelte";
@@ -882,9 +882,7 @@
   <dt>{label}</dt>
   <dd>
     {#if setting === "appearance"}
-      <Dropdown {label} selected={theme} disabled={busy}
-        options={themes.map(value => ({value, name: t("theme_" + value)}))}
-        change={value => { theme = selectTheme(value); }}/>
+      {@render themeMenu("field", label)}
     {:else}
       {@render languageMenu("field", undefined, "end", label)}
     {/if}
@@ -911,6 +909,14 @@
   {:else if setting === "security" && roles}
     <AccountSecurity mailbox={roles.has_mailbox} {lang} {t} {busy} {act} signOut={()=>act(logout)}/>
   {/if}
+{/snippet}
+{#snippet themeMenu(variant: "field" | "quiet", label = t("appearance"))}
+  {@const icons = { light: "sun", dark: "moon", system: "monitor" } as const}
+  {#snippet themeIcon()}<Icon name={icons[theme]}/>{/snippet}
+  <Dropdown {variant} {label} selected={theme} disabled={busy}
+    triggerContent={variant === "quiet" ? themeIcon : undefined}
+    options={themes.map(value => ({value, name: t("theme_" + value), icon: icons[value]}))}
+    change={value => { theme = selectTheme(value); }}/>
 {/snippet}
 {#snippet languageMenu(variant: "field" | "quiet", icon?: IconName, menuAlign: "end" | "start" | "center" = "end", label = t("language"))}
   <Dropdown
@@ -1139,7 +1145,10 @@
         <LegalPage {t} {lang} doc={legalDoc}/>
       {:else if screen === "landing"}
         <Landing {t} login={() => openLandingAction("login")} signup={() => openLandingAction("signup")}>
-          {#snippet languagePicker()}{@render languageMenu("quiet")}{/snippet}
+          {#snippet headerPreferences()}
+            {@render languageMenu("quiet")}
+            {@render themeMenu("quiet")}
+          {/snippet}
         </Landing>
       {:else if screen === "login"}
         <AuthPanel brand={t("product")} icon="signIn" title={t("signIn")}

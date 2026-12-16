@@ -4,8 +4,8 @@
   import CrayonMark from "../design/Widgets/CrayonMark.svelte";
   import { legalPaths } from "./legal";
 
-  let { t, login, signup, languagePicker }: {
-    languagePicker: Snippet;
+  let { t, login, signup, headerPreferences }: {
+    headerPreferences: Snippet;
     t: (key: string) => string;
     login: () => void;
     signup: () => void;
@@ -84,7 +84,7 @@
         {/each}
       </nav>
       <div class="account">
-        <div class="language-picker">{@render languagePicker()}</div>
+        <div class="header-preferences">{@render headerPreferences()}</div>
         <Button variant="plain" onclick={login}>{t("signIn")}</Button>
         <span class="wide-only"><Button variant="landingInk" onclick={signup}>{t("landingGetStarted")}</Button></span>
         <span class="compact-only"><Button variant="plain" icon="menu" label={t("landingMenu")} expanded={menuOpen} onclick={() => (menuOpen = !menuOpen)} /></span>
@@ -275,11 +275,12 @@
   .header { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xxl); padding-block: var(--space-lg); }
   .links { display: flex; flex-wrap: wrap; gap: var(--space-xs); flex: 1 1 auto; }
   .account { display: flex; align-items: center; gap: var(--space-sm); margin-inline-start: auto; }
-  .language-picker {
+  .header-preferences {
+    display: flex; align-items: center; gap: var(--space-xs);
     --menu-highlight-background: var(--color-landing-ground);
     --menu-highlight-foreground: var(--color-landing-ink);
   }
-  .language-picker :global(.DesignMenu) {
+  .header-preferences :global(.DesignMenu) {
     gap: 0;
     border: var(--size-border) solid var(--color-landing-line);
     border-radius: var(--radius-md);
@@ -287,12 +288,12 @@
     color: var(--color-landing-ink);
     box-shadow: var(--menu-shadow);
   }
-  .language-picker :global([role="menuitemradio"][aria-checked="true"]) {
+  .header-preferences :global([role="menuitemradio"][aria-checked="true"]) {
     background: var(--color-landing-accent-soft);
     color: var(--color-landing-accent);
     font-weight: var(--text-body-bold-weight);
   }
-  .language-picker :global(.check) { color: var(--color-landing-accent); }
+  .header-preferences :global(.check) { color: var(--color-landing-accent); }
   .compact-only { display: none; }
   .sheet {
     display: grid; gap: var(--space-xs); padding: var(--space-sm) var(--space-lg) var(--space-xl);
@@ -315,7 +316,7 @@
     font-size: var(--text-landing-hero-size); line-height: var(--text-landing-hero-line);
     font-weight: var(--text-landing-hero-weight); letter-spacing: -0.03em;
   }
-  .lead { max-width: 34em; font-size: var(--text-landing-lead-size); line-height: var(--text-landing-lead-line); color: var(--color-landing-muted); }
+  .lead { white-space: pre-line; max-width: 34em; font-size: var(--text-landing-lead-size); line-height: var(--text-landing-lead-line); color: var(--color-landing-muted); }
   .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-md); }
   .note { font-size: var(--text-caption-size); color: var(--color-landing-muted); }
   /* 앱 화면 캡처. 둥근 모서리와 얇은 테두리로 창처럼 보이게 한다. */
