@@ -7,7 +7,7 @@
   const normalized = $derived(domain.trim().toLowerCase().replace(/\.+$/, ""));
   const hex = (bytes: Uint8Array) => Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
   onMount(() => {
-    secret = hex(crypto.getRandomValues(new Uint8Array(32)));
+    if (!secret) secret = hex(crypto.getRandomValues(new Uint8Array(32)));
   });
   $effect(() => {
     const input = new TextEncoder().encode(`crayon-claim-v1:${normalized}:${secret}`);

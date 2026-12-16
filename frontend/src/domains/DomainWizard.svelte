@@ -59,6 +59,7 @@
       step = connectStep;
     } catch (e) {
       error = e instanceof ApiError ? e.code : "network";
+      if (error === "domainClaimRequired") step = 0;
     } finally {
       busy = false;
     }
