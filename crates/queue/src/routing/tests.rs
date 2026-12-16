@@ -169,6 +169,9 @@ async fn dns_with_default_address(default_address: A) -> TestDns {
                         Name::from_ascii("_rmail-verify.example.org.").unwrap(),
                     ))]
                 }
+                ("_crayon-verify.example.org.", RecordType::TXT) => vec![
+                    RData::TXT(TXT::new(vec!["crayon-verification=renewed".into()])),
+                ],
                 ("_rmail-verify.example.org.", RecordType::TXT) => vec![
                     RData::TXT(TXT::new(vec!["rmail-verification=".into(), "old".into()])),
                     RData::TXT(TXT::new(vec![
@@ -781,6 +784,13 @@ async fn ownership_matches_one_whole_txt_record_at_the_challenge_name() {
             "_rmail-verify.example.org.",
             "rmail-verification=old",
             Verified,
+        ),
+        ("_crayon-verify.example.org.", "crayon-verification=renewed", Verified),
+        ("_rmail-verify.example.org.", "rmail-verification=renewed", Verified),
+        (
+            "_crayon-verify.example.org.",
+            "crayon-verification=old",
+            Invalid,
         ),
         (
             "_rmail-verify.example.org.",

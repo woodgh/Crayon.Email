@@ -2258,6 +2258,38 @@ fn doctor_identifies_each_domain_with_a_swapped_dkim_key() {
 }
 
 #[test]
+fn existing_domain_retains_its_ownership_challenge_after_upgrade() {
+    let f = setup(0, 0);
+    let legacy = "rmail-verification=0123456789abcdef0123456789abcdef";
+    Connection::open(f.dir.path().join("database/mailserver.db")).unwrap()
+        .execute("INSERT INTO domain_ownership(domain,value) VALUES(?,?)", (f.domain,legacy)).unwrap();
+    let proof = f.core.ownership_challenge(&f.admin,f.domain).unwrap();
+    assert_eq!(proof.record.value,legacy);
+    assert_eq!(proof.record.fqdn,"_rmail-verify.example.com.");
+}
+
+#[test]
+fn rsa_dkim_survives_scoped_backup_and_rejects_missing_private_keys() {
+    let f = setup(0, 0);
+    f.core.set_dns_settings(&f.admin, f.domain, rmail_core::DnsSettings {
+        hostname: "mail.example.com".into(), ipv4: None, ipv6: None, ipv6_confirmed: false,
+    }).unwrap();
+    let original = f.core.prepare_signing_records(&f.admin, f.domain).unwrap().records;
+    assert_eq!(original, f.core.prepare_signing_records(&f.admin, f.domain).unwrap().records);
+    let dir = tempdir().unwrap();
+    let snapshot = dir.path().join("snapshot");
+    scoped_snapshot(f.dir.path(), &snapshot, BackupScope::Domain("example.com")).unwrap();
+    verify_backup(&snapshot).unwrap();
+    let restored = dir.path().join("restored");
+    restore(&snapshot, &restored).unwrap();
+    assert_eq!(operator_dns_plans(&restored, Some("example.com")).unwrap()[0].records, original);
+    fs::remove_file(f.dir.path().join("keys").join(dkim::rsa_key_name("example.com"))).unwrap();
+    assert!(matches!(f.core.prepare_signing_records(&f.admin, f.domain), Err(Error::Integrity)));
+    drop(f.core);
+    assert_eq!(doctor(f.dir.path()).unwrap().invalid_dkim_domains, ["example.com"]);
+}
+
+#[test]
 fn dkim_public_record_matches_private_identity_and_detects_lost_keys() {
     use base64::{Engine, engine::general_purpose::STANDARD};
     use ring::signature::{ED25519, Ed25519KeyPair, UnparsedPublicKey};
@@ -4902,7 +4934,7 @@ fn domain_ownership_proof_is_isolated_and_survives_restart() {
         .core
         .set_dns_settings(&f.admin, f.domain, settings)
         .unwrap();
-    assert!(!plan.zone_file().unwrap().contains("_rmail-verify"));
+    assert!(!plan.zone_file().unwrap().contains("_crayon-verify"));
     assert!(
         operator_ownership_challenge(f.dir.path(), "example.com")
             .unwrap()
@@ -4910,7 +4942,7 @@ fn domain_ownership_proof_is_isolated_and_survives_restart() {
     );
     let proof = f.core.ownership_challenge(&f.admin, f.domain).unwrap();
     assert!(proof.verified_at.is_none());
-    assert_eq!(proof.record.fqdn, "_rmail-verify.example.com.");
+    assert_eq!(proof.record.fqdn, "_crayon-verify.example.com.");
     let other_value = f
         .core
         .ownership_challenge(&f.admin, other)

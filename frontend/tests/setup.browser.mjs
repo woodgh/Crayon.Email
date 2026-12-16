@@ -1445,10 +1445,10 @@ async function run() {
   await page.getByText("SMTP relay connection failed. Check the server log for details.",{exact:true}).waitFor();
   await click("Show verification record");
   const ownership = page.getByRole("region", {name:"Domain ownership"});
-  await ownership.getByText("_rmail-verify.browser.example.", {exact:true}).waitFor();
-  await ownership.getByText(/^rmail-verification=[0-9a-f]{32}$/).waitFor();
-  const ownershipValue = await ownership.getByText(/^rmail-verification=/).innerText();
-  await ownership.getByText("_rmail-verify", {exact:true}).waitFor();
+  await ownership.getByText("_crayon-verify.browser.example.", {exact:true}).waitFor();
+  await ownership.getByText(/^crayon-verification=[0-9a-f]{32}$/).waitFor();
+  const ownershipValue = await ownership.getByText(/^crayon-verification=/).innerText();
+  await ownership.getByText("_crayon-verify", {exact:true}).waitFor();
   await click("Verify ownership");
   await ownership.getByRole("status").waitFor();
   const detectRoute = /\/api\/system\/public-addresses$/;
@@ -1494,7 +1494,7 @@ async function run() {
   const guideFile = await guideDownload;
   assert.equal(guideFile.suggestedFilename(), "browser.example-dns.txt");
   const guideText = readFileSync(await guideFile.path(), "utf8");
-  for (const value of ["mail.browser.example.", "8.8.8.8", "Priority · 10", "v=DKIM1;", "customer.gabia.com", "_rmail-verify.browser.example.", ownershipValue])
+  for (const value of ["mail.browser.example.", "8.8.8.8", "Priority · 10", "v=DKIM1;", "customer.gabia.com", "_crayon-verify.browser.example.", ownershipValue])
     assert.ok(guideText.includes(value), value);
   for (const value of ["Published MX records", "Priority 10 · inbound.example.", "Priority 20 · backup.example.",
       "Senders first try connecting to inbound.example.", "Observed TXT value · v=spf1 include:existing.example -all", "Observed TXT value · v=DMARC1; p=reject"])
@@ -1535,7 +1535,7 @@ async function run() {
   const zone = readFileSync(await (await download).path(), "utf8");
   for (const existing of ["inbound.example.", "existing.example", "p=reject"]) assert.ok(!zone.includes(existing));
   assert.match(zone, /@ IN MX 10 mail\.browser\.example\./);
-  assert.ok(zone.includes('_rmail-verify IN TXT "' + ownershipValue + '"'));
+  assert.ok(zone.includes('_crayon-verify IN TXT "' + ownershipValue + '"'));
   const ttl = /^\$TTL (\d+)$/m.exec(zone)[1];
   await mx.getByText("Suggested TTL (seconds) " + ttl, {exact:true}).waitFor();
   assert.ok(guideText.includes("Suggested TTL (seconds) · " + ttl));

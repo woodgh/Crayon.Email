@@ -458,8 +458,8 @@ with server(remote=True, require_domain_proof=True) as (port, smtp, imaps, submi
     assert abs(gate["checked_at"] - time.time()) < 30
     proof = api(port, "POST", challenge, [200], cookie=cookie)[1]
     assert proof["verified_at"] is None
-    assert proof["record"]["fqdn"] == "_rmail-verify.example.org."
-    assert re.fullmatch("rmail-verification=[0-9a-f]{32}", proof["record"]["value"])
+    assert proof["record"]["fqdn"] == "_crayon-verify.example.org."
+    assert re.fullmatch("crayon-verification=[0-9a-f]{32}", proof["record"]["value"])
     inspected = dns_report("ownership", "EXAMPLE.ORG.", expected=3)
     assert inspected["record"] == proof["record"] and inspected["verified_at"] is None
     assert inspected["status"] in {"invalid", "missing", "unreachable"}
@@ -553,7 +553,7 @@ with server(remote=True, require_domain_proof=True) as (port, smtp, imaps, submi
     assert saved_zone.splitlines() == [
         "$ORIGIN example.org.", "$TTL 3600", "mail IN A 8.8.8.8",
         "@ IN MX 10 mail.example.org.", f'{public["relative_name"]} IN TXT "{public["value"]}"',
-        f'_rmail-verify IN TXT "{proof["record"]["value"]}"']
+        f'_crayon-verify IN TXT "{proof["record"]["value"]}"']
     assert public["value"].startswith(prefix)
     assert len(base64.b64decode(public["value"][len(prefix):], validate=True)) == 32
     assert [(r["kind"], r["relative_name"], r["value"]) for r in records[:2]] == [

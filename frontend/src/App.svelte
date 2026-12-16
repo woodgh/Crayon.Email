@@ -39,6 +39,7 @@
   import DomainSection from "./domains/DomainSection.svelte";
   import DomainNameField from "./domains/DomainNameField.svelte";
   import DomainWizard from "./domains/DomainWizard.svelte";
+  import ReceiveBanner from "./domains/ReceiveBanner.svelte";
   import DomainOverview from "./domains/DomainOverview.svelte";
   import DomainSearch from "./domains/DomainSearch.svelte";
   import DomainHeader from "./domains/DomainHeader.svelte";
@@ -162,6 +163,7 @@
       busy = false;
     }
   }
+  let dnsStage: "receive" | "send" = "receive";
   let dnsSetupDomain = $state<number | null>(null);
   let wizard = $state(false);
   /** 도메인을 관리하는 계정(서버 관리자, 도메인 관리자, 가입한 개인 계정). 도메인이 없으면 메일 계정·메일함을 열 곳이 없다. */
@@ -353,6 +355,21 @@
         scopeDomains = [];
       }
     }
+    const callback = new URL(location.href);
+    if (callback.searchParams.has("connect_domain")) {
+      const id = Number(callback.searchParams.get("connect_domain"));
+      const stage = callback.searchParams.get("stage");
+      if (Number.isSafeInteger(id) && id > 0 && managesDomains && (stage === "receive" || stage === "send")) {
+        dnsSetupDomain = id;
+        dnsStage = stage;
+        await openDomainDetail({id});
+      }
+      callback.searchParams.delete("connect_domain");
+      callback.searchParams.delete("stage");
+      history.replaceState(history.state, "", callback);
+      if (screen === "domainDetail" && selected?.id === id) return;
+      dnsSetupDomain = null;
+    }
     if (page && await restorePage(page)) return;
     if (roles?.server_admin) screen = "overview";
     else if (roles?.domain_admin || roles?.tenant) screen = "overview";
@@ -391,7 +408,7 @@
       return;
     }
     const savedPage: PageLocation | null = history.state?.mailPage;
-    if ((savedPage || signedIn) && !ssoError && !setupRequired) {
+    if ((savedPage || signedIn || new URLSearchParams(location.search).has("connect_domain")) && !ssoError && !setupRequired) {
       try {
         await enter(savedPage ?? undefined);
         return;
@@ -400,7 +417,7 @@
         roles = null;
       }
     }
-    screen = ssoError ? "login" : "landing";
+    screen = ssoError || new URLSearchParams(location.search).has("connect_domain") ? "login" : "landing";
     if (ssoError) error = ssoError in resources.en ? ssoError : "sso_failed";
   }
   function openLandingAction(destination: "login" | "signup") {
@@ -690,7 +707,7 @@
   const selectedIndex = $derived(selected ? domains.findIndex((d) => d.id === selected!.id) : -1);
   const selectedSummary = $derived(selectedIndex >= 0 ? domains[selectedIndex] : null);
   /** 목록을 다시 읽어 최신 요약으로 도메인 상세를 연다. 목록에 없으면 목록을 보인다. */
-  async function openDomainDetail(d: Domain) {
+  async function openDomainDetail(d: Pick<Domain,"id">) {
     await loadDomains();
     while (next !== null && !domains.some(item => item.id === d.id)) await loadDomains(true);
     const found = domains.find((item) => item.id === d.id);
@@ -1065,9 +1082,9 @@
         </div>
       {:else if screen==="domainDetail" && selectedSummary}
         <DomainOverview startDns={() => {
-          if (dnsSetupDomain !== selectedSummary?.id) return false;
+          if (dnsSetupDomain !== selectedSummary?.id) return null;
           dnsSetupDomain = null;
-          return true;
+          return dnsStage;
         }} saved={() => openDomainDetail(selectedSummary!)} bind:domain={domains[selectedIndex]} {lang} {t} {busy} {act}
           refresh={async () => {
             await loadDomains();
@@ -1156,6 +1173,7 @@
           {:else}<p>{t("noPersonalMailbox")}</p>{/if}
         </div>
       {:else if screen==="overview" && roles}
+        {#if selected && !roles.server_admin}{#key selected.id}<ReceiveBanner domain={selected.id} {t}/>{/key}{/if}
         <Overview {t} {lang} expired={()=>{roles=null;go("login")}}/>
       {:else if screen==="contacts" && roles && selected}
         <PageTitle icon="contacts" title={contactTree.find(item => item.id === "contacts:" + activeGroup)?.text ?? t("contacts")}/>
@@ -1217,6 +1235,7 @@
   <DomainWizard {t} initialLogin={scopeDomainsLoaded && !scopeDomains.length && !roles?.has_mailbox ? roles?.login : undefined} close={domain => {
       wizard = false;
       if (!domain) return;
+      dnsStage = "receive";
       dnsSetupDomain = domain.id;
       selected = domain;
       if (screen === "mailbox" && domainMail) mailDomain = String(domain.id);

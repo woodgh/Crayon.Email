@@ -337,6 +337,7 @@ pub trait Records: MailboxRecords + DraftRecords + SpamRecords + DestinationReco
     fn aliases(&self, domain: Id, after: &str, limit: u16) -> Result<Vec<AliasSummary>>;
     fn remove_alias(&self, domain: Id, local: &str) -> Result<()>;
     fn alias(&self, domain: Id, local: &str, account: Id) -> Result<()>;
+    fn rsa_record(&self, domain: Id, create: bool) -> Result<Option<DnsRecord>>;
     fn dkim_record(&self, domain: Id, create: bool) -> Result<Option<DnsRecord>>;
     fn saved_ownership_challenge(&self, domain: Id) -> Result<Option<OwnershipChallenge>>;
     fn ownership_challenge(&self, domain: Id) -> Result<OwnershipChallenge>;

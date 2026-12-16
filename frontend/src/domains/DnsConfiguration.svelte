@@ -147,7 +147,12 @@
     } finally {
       if (!saved) await refreshPolicies();
     }
-    if (saved) await verify();
+    if (saved) {
+      await api(endpoint + "/signing-records","POST");
+      plan = await api<Plan>(endpoint);
+      updated?.(plan);
+      await verify();
+    }
   }
   async function save() {
     notice = "";

@@ -721,6 +721,12 @@ impl LocalStore {
             if version < 78 {
                 tx.execute_batch(include_str!("../../../migrations/0078_cancelled_notice.sql"))?;
             }
+            if version < 79 && !tx.query_row(
+                "SELECT EXISTS(SELECT 1 FROM pragma_table_info('domain_dns') WHERE name='rsa_public')",
+                [], |row| row.get::<_, bool>(0),
+            )? {
+                tx.execute_batch(include_str!("../../../migrations/0079_rsa_dkim.sql"))?;
+            }
             tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
             tx.commit()?;
         }

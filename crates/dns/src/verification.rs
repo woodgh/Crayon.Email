@@ -162,9 +162,22 @@ impl MailDns {
         if proof.record.kind != "TXT" {
             return VerificationStatus::Invalid;
         }
-        self.compare_record(&proof.record, TxtMatch::AnyRecord)
-            .await
-            .status
+        let status = self.compare_record(&proof.record, TxtMatch::AnyRecord).await.status;
+        if status != VerificationStatus::Verified
+            && let Some(domain) = proof.record.fqdn.strip_prefix("_rmail-verify.")
+            && let Some(token) = proof.record.value.strip_prefix("rmail-verification=")
+        {
+            let replacement = DnsRecord {
+                kind: "TXT", fqdn: format!("_crayon-verify.{domain}"),
+                relative_name: Some("_crayon-verify".into()), value: format!("crayon-verification={token}"),
+                priority: None,
+            };
+            let current = self.compare_record(&replacement, TxtMatch::AnyRecord).await.status;
+            if current == VerificationStatus::Verified || current == VerificationStatus::Unreachable {
+                return current;
+            }
+        }
+        status
     }
 
     pub async fn check_record(&self, record: &DnsRecord) -> RecordCheck {

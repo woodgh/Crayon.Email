@@ -881,6 +881,15 @@ impl Records for Db<'_> {
                  WHERE domain=?3 AND (hostname=?1 OR substr(hostname,-length(?1)-1)='.'||?1)",
                 (old, name, domain),
             ).db()?;
+            let provisioned: Option<(bool,bool)> = self.0.query_row(
+                "SELECT dkim_public IS NOT NULL,rsa_public IS NOT NULL FROM domain_dns WHERE domain=?",
+                [domain], |r| Ok((r.get(0)?,r.get(1)?)),
+            ).optional().db()?;
+            if let Some((true, rsa)) = provisioned {
+                self.0.execute("UPDATE domain_dns SET dkim_public=NULL,rsa_public=NULL WHERE domain=?", [domain]).db()?;
+                self.domain_dkim(domain,true)?;
+                if rsa { self.domain_rsa(domain,true)?; }
+            }
             for sql in [
                 "DELETE FROM domain_ownership WHERE domain=?",
                 "DELETE FROM dns_verification WHERE domain=?",
@@ -1431,6 +1440,10 @@ impl Records for Db<'_> {
             .db()?;
         Ok(())
     }
+    fn rsa_record(&self, domain: Id, create: bool) -> Result<Option<rmail_core::DnsRecord>> {
+        self.domain_rsa(domain, create)
+    }
+
     fn dkim_record(&self, domain: Id, create: bool) -> Result<Option<rmail_core::DnsRecord>> {
         self.domain_dkim(domain, create)
     }
@@ -1440,10 +1453,12 @@ impl Records for Db<'_> {
     ) -> Result<Option<rmail_core::OwnershipChallenge>> {
         self.0.query_row("SELECT d.name, c.value, c.verified_at FROM domains d JOIN domain_ownership c ON c.domain=d.id WHERE d.id=?", [domain], |row| {
             let name: String = row.get(0)?;
+            let value: String = row.get(1)?;
+            let host = if value.starts_with("rmail-verification=") { "_rmail-verify" } else { "_crayon-verify" };
             Ok(rmail_core::OwnershipChallenge {
                 record: rmail_core::DnsRecord {
-                    kind: "TXT", relative_name: Some("_rmail-verify".into()),
-                    fqdn: format!("_rmail-verify.{name}."), value: row.get(1)?, priority: None,
+                    kind: "TXT", relative_name: Some(host.into()),
+                    fqdn: format!("{host}.{name}."), value, priority: None,
                 },
                 verified_at: row.get(2)?,
             })
@@ -1451,7 +1466,7 @@ impl Records for Db<'_> {
     }
 
     fn ownership_challenge(&self, domain: Id) -> Result<rmail_core::OwnershipChallenge> {
-        let value = format!("rmail-verification={}", uuid::Uuid::new_v4().simple());
+        let value = format!("crayon-verification={}", uuid::Uuid::new_v4().simple());
         self.0.execute("INSERT INTO domain_ownership(domain,value) VALUES(?,?) ON CONFLICT(domain) DO NOTHING", params![domain, value]).db()?;
         self.saved_ownership_challenge(domain)?
             .ok_or(Error::Missing)

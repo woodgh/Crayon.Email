@@ -2,7 +2,7 @@
 use super::{Api, ApiError, request::id, token, work};
 use axum::{
     Json,
-    extract::{Path, State},
+    extract::{Path, Query, State},
     http::{HeaderMap, StatusCode},
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
@@ -19,20 +19,41 @@ fn unavailable() -> ApiError {
     ApiError(StatusCode::SERVICE_UNAVAILABLE, "dcUnavailable")
 }
 
+#[derive(Clone, Copy, Default, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(super) enum Stage {
+    #[default]
+    Receive,
+    Send,
+}
+
+#[derive(serde::Deserialize)]
+pub(super) struct Options {
+    #[serde(default)]
+    stage: Stage,
+}
+
 pub(super) async fn start<S: Store>(
     State(core): State<MailCore<S>>,
     Path(raw): Path<String>,
+    Query(options): Query<Options>,
     headers: HeaderMap,
 ) -> Api<Json<Option<String>>> {
     let session = token(&headers)?;
     let domain = id(&raw, "invalid_domain_id")?;
+    let path = std::env::var_os("CRAYON_DOMAIN_CONNECT_KEY_FILE");
+    let prepare = path.is_some() && matches!(options.stage, Stage::Send);
     let (plan, proof) = work(move || {
-        let plan = core.dns_plan(&session, domain)?;
+        let plan = if prepare {
+            core.prepare_signing_records(&session, domain)?
+        } else {
+            core.dns_plan(&session, domain)?
+        };
         let proof = core.ownership_challenge(&session, domain)?;
         Ok((plan, proof.record))
     })
     .await?;
-    let Some(path) = std::env::var_os("CRAYON_DOMAIN_CONNECT_KEY_FILE") else {
+    let Some(path) = path else {
         return Ok(Json(None));
     };
     if !plan
@@ -46,42 +67,54 @@ pub(super) async fn start<S: Store>(
     {
         return Ok(Json(None));
     }
-    let dkim = plan
-        .records
-        .iter()
-        .find(|r| r.kind == "TXT" && r.value.starts_with("v=DKIM1"))
-        .ok_or_else(unavailable)?;
-    let selector = dkim
-        .relative_name
-        .as_deref()
-        .and_then(|name| name.strip_suffix("._domainkey"))
-        .ok_or_else(unavailable)?;
-    let public_key = dkim
-        .value
-        .strip_prefix("v=DKIM1; k=ed25519; p=")
-        .ok_or_else(unavailable)?;
     let ownership_token = proof
         .value
-        .strip_prefix("rmail-verification=")
+        .strip_prefix("crayon-verification=")
+        .or_else(|| proof.value.strip_prefix("rmail-verification="))
         .ok_or_else(unavailable)?;
     let key = tokio::fs::read(path).await.map_err(|_| unavailable())?;
     let key = RsaKeyPair::from_pkcs8(&key).map_err(|_| unavailable())?;
-    let (_permit, resolver) = super::dns::verification_resolver().await?;
-    let policy = rmail_dns::check_dmarc(resolver, &plan.domain).await;
-    let groups = if policy.state == rmail_dns::PolicyState::Missing {
-        "mail,dmarc"
-    } else {
-        "mail"
+    let (stage, groups) = match options.stage {
+        Stage::Receive => ("receive", "receive"),
+        Stage::Send => {
+            let (_permit, resolver) = super::dns::verification_resolver().await?;
+            let policy = rmail_dns::check_dmarc(resolver, &plan.domain).await;
+            let groups = if policy.state == rmail_dns::PolicyState::Missing {
+                "send,dmarc"
+            } else {
+                "send"
+            };
+            ("send", groups)
+        }
     };
+    let redirect = format!("https://crayon.email/?connect_domain={domain}&stage={stage}");
     let mut url = Url::parse(APPLY).expect("static Cloudflare URL");
     url.query_pairs_mut().extend_pairs([
         ("domain", plan.domain.as_str()),
-        ("selector", selector),
-        ("dkim", public_key),
         ("proof", ownership_token),
         ("groupId", groups),
-        ("redirect_uri", "https://crayon.email/"),
+        ("redirect_uri", redirect.as_str()),
     ]);
+    if matches!(options.stage, Stage::Send) {
+        for (prefix, selector_param, key_param) in [
+            ("v=DKIM1; k=ed25519; p=", "selector", "dkim"),
+            ("v=DKIM1; k=rsa; p=", "rsaselector", "rsadkim"),
+        ] {
+            let (selector, key) = plan
+                .records
+                .iter()
+                .find_map(|row| {
+                    Some((
+                        row.relative_name.as_deref()?.strip_suffix("._domainkey")?,
+                        row.value.strip_prefix(prefix)?,
+                    ))
+                })
+                .ok_or_else(unavailable)?;
+            url.query_pairs_mut()
+                .append_pair(selector_param, selector)
+                .append_pair(key_param, key);
+        }
+    }
     let query = url.query().unwrap_or_default().replace('+', "%20");
     let mut signature = vec![0; key.public().modulus_len()];
     key.sign(

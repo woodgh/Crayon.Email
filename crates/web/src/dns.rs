@@ -12,6 +12,7 @@ pub(super) const RELAY_TEST_PATH: &str = "/api/domains/{domain}/relay-test";
 
 pub fn routes<S: Store>() -> Router<MailCore<S>> {
     Router::new()
+        .route("/api/dns/nameservers/{name}", get(nameservers::<S>))
         .route("/api/domains/{domain}/dns/domain-connect", post(super::domain_connect::start::<S>))
         .route("/api/domains/{domain}/dns/cloudflare", post(super::cloudflare_dns::connect::<S>))
         .route("/api/system/service-dns", get(service_dns::<S>).put(configure_service_dns::<S>))
@@ -30,6 +31,7 @@ pub fn routes<S: Store>() -> Router<MailCore<S>> {
             post(verify_ownership::<S>),
         )
         .route("/api/domains/{domain}/dns/verify", post(verify::<S>))
+        .route("/api/domains/{domain}/dns/signing-records", post(prepare_signing::<S>))
         .route("/api/domains/{domain}/dns/mx", post(mx::<S>))
         .route(RELAY_TEST_PATH, post(test_relay::<S>))
         .route("/api/domains/{domain}/dns/spf", post(spf::<S>))
@@ -40,6 +42,32 @@ pub fn routes<S: Store>() -> Router<MailCore<S>> {
             get(export::<S>).post(export_checked::<S>),
         )
 }
+async fn nameservers<S: Store>(
+    State(core): State<MailCore<S>>, Path(name): Path<String>, headers: HeaderMap,
+) -> Api<Json<Vec<String>>> {
+    let session = token(&headers)?;
+    work(move || Ok(core.admin_roles(&session)?)).await?;
+    if name.len() > 253 || !name.contains('.') || !name.split('.').all(|label|
+        !label.is_empty() && label.len() <= 63 && !label.starts_with('-') && !label.ends_with('-')
+        && label.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-')) {
+        return Err(ApiError(axum::http::StatusCode::BAD_REQUEST, "invalid_domain"));
+    }
+    let (_permit, resolver) = verification_resolver().await?;
+    Ok(Json(match resolver {
+        Some(resolver) => resolver.nameservers(&name).await,
+        None => Vec::new(),
+    }))
+}
+
+async fn prepare_signing<S: Store>(State(core): State<MailCore<S>>, Path(raw): Path<String>, headers: HeaderMap) -> Api<axum::http::StatusCode> {
+    let session = token(&headers)?;
+    let domain = id(&raw, "invalid_domain_id")?;
+    work(move || {
+        core.prepare_signing_records(&session, domain)?;
+        Ok(axum::http::StatusCode::NO_CONTENT)
+    }).await
+}
+
 async fn service_dns<S: Store>(State(core): State<MailCore<S>>, headers: HeaderMap) -> Api<Json<Option<rmail_core::ServiceDns>>> {
     let session = token(&headers)?;
     work(move || Ok(Json(core.service_dns(&session)?))).await

@@ -168,6 +168,54 @@ mod tests {
     use std::io::Write;
 
     #[tokio::test]
+    async fn outgoing_mail_validates_against_both_domain_public_keys() {
+        use rmail_core::{DnsSettings, MailCore, Store};
+        let dir = tempfile::tempdir().unwrap();
+        let store = rmail_storage::LocalStore::start(dir.path()).unwrap();
+        let core = MailCore::new(store.clone());
+        let password = "a long signing test password";
+        core.bootstrap("admin@operator.test", password).unwrap();
+        let session = core.login("admin@operator.test", password).unwrap();
+        let domain = core.create_domain(&session, "example.org", 0).unwrap();
+        core.set_dns_settings(
+            &session,
+            domain,
+            DnsSettings {
+                hostname: "mail.example.org".into(),
+                ipv4: None,
+                ipv6: None,
+                ipv6_confirmed: false,
+            },
+        )
+        .unwrap();
+        let plan = core.prepare_signing_records(&session, domain).unwrap();
+        let dns = crate::test_dns::TestDns::start(move |name| {
+            plan.records
+                .iter()
+                .filter(|r| r.kind == "TXT" && r.fqdn == name)
+                .map(|r| r.value.as_bytes().chunks(255).map(Vec::from).collect())
+                .collect()
+        })
+        .await;
+        tokio::task::spawn_blocking(move || {
+            use std::io::{Seek,SeekFrom};
+            let body = b"From: test@example.org\r\nTo: user@example.net\r\nSubject: test\r\n\r\nMessage body\r\n";
+            let mut file = tempfile::tempfile().unwrap();
+            file.write_all(body).unwrap();
+            file.seek(SeekFrom::Start(0)).unwrap();
+            let signatures = store.sign_delivery("example.org",&mut file).unwrap();
+            assert!(signatures.contains("a=rsa-sha256"));
+            assert!(signatures.contains("a=ed25519-sha256"));
+            let mut message = tempfile::tempfile().unwrap();
+            message.write_all(signatures.as_bytes()).unwrap();
+            message.write_all(body).unwrap();
+            let checks = inspect_with(message,0,&dns.resolver).unwrap();
+            assert_eq!(checks.len(),2);
+            assert!(checks.iter().all(|c| c.status == SignatureStatus::Pass));
+        }).await.unwrap();
+    }
+
+    #[tokio::test]
     async fn verifies_streamed_body_with_published_key_and_detects_changes() {
         let key = Ed25519Key::from_pkcs8_der(&Ed25519Key::generate_pkcs8().unwrap()).unwrap();
         let txt = format!(

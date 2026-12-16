@@ -15,6 +15,6 @@ environment:
 
 The logo attachment is [the existing Crayon SVG](../frontend/src/design/assets/crayon-favicon.svg). Send [the onboarding request](onboarding-email.md) after the upstream PR is merged and the public key is visible in DNS.
 
-The signed link opens Cloudflare's approval screen for the selected domain. Approval can replace existing MX records. SPF uses SPFM merging. The server includes the DMARC group only when its resolver reports a missing policy. Returning to the app does not prove DNS ownership or successful publication. Use the DNS verification results to confirm the records.
+The signed link opens Cloudflare's approval screen for the selected domain. The receive stage requests only MX and ownership verification. Approval can replace existing MX records. The send stage requests DKIM and SPF. SPF uses SPFM merging. The server includes the DMARC group only when its resolver reports a missing policy. The signed return URL identifies the domain and stage. Returning to the app does not prove DNS ownership or successful publication. Use the DNS verification results to confirm the records.
 
 [Cloudflare onboarding guide](https://developers.cloudflare.com/dns/reference/domain-connect/)

@@ -5,6 +5,7 @@
   import { api, ApiError } from "../services/api";
   import type { Domain } from "../services/domain-directory";
   import Button from "../design/DesignButton.svelte";
+  import DnsAuthority from "./DnsAuthority.svelte";
   import DomainNameField from "./DomainNameField.svelte";
   import Field from "../design/DesignTextField.svelte";
   import Password from "../design/DesignPasswordField.svelte";
@@ -62,6 +63,7 @@
     <form onsubmit={event => { event.preventDefault(); void advance(); }}>
       {#if step === 0}
         <DomainNameField label={t("domainName")} bind:value={name}/>
+        <DnsAuthority name={canonical} {t}/>
         <Field label={t("domainDescription")} bind:value={description} required={false}/>
       {:else}
         <Field label={t("localPart")} bind:value={local} disabled={busy} suffixText={"@" + canonical}/>

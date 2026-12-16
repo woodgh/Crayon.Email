@@ -48,6 +48,12 @@ impl MailDns {
         Self(resolver)
     }
 
+    pub async fn nameservers(&self, domain: &str) -> Vec<String> {
+        self.0.ns_lookup(format!("{domain}.")).await
+            .map(|records| records.iter().map(|ns| ns.0.to_utf8()).collect())
+            .unwrap_or_default()
+    }
+
     pub async fn exchanges(
         &self,
         domain: &str,

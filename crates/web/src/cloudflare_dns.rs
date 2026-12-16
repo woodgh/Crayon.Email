@@ -14,6 +14,7 @@ use std::time::Duration;
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Connect {
+    stage: Option<super::domain_connect::Stage>,
     credential: String,
     approved: Option<Value>,
 }
@@ -65,9 +66,11 @@ pub(super) async fn connect<S: Store>(
     let session = token(&headers)?;
     let domain = id(&raw, "invalid_domain_id")?;
     let input = payload(data)?;
+    let send = matches!(input.stage, Some(super::domain_connect::Stage::Send));
     let (plan, proof) = work(move || {
         let proof = core.ownership_challenge(&session, domain)?;
-        Ok((core.dns_plan(&session, domain)?, proof.record))
+        let plan = if send { core.prepare_signing_records(&session, domain)? } else { core.dns_plan(&session, domain)? };
+        Ok((plan, proof.record))
     })
     .await?;
     publish(
@@ -130,6 +133,15 @@ async fn publish(
     }
     desired.push(json!({"type":"TXT","name":plan.domain,"content":spf("", service),"ttl":3600}));
     desired.push(json!({"type":"TXT","name":format!("_dmarc.{}",plan.domain),"content":"v=DMARC1; p=none","ttl":3600}));
+    if let Some(stage) = input.stage {
+        desired.retain(|row| {
+            let receive = row["type"] == "MX" || row["name"] == proof.fqdn.trim_end_matches('.');
+            match stage {
+                super::domain_connect::Stage::Receive => receive,
+                super::domain_connect::Stage::Send => !receive,
+            }
+        });
+    }
     let mut deletes = Vec::new();
     let mut posts = Vec::new();
     let mut patches = Vec::new();
@@ -287,6 +299,7 @@ mod tests {
                 plan,
                 record("TXT", "_rmail-verify.example.test.", "fixture-proof", None),
                 Connect {
+                    stage: None,
                     credential: "test".into(),
                     approved,
                 },

@@ -234,6 +234,7 @@ impl DnsPlan {
             db.dkim_record(domain, false)?,
             db.saved_ownership_challenge(domain)?,
         );
+        plan.records.extend(db.rsa_record(domain, false)?);
         plan.service_dns = service;
         Ok(plan)
     }
@@ -309,7 +310,7 @@ impl DnsPlan {
                 "TXT" if record.value.to_ascii_lowercase().starts_with("v=dmarc1") =>
                     "DMARC: policy for messages that fail sender authentication",
                 "TXT" if record.fqdn.contains("._domainkey.") => "DKIM: public signing key",
-                "TXT" if record.fqdn.starts_with("_rmail-verify.") => "Domain ownership verification",
+                "TXT" if matches!(record.relative_name.as_deref(), Some("_crayon-verify" | "_rmail-verify")) => "Domain ownership verification",
                 _ => "DNS record",
             };
             zone.push_str("; ");
@@ -499,6 +500,16 @@ impl<S: Store> MailCore<S> {
             }
             db.finish_ownership_check(&lease, VerificationStatus::Verified)?
                 .ok_or(Error::Integrity)
+        })
+    }
+
+    pub fn prepare_signing_records(&self, session: &SessionToken, domain: Id) -> Result<DnsPlan> {
+        self.authorized(session, move |db, actor| {
+            manage(db, actor, domain)?;
+            if db.dkim_record(domain, false)?.is_some() {
+                db.rsa_record(domain, true)?;
+            }
+            DnsPlan::from_records(db, domain)
         })
     }
 

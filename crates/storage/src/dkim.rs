@@ -2,11 +2,20 @@
 use super::{Db, DbResult, io_error, publish_file};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use mail_auth::{
-    common::{crypto::Ed25519Key, headers::HeaderWriter},
+    common::{
+        crypto::{DkimKey, Ed25519Key, RsaKey, Sha256},
+        headers::HeaderWriter,
+    },
     dkim::DkimSigner,
 };
 use ring::digest::{SHA256, digest};
+use ring::signature::KeyPair;
 use rmail_core::{DnsRecord, Error, Id, Result};
+use rsa::{
+    RsaPrivateKey, RsaPublicKey,
+    pkcs1::DecodeRsaPublicKey,
+    pkcs8::{EncodePrivateKey, EncodePublicKey},
+};
 use rusqlite::OptionalExtension;
 use std::{
     fs,
@@ -17,6 +26,10 @@ use std::{
 impl Db<'_> {
     pub(super) fn invalid_dkim_domains(&self) -> Result<Vec<String>> {
         let mut invalid = Vec::new();
+        // Snapshots can still use the schema from before RSA keys were introduced.
+        let has_rsa: bool = self.0.query_row(
+            "SELECT EXISTS(SELECT 1 FROM pragma_table_info('domain_dns') WHERE name='rsa_public')", [], |r| r.get(0)
+        ).db()?;
         let mut stmt = self
             .0
             .prepare(
@@ -25,15 +38,69 @@ impl Db<'_> {
             )
             .db()?;
         let domains = stmt
-            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+            .query_map([], |row| {
+                Ok((row.get::<_, Id>(0)?, row.get::<_, String>(1)?))
+            })
             .db()?;
         for domain in domains {
             let (id, name) = domain.db()?;
-            if self.domain_dkim(id, false).is_err() {
+            let rsa_ok = if has_rsa {
+                let expected: Option<Vec<u8>> = self
+                    .0
+                    .query_row(
+                        "SELECT rsa_public FROM domain_dns WHERE domain=?",
+                        [id],
+                        |r| r.get(0),
+                    )
+                    .db()?;
+                expected.is_none_or(|expected| {
+                    rsa_identity(self.1, &name, false).is_ok_and(|(_, key)| key == expected)
+                })
+            } else {
+                true
+            };
+            if !rsa_ok || self.domain_dkim(id, false).is_err() {
                 invalid.push(name);
             }
         }
         Ok(invalid)
+    }
+
+    pub(super) fn domain_rsa(&self, domain: Id, create: bool) -> Result<Option<DnsRecord>> {
+        let row: Option<(String, Option<Vec<u8>>)> = self.0.query_row(
+            "SELECT name,rsa_public FROM domains JOIN domain_dns ON domain=id WHERE id=? AND dkim_public IS NOT NULL",
+            [domain], |r| Ok((r.get(0)?, r.get(1)?)),
+        ).optional().db()?;
+        let Some((name, saved)) = row else {
+            return Ok(None);
+        };
+        let public = match saved {
+            Some(public) => {
+                if create && rsa_identity(self.1, &name, false)?.1 != public {
+                    return Err(Error::Integrity);
+                }
+                public
+            }
+            None if create => {
+                let (_, public) = rsa_identity(self.1, &name, true)?;
+                self.0
+                    .execute(
+                        "UPDATE domain_dns SET rsa_public=? WHERE domain=?",
+                        (&public, domain),
+                    )
+                    .db()?;
+                public
+            }
+            None => return Ok(None),
+        };
+        let relative = format!("{}._domainkey", rsa_selector(&public));
+        Ok(Some(DnsRecord {
+            kind: "TXT",
+            fqdn: format!("{relative}.{name}."),
+            relative_name: Some(relative),
+            value: format!("v=DKIM1; k=rsa; p={}", STANDARD.encode(public)),
+            priority: None,
+        }))
     }
 
     pub(super) fn domain_dkim(&self, domain: Id, create: bool) -> Result<Option<DnsRecord>> {
@@ -88,10 +155,12 @@ pub(super) fn reclaim_domain_key(db: &rusqlite::Connection, root: &Path, name: &
         .db()?;
     if pending {
         let folder = root.join("keys");
-        match fs::remove_file(folder.join(key_name(name))) {
-            Ok(()) => (),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => (),
-            Err(error) => return Err(io_error(error)),
+        for file in [key_name(name), rsa_key_name(name)] {
+            match fs::remove_file(folder.join(file)) {
+                Ok(()) => (),
+                Err(error) if error.kind() == io::ErrorKind::NotFound => (),
+                Err(error) => return Err(io_error(error)),
+            }
         }
         #[cfg(unix)]
         fs::File::open(folder)
@@ -124,6 +193,53 @@ fn selector(public: &[u8]) -> String {
 pub(super) fn key_name(name: &str) -> String {
     format!("dkim-{}.pk8", hex::encode(digest(&SHA256, name.as_bytes())))
 }
+pub(super) fn rsa_key_name(name: &str) -> String {
+    format!("rsa-{}", key_name(name))
+}
+fn rsa_selector(public: &[u8]) -> String {
+    format!("rs{}", hex::encode(&digest(&SHA256, public).as_ref()[..6]))
+}
+fn rsa_identity(root: &Path, name: &str, create: bool) -> Result<(RsaKey<Sha256>, Vec<u8>)> {
+    let folder = root.join("keys");
+    let filename = rsa_key_name(name);
+    let path = folder.join(&filename);
+    match fs::symlink_metadata(&path) {
+        Ok(meta) => {
+            if !meta.is_file() || meta.len() > 8192 {
+                return Err(Error::Integrity);
+            }
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                if meta.permissions().mode() & 0o077 != 0 {
+                    return Err(Error::Integrity);
+                }
+            }
+        }
+        Err(e) if e.kind() == io::ErrorKind::NotFound && create => {
+            let private =
+                RsaPrivateKey::new(&mut rsa::rand_core::OsRng, 2048).map_err(|_| Error::Storage)?;
+            let der = private.to_pkcs8_der().map_err(|_| Error::Storage)?;
+            let mut staged =
+                tempfile::NamedTempFile::new_in(root.join("temporary")).map_err(io_error)?;
+            staged.write_all(der.as_bytes()).map_err(io_error)?;
+            staged.as_file().sync_all().map_err(io_error)?;
+            publish_file(staged, &folder, &filename).map_err(io_error)?;
+        }
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Err(Error::Integrity),
+        Err(e) => return Err(io_error(e)),
+    }
+    let der = fs::read(path).map_err(io_error)?;
+    let pair = ring::signature::RsaKeyPair::from_pkcs8(&der).map_err(|_| Error::Integrity)?;
+    let public = RsaPublicKey::from_pkcs1_der(pair.public_key().as_ref())
+        .map_err(|_| Error::Integrity)?
+        .to_public_key_der()
+        .map_err(|_| Error::Integrity)?;
+    let key = RsaKey::from_key_der(rustls_pki_types::PrivatePkcs8KeyDer::from(der).into())
+        .map_err(|_| Error::Integrity)?;
+    Ok((key, public.as_bytes().to_vec()))
+}
+
 fn load_key(root: &Path, name: &str, create: bool) -> Result<Ed25519Key> {
     let folder = root.join("keys");
     let file = key_name(name);
@@ -169,46 +285,59 @@ pub(super) fn sign_delivery(
 ) -> Result<String> {
     let domain = domain.to_owned();
     let query_domain = domain.clone();
-    let public: Option<Vec<u8>> = store.dispatch(move |db| {
+    let public: Option<(Vec<u8>, Option<Vec<u8>>)> = store.dispatch(move |db| {
         db.query_row(
-            "SELECT s.dkim_public FROM domains d JOIN domain_dns s ON s.domain=d.id
+            "SELECT s.dkim_public,s.rsa_public FROM domains d JOIN domain_dns s ON s.domain=d.id
                       WHERE d.name=? AND s.dkim_public IS NOT NULL",
             [query_domain],
-            |r| r.get(0),
+            |r| Ok((r.get(0)?, r.get(1)?)),
         )
         .optional()
         .db()
     })?;
-    let Some(public) = public else {
+    let Some((public, rsa_public)) = public else {
         return Ok(String::new());
     };
     let key = load_key(&store.0.directory.path, &domain, false)?;
     if key.public_key() != public {
         return Err(Error::Integrity);
     }
+    let mut keys = vec![(DkimKey::from(key), selector(&public))];
+    if let Some(expected) = rsa_public {
+        let (key, actual) = rsa_identity(&store.0.directory.path, &domain, false)?;
+        if actual != expected {
+            return Err(Error::Integrity);
+        }
+        keys.push((DkimKey::from(key), rsa_selector(&actual)));
+    }
     // Oversign From so inserting a second author field also invalidates the signature.
-    let signer = DkimSigner::from_key(key)
-        .domain(domain)
-        .selector(selector(&public))
-        .headers([
-            "From",
-            "From",
-            "To",
-            "Cc",
-            "Subject",
-            "Date",
-            "Message-ID",
-            "Reply-To",
-            "Sender",
-            "In-Reply-To",
-            "References",
-            "MIME-Version",
-            "Content-Type",
-            "Content-Transfer-Encoding",
-        ]);
+    let signers: Vec<_> = keys
+        .into_iter()
+        .map(|(key, selector)| {
+            DkimSigner::from_key(key)
+                .domain(domain.as_str())
+                .selector(selector)
+                .headers([
+                    "From",
+                    "From",
+                    "To",
+                    "Cc",
+                    "Subject",
+                    "Date",
+                    "Message-ID",
+                    "Reply-To",
+                    "Sender",
+                    "In-Reply-To",
+                    "References",
+                    "MIME-Version",
+                    "Content-Type",
+                    "Content-Transfer-Encoding",
+                ])
+        })
+        .collect();
     let offset = file.stream_position().map_err(io_error)?;
     let mut reader = BufReader::new(&mut *file);
-    let mut stream = signer.sign_streaming();
+    let mut streams: Vec<_> = signers.iter().map(|s| s.sign_streaming()).collect();
     // Submission caps user headers at 128 KiB. Allow room for the local Received header.
     let mut remaining = 132 * 1024;
     let mut line = Vec::new();
@@ -222,7 +351,9 @@ pub(super) fn sign_delivery(
         if bytes == 0 || bytes > 1000 || bytes > remaining || !line.ends_with(b"\r\n") {
             return Err(Error::Integrity);
         }
-        stream.write(&line);
+        for stream in &mut streams {
+            stream.write(&line);
+        }
         remaining -= bytes;
         if line == b"\r\n" {
             break;
@@ -234,10 +365,15 @@ pub(super) fn sign_delivery(
             break;
         }
         let len = chunk.len();
-        stream.write(chunk);
+        for stream in &mut streams {
+            stream.write(chunk);
+        }
         reader.consume(len);
     }
-    let signature = stream.finish().map_err(|_| Error::Integrity)?.to_header();
+    let mut signature = String::new();
+    for stream in streams {
+        signature.push_str(&stream.finish().map_err(|_| Error::Integrity)?.to_header());
+    }
     file.seek(SeekFrom::Start(offset)).map_err(io_error)?;
     Ok(signature)
 }
