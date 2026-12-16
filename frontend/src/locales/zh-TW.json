@@ -1050,5 +1050,17 @@
   "oneClickUnknown": "暫時無法連線 Cloudflare,稍後會再次檢查。",
   "oneClickNoKey": "未設定簽章金鑰 (CRAYON_DOMAIN_CONNECT_KEY_FILE),已關閉。",
   "connectManual": "手動新增(顯示 DNS 記錄)",
-  "authorityOneClick": "此網域的 DNS 由 {provider} 管理。按下方按鈕並在 {provider} 中核准即可連線。"
+  "authorityOneClick": "此網域的 DNS 由 {provider} 管理。按下方按鈕並在 {provider} 中核准即可連線。",
+  "connectStatus": "連線狀態",
+  "connectOverall_waiting": "等待中",
+  "connectOverall_checking": "檢查中",
+  "connectOverall_done": "全部已確認",
+  "connectItem_waiting": "等待",
+  "connectItem_checking": "檢查中",
+  "connectItem_done": "已確認",
+  "checkMx": "接收郵件 (MX)",
+  "checkOwnership": "網域所有權",
+  "check_dkim": "寄送簽章 (DKIM)",
+  "check_spf": "允許的寄送伺服器 (SPF)",
+  "check_dmarc": "寄送政策 (DMARC)"
 }

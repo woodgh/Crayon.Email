@@ -1050,5 +1050,17 @@
   "oneClickUnknown": "暂时无法连接 Cloudflare,稍后会再次检查。",
   "oneClickNoKey": "未设置签名密钥 (CRAYON_DOMAIN_CONNECT_KEY_FILE),已关闭。",
   "connectManual": "手动添加(显示 DNS 记录)",
-  "authorityOneClick": "此域名的 DNS 由 {provider} 管理。点击下方按钮并在 {provider} 中批准即可连接。"
+  "authorityOneClick": "此域名的 DNS 由 {provider} 管理。点击下方按钮并在 {provider} 中批准即可连接。",
+  "connectStatus": "连接状态",
+  "connectOverall_waiting": "等待中",
+  "connectOverall_checking": "检查中",
+  "connectOverall_done": "全部已确认",
+  "connectItem_waiting": "等待",
+  "connectItem_checking": "检查中",
+  "connectItem_done": "已确认",
+  "checkMx": "接收邮件 (MX)",
+  "checkOwnership": "域名所有权",
+  "check_dkim": "发送签名 (DKIM)",
+  "check_spf": "允许的发送服务器 (SPF)",
+  "check_dmarc": "发送策略 (DMARC)"
 }

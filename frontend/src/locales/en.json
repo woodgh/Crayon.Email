@@ -1050,5 +1050,17 @@
   "oneClickUnknown": "Could not reach Cloudflare yet. It will check again shortly.",
   "oneClickNoKey": "Off: the signing key (CRAYON_DOMAIN_CONNECT_KEY_FILE) is not set.",
   "connectManual": "Add records yourself (show DNS records)",
-  "authorityOneClick": "{provider} manages DNS for this domain. Press the button below and approve in {provider} to connect."
+  "authorityOneClick": "{provider} manages DNS for this domain. Press the button below and approve in {provider} to connect.",
+  "connectStatus": "Connection status",
+  "connectOverall_waiting": "Waiting",
+  "connectOverall_checking": "Checking",
+  "connectOverall_done": "All confirmed",
+  "connectItem_waiting": "Waiting",
+  "connectItem_checking": "Checking",
+  "connectItem_done": "Confirmed",
+  "checkMx": "Receiving mail (MX)",
+  "checkOwnership": "Domain ownership",
+  "check_dkim": "Sending signature (DKIM)",
+  "check_spf": "Allowed senders (SPF)",
+  "check_dmarc": "Sending policy (DMARC)"
 }

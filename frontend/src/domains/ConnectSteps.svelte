@@ -50,8 +50,10 @@
 <DnsAuthority {name} {t} oneClick={!!approvalUrl} bind:provider/>
 <!-- 원클릭 승인이 되면 단추 하나만 보이고, 레코드는 "직접 넣기" 안에 접힌다. -->
 {#if approvalUrl}
-  <p>{t("connectMxReplace")}</p>
-  <Button onclick={() => window.location.assign(approvalUrl)}>{t("connectDomain")}</Button>
+  {#if !received}
+    <p>{t("connectMxReplace")}</p>
+    <Button onclick={() => window.location.assign(approvalUrl)}>{t("connectDomain")}</Button>
+  {/if}
 {:else if provider && provider !== "Generic"}<p>{t((provider === "Gabia" || provider === "Porkbun" ? "dnsGuide" : "connectGuide") + provider)}</p>{/if}
 {#key !!approvalUrl}<ManualConnection {domain} {t} folded={!!approvalUrl} bind:received/>{/key}
 {#if message === "cfReady"}<DesignMessage text={t(message)}/>{/if}

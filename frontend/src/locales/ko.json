@@ -1050,5 +1050,17 @@
   "oneClickUnknown": "Cloudflare에 아직 확인하지 못했습니다. 잠시 후 다시 확인합니다.",
   "oneClickNoKey": "서명 키(CRAYON_DOMAIN_CONNECT_KEY_FILE)가 설정되지 않아 꺼져 있습니다.",
   "connectManual": "직접 넣기 (DNS 레코드 보기)",
-  "authorityOneClick": "{provider}에서 이 도메인의 DNS를 관리합니다. 아래 단추를 누르고 {provider}에서 승인하면 연결됩니다."
+  "authorityOneClick": "{provider}에서 이 도메인의 DNS를 관리합니다. 아래 단추를 누르고 {provider}에서 승인하면 연결됩니다.",
+  "connectStatus": "연결 상태",
+  "connectOverall_waiting": "기다리는 중",
+  "connectOverall_checking": "확인 중",
+  "connectOverall_done": "모두 확인됨",
+  "connectItem_waiting": "대기",
+  "connectItem_checking": "확인 중",
+  "connectItem_done": "확인됨",
+  "checkMx": "메일 받기 (MX)",
+  "checkOwnership": "도메인 소유권",
+  "check_dkim": "보내기 서명 (DKIM)",
+  "check_spf": "보내는 서버 허용 (SPF)",
+  "check_dmarc": "보내기 정책 (DMARC)"
 }
