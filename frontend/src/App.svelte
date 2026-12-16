@@ -275,6 +275,11 @@
   async function restorePage(page: PageLocation) {
     if (!roles) return false;
     const target = page.screen;
+    if (target === "mailbox" && domainMail && !page.domainId) {
+      selected = null;
+      await openPersonalMailbox();
+      return true;
+    }
     if (target === "mailbox" && roles.has_mailbox && !domainMail) { folderId = page.folderId; go(target); return true; }
     if ((target === "accounts" || target === "account") && managesDomains && selected && selected.id === page.domainId) {
       await loadAccounts(selected);

@@ -401,6 +401,7 @@
       await refresh();
       if (initial === "compose") await compose();
     });
+    return () => edit(false);
   });
 </script>
 
