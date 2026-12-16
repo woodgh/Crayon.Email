@@ -23,10 +23,11 @@
   import SignUpForm from "./auth/SignUpForm.svelte";
   import SsoSettings from "./pages/SsoSettings.svelte";
   import SsoButtons from "./auth/SsoButtons.svelte";
+  import NavList from "./design/DesignNavList.svelte";
   import SideBar from "./design/Widgets/SideBar.svelte";
   import DomainDropdown from "./domains/DomainDropdown.svelte";
   import AuthPanel from "./design/Widgets/AuthPanel.svelte";
-  import DesignIcon, { type IconName } from "./design/DesignIcon.svelte";
+  import type { IconName } from "./design/DesignIcon.svelte";
   import AuditLog, {readAudit,type AuditPage} from "./pages/AuditLog.svelte";
   import Overview from "./pages/Overview.svelte";
   import ForwardPage from "./pages/ForwardPage.svelte";
@@ -120,6 +121,7 @@
     | "contacts"
     | "mailbox"
     | "forward"
+    | "preferences"
     | "failed";
   let currentTitle=$state("");
   setPageTitle({placement:()=>!roles?"page":screen==="domainDetail"?"section":"header",show:title=>currentTitle=title});
@@ -357,9 +359,9 @@
       }
     }
     if (page && await restorePage(page)) return;
-    if (roles?.server_admin) screen = "overview";
-    else if (forwardCode && roles?.has_mailbox) screen = "forward";
-    else if (customer && roles?.has_mailbox) screen = "forward";
+    if (forwardCode && roles?.has_mailbox) screen = "forward";
+    else if ((roles?.server_admin || (roles?.tenant && !roles.has_mailbox)) && selected) { mailDomain = String(selected.id); screen = "mailbox"; }
+    else if (roles?.server_admin) screen = "overview";
     else if (roles?.has_mailbox) screen = "mailbox";
     else if (roles?.domain_admin || roles?.tenant) screen = "overview";
     else screen = "mailbox";
@@ -793,8 +795,48 @@
     ...accountItems.filter(item => item.value !== "subscription" || (roles && !roles.server_admin)),
     ...(roles?.has_mailbox && !domainMail ? [{value: "mailApps" as const, icon: "connections" as IconName, key: "clientSettings"}] : []),
   ].map(item => ({...item, name: t(item.key)})));
-  let accountDialog = $state<Dialog>();
   let accountSetting = $state<AccountSetting>("general");
+  /** 메일함을 열 수 있는가. 메일함만 본 화면에 두고, 나머지 화면은 모두 가운데 설정 창에서 연다. */
+  const canMail = $derived(!!roles && (roles.has_mailbox || (domainMail && (!managesDomains || !!selected))));
+  const settingsMode = $derived(!!roles && !setupSteps && !["mailbox", "loading", "failed", "landing", "login", "signup", "invite", "setup"].includes(screen));
+  /** 사이드바에는 앱 이름과 메일 폴더만 둔다. */
+  const sidebarItems = $derived.by(() => {
+    if (!canMail) return [];
+    const entry = navItems.find((item) => item.id === "mailbox");
+    if (entry?.children) return entry.children;
+    return roles?.client_mail_only ? [{ id: "mailbox", icon: "mailbox" as IconName, text: t("mailbox") }] : mailTree;
+  });
+  const personalSettings = $derived([
+    ...(roles?.has_mailbox && !customer ? [{ id: "forward", icon: "send" as IconName, text: t("forwardMenu") }] : []),
+    ...accountOptions.map((item) => ({ id: "pref:" + item.value, icon: item.icon, text: item.name })),
+    ...railActions,
+  ]);
+  /** 관리 메뉴. '더 보기' 묶음은 펼쳐서 한 줄씩 두고, 메일함은 본 화면에 있으므로 뺀다. */
+  const manageSettings = $derived(navItems
+    .flatMap((item) => item.id === "more" ? (item.children ?? []) : [item])
+    .filter((item) => item.id !== "mailbox")
+    .map((item) => item.id === "contacts" ? item : { ...item, children: undefined }));
+  const settingsCurrent = $derived(screen === "preferences" ? "pref:" + accountSetting : railCurrent);
+  let settingsDialog = $state<Dialog>();
+  $effect(() => { if (settingsMode) settingsDialog?.open(); });
+  function selectSetting(id: string) {
+    if (id.startsWith("pref:")) openAccountSetting(id.slice("pref:".length));
+    else openRail(id);
+  }
+  function openSettings() {
+    if (managesDomains) go("overview");
+    else openAccountSetting("general");
+  }
+  /** 설정 창을 닫으면 메일함으로 돌아간다. 메일함을 열 수 없으면 창을 그대로 둔다. */
+  function dismissSettings() {
+    if (!settingsMode) return;
+    if (canMail) openRail("mailbox");
+    else void tick().then(() => settingsDialog?.open());
+  }
+  function selectSidebar(id: string) {
+    if (id === "settings") openSettings();
+    else openRail(id);
+  }
   function openAccountSetting(value: string) {
     if (value === "mailApps") {
       void act(async () => {
@@ -807,7 +849,7 @@
     if (item) {
       error = "";
       accountSetting = item.value;
-      accountDialog?.open();
+      go("preferences");
     }
   }
   const full = $derived(domainHeader || ["mailbox", "contacts", "overview", "domains", "queue", "audit", "appearance", "language", "security", "serverRules", "senderRules", "users", "storage", "applications", "system"].includes(screen));
@@ -919,18 +961,16 @@
   {#if roles}
     <SideBar
       brand="crayon.email"
-      leading={navItems.filter((i) => i.id === "overview")}
-      items={navItems.filter((i) => i.id !== "overview")}
-      actions={railActions}
-      current={railCurrent}
+      items={sidebarItems}
+      actions={[{ id: "settings", icon: "settings", text: t("settingsMenu") }]}
+      current={settingsMode ? null : railCurrent}
       label={t("mainMenu")}
       actionsLabel={t("accountMenu")}
       collapseLabel={t("collapseSidebar")}
       closeLabel={t("closeMenu")}
       disabled={busy || composing}
       bind:open={sidebarOpen}
-      scope={managesDomains ? domainScope : undefined}
-      select={openRail}
+      select={selectSidebar}
     />
   {/if}
   <div class="panel">
@@ -948,39 +988,15 @@
                 bind:value={topQuery} required={false} disabled={busy || composing}/>
             </form>
           {/if}
-          <Dropdown variant="quiet" icon="accounts" size="small" menuAlign="end"
-            options={accountOptions}
-            selected="" displayValue={accountLabel} label={accountLabel} disabled={busy || composing}
-            change={openAccountSetting}>
-            {#snippet optionIcon(option)}
-              <DesignIcon name={accountOptions.find(item => item.value === option.value)!.icon}/>
-            {/snippet}
-          </Dropdown>
+          <Button variant="plain" size="small" icon="settings" label={t("settingsMenu")} disabled={busy || composing} onclick={openSettings}/>
+          <span class="account-name" title={roles.login}>{accountLabel}</span>
         </div>
-        <Dialog bind:this={accountDialog} compact wide headingIcon="accounts" label={accountLabel} doneLabel={t("closeMenu")}>
-          <div class="account-settings">
-            <nav aria-label={t("accountMenu")}>
-              {#each accountOptions as item (item.value)}
-                <Button variant="plain" icon={item.icon} label={item.name} pressed={accountSetting === item.value}
-                  onclick={() => {
-                    if (item.value === "mailApps") { accountDialog?.close(); openAccountSetting(item.value); return; }
-                    accountSetting = item.value; error = "";
-                  }} disabled={busy}>{item.name}</Button>
-              {/each}
-            </nav>
-            {#key accountSetting}
-            <section class="settings-pane" aria-label={accountOptions.find(item => item.value === accountSetting)?.name}>
-              {@render accountControls(accountSetting)}
-              {#if error}<DesignMessage error text={t(error)}/>{/if}
-            </section>
-            {/key}
-          </div>
-        </Dialog>
       {/if}
   {#if screen === "setup"}<div class="setup-bar">{@render languageMenu("field", "domains")}</div>{/if}
   {#if roles}
     {#if currentTitle || screen==="domainDetail"}<h1 class="sr-only">{screen==="domainDetail"?selected?.name:currentTitle}</h1>{/if}
   {/if}
+  {#snippet page()}
   <main class="single" class:domains-page={screen === "domains"} class:landing-page={screen === "landing"} class:auth-page={screen === "login" || screen === "signup" || screen === "invite"}>
     <article aria-busy={busy} class:wide class:full>
       {#snippet addContactButton()}
@@ -1224,6 +1240,8 @@
           {:else if managesDomains}<p class="hint">{t("personalMailboxPickDomain")}</p>
           {:else}<p>{t("noPersonalMailbox")}</p>{/if}
         </div>
+      {:else if screen==="preferences" && roles}
+        {@render accountControls(accountSetting)}
       {:else if screen==="forward" && roles}
         <PageTitle icon="send" title={t("forwardMenu")}/>
         <ForwardPage {t} code={forwardCode} used={() => forwardCode = ""}/>
@@ -1281,6 +1299,28 @@
       {#if error && screen !== "account" && screen !== "login" && screen !== "signup" && screen !== "invite" && screen !== "setup"}<DesignMessage error text={t(error)}/>{/if}
     </article>
   </main>
+  {/snippet}
+  {#if settingsMode && roles}
+    <Dialog bind:this={settingsDialog} compact wide large headingIcon="settings" label={t("settingsMenu")} doneLabel={t("closeMenu")} ondismiss={dismissSettings}>
+      <div class="account-settings app-settings">
+        <nav aria-label={t("settingsMenu")}>
+          {#if managesDomains}<div class="settings-scope">{@render domainScope()}</div>{/if}
+          <span class="settings-group">{t("mySettings")}</span>
+          <NavList dense items={personalSettings} current={settingsCurrent} label={t("mySettings")} disabled={busy} select={selectSetting}/>
+          {#if manageSettings.length}
+            {@const group = t(roles.server_admin ? "adminMenu" : managesDomains ? "domainManageMenu" : "moreMenu")}
+            <span class="settings-group">{group}</span>
+            <NavList dense items={manageSettings} current={settingsCurrent} label={group} disabled={busy} select={selectSetting}/>
+          {/if}
+        </nav>
+        <section class="settings-pane app-settings-pane" aria-label={personalSettings.concat(manageSettings).find((item) => item.id === settingsCurrent)?.text ?? t("settingsMenu")}>
+          {@render page()}
+        </section>
+      </div>
+    </Dialog>
+  {:else}
+    {@render page()}
+  {/if}
       {#if !roles && screen !== "setup"}<div class="toolbar">{@render languageMenu("quiet", undefined, "center")}</div>{/if}
     </div>
   </div>
@@ -1319,10 +1359,24 @@
   .account-settings nav :global([aria-pressed="true"]) { background: var(--color-selected); color: var(--color-text); }
   .settings-pane { min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: grid; align-content: start; gap: var(--space-lg); padding: var(--space-xs); }
   .settings-pane bdi { overflow-wrap: anywhere; }
+  .app-settings { grid-template-columns: 13rem minmax(0, 1fr); }
+  .app-settings nav { align-content: start; gap: var(--space-xxs, 2px); }
+  .settings-group { padding: var(--space-md) var(--space-sm) var(--space-xs); color: var(--color-text-secondary); font-size: var(--text-caption-size); line-height: var(--text-caption-line); font-weight: var(--text-body-bold-weight); }
+  .settings-scope { min-width: 0; padding-bottom: var(--space-xs); }
+  .settings-scope :global(.DesignDropdownButton), .settings-scope :global(.DesignButton) { width: 100%; min-width: 0; max-width: 100%; }
+  .app-settings-pane { padding: 0; }
+  .app-settings-pane :global(main.single) { min-height: 0; padding: 0; }
+  .app-settings-pane :global(main.single article) { width: 100%; max-width: none; padding: 0; }
+  .account-name { overflow: hidden; max-width: 12rem; color: var(--color-text-secondary); text-overflow: ellipsis; white-space: nowrap; }
   @media (max-width: 600px) {
     .account-settings { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: var(--space-sm); }
     .account-settings nav { grid-auto-flow: column; grid-auto-columns: minmax(max-content, 1fr); overflow-x: auto; border-inline-end: 0; border-bottom: var(--size-border) solid var(--color-divider); padding: 0 0 var(--space-sm); }
     .account-settings nav :global(button) { justify-content: center; padding-inline: var(--space-xs); }
+  }
+  /* 좁은 화면의 설정 창은 메뉴를 위에 세로 목록으로 두고, 메뉴만 따로 스크롤한다. */
+  @media (max-width: 600px) {
+    .app-settings nav { grid-auto-flow: row; grid-auto-columns: auto; max-height: 12rem; overflow-x: hidden; overflow-y: auto; }
+    .app-settings nav :global(button) { justify-content: flex-start; }
   }
   .preference-settings {
     display: grid;

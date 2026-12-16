@@ -28,9 +28,11 @@ function apply(theme: Theme): Theme {
 
 export function loadTheme(): Theme {
   try {
-    return apply(parse(localStorage.getItem(key)));
+    // 고른 적이 없으면 어두운 화면으로 시작한다.
+    const stored = localStorage.getItem(key);
+    return apply(stored === null ? "dark" : parse(stored));
   } catch {
-    return apply("system");
+    return apply("dark");
   }
 }
 

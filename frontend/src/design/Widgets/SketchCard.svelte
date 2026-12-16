@@ -29,10 +29,9 @@
     position: absolute;
     inset: 0;
     z-index: -1;
-    border: var(--size-rim) solid var(--color-border-strong);
+    border: var(--size-border) solid var(--color-border);
     border-radius: var(--hand-radius-card);
     background: var(--sketch-fill, var(--color-surface-raised));
-    filter: url(#crayon-wax);
   }
   .strong .frame { border-width: calc(var(--size-rim) + var(--size-border)); }
   .content { display: grid; gap: var(--space-md); min-width: 0; }
@@ -43,11 +42,6 @@
   .green { --sketch-fill: var(--color-crayon-green-soft); }
   .coral { --sketch-fill: var(--color-crayon-coral-soft); }
   .lavender { --sketch-fill: var(--color-crayon-lavender-soft); }
-  .tilt-left { transform: rotate(-1deg); }
-  .tilt-right { transform: rotate(1deg); }
-  @media (prefers-reduced-motion: reduce) {
-    .tilt-left, .tilt-right { transform: none; }
-  }
   @media (max-width: 600px) {
     .SketchCard { padding: var(--space-lg); }
   }

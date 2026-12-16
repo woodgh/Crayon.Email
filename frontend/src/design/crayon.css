@@ -1,11 +1,10 @@
-/* 크레용 손그림 모양. 점 찍힌 종이 바탕, 손글씨 제목, 고르지 않은 손그림 모서리를 모든 위젯이 이 변수로 함께 쓴다.
-   색은 tokens.css의 색 토큰에서 온다. 손그림 모서리는 radius 토큰으로 나타낼 수 없는 타원 반지름이라 여기 한 곳에만 둔다. */
+/* 위젯이 함께 쓰는 바탕·제목 글꼴·모서리 변수. 예전 손그림 모양 대신 평평한 바탕, 본문 글꼴, 토큰 모서리를 쓴다.
+   색과 모서리 값은 tokens.css의 토큰에서 온다. */
 :root {
-  --font-hand: "Gaegu", var(--font-family);
-  --hand-radius-control: 255px 12px 225px 12px / 12px 225px 12px 255px;
-  --hand-radius-card: 255px 16px 225px 16px / 16px 225px 16px 255px;
-  --page-fill: radial-gradient(var(--color-paper-dot) var(--size-border), transparent var(--size-border)) 0 0 / var(--space-xl) var(--space-xl),
-    var(--color-background);
+  --font-hand: var(--font-family);
+  --hand-radius-control: var(--radius-sm);
+  --hand-radius-card: var(--radius-lg);
+  --page-fill: var(--color-background);
 }
 body {
   background: var(--page-fill);

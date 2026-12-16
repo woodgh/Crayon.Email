@@ -1077,5 +1077,8 @@
   "checkNameservers": "名称服务器变更",
   "authorityNow": "目前此域名的 DNS 由 {provider} 管理。",
   "authorityHostedActive": "此域名的 DNS 由 crayon.email 管理。邮件设置会自动添加。",
-  "hostedViaCloudflare": "crayon.email 通过 Cloudflare 管理 DNS,因此名称服务器中会显示 cloudflare.com。"
+  "hostedViaCloudflare": "crayon.email 通过 Cloudflare 管理 DNS,因此名称服务器中会显示 cloudflare.com。",
+  "mySettings": "个人设置",
+  "adminMenu": "管理员",
+  "domainManageMenu": "域名管理"
 }

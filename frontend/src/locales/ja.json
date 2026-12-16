@@ -1077,5 +1077,8 @@
   "checkNameservers": "ネームサーバーの変更",
   "authorityNow": "現在このドメインの DNS は {provider} が管理しています。",
   "authorityHostedActive": "このドメインの DNS は crayon.email が管理しています。メール設定は自動で追加されます。",
-  "hostedViaCloudflare": "crayon.email は Cloudflare を通じて DNS を管理します。そのためネームサーバー名に cloudflare.com が表示されます。"
+  "hostedViaCloudflare": "crayon.email は Cloudflare を通じて DNS を管理します。そのためネームサーバー名に cloudflare.com が表示されます。",
+  "mySettings": "個人設定",
+  "adminMenu": "管理者",
+  "domainManageMenu": "ドメイン管理"
 }

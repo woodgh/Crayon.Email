@@ -1077,5 +1077,8 @@
   "checkNameservers": "Nameserver change",
   "authorityNow": "{provider} currently manages DNS for this domain.",
   "authorityHostedActive": "crayon.email manages DNS for this domain. Mail records are added automatically.",
-  "hostedViaCloudflare": "crayon.email manages DNS through Cloudflare, which is why the nameservers end in cloudflare.com."
+  "hostedViaCloudflare": "crayon.email manages DNS through Cloudflare, which is why the nameservers end in cloudflare.com.",
+  "mySettings": "My settings",
+  "adminMenu": "Administration",
+  "domainManageMenu": "Domain management"
 }
