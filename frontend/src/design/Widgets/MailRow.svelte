@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Snippet } from "svelte";
   import Icon, { type IconName } from "../DesignIcon.svelte";
   /** 메일 목록 한 줄. 모든 폴더가 같은 모양(아이콘 · 두 줄 글 · 오른쪽 시각 · 열기 화살표)을 쓴다. */
   let {
@@ -10,6 +11,7 @@
     onclick,
     avatar,
     unread = false,
+    children,
   }: {
     icon: IconName;
     /** 굵은 첫 줄(주소 등). */
@@ -26,6 +28,7 @@
     avatar?: string;
     /** 읽지 않은 메일: 글을 굵게 쓴다. */
     unread?: boolean;
+    children?: Snippet;
   } = $props();
   const tones = ["blue", "green", "yellow", "coral", "lavender"];
   const initial = $derived((avatar?.trim()[0] ?? "?").toUpperCase());
@@ -37,6 +40,7 @@
   <span class="text" class:unread class:person={!!avatar}>
     <strong>{primary}</strong>
     <span class="secondary">{secondary}</span>
+    {@render children?.()}
   </span>
   <time {datetime}>{time}</time>
   <span class="open">{#if onclick}<Icon name="chevronRight" />{/if}</span>
@@ -54,7 +58,7 @@
     align-items: center;
     gap: var(--space-md);
     min-height: var(--size-hit-touch);
-    padding: var(--space-sm) var(--space-sm);
+    padding: var(--space-xs) var(--space-sm);
     border: 0;
     border-radius: var(--radius-sm);
     background: transparent;

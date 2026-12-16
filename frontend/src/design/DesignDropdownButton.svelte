@@ -22,7 +22,7 @@
   }: {
     triggerContent?: Snippet;
     optionIcon?: Snippet<[{value:string;name:string}]>;
-    options: { value: string; name: string }[];
+    options: { value: string; name: string; icon?: IconName }[];
     compactIcon?: IconName;
     /** 값 앞에 늘 보이는 아이콘(언어의 지구 등). */
     icon?: IconName;

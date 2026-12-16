@@ -49,6 +49,7 @@
   import type { DomainTool } from "./domains/domain-tools";
   import AllAccounts from "./domains/AllAccounts.svelte";
   import AccountTable from "./domains/AccountTable.svelte";
+  import MailLabels from "./mailbox/MailLabels.svelte";
   import Dialog from "./design/DesignDialog.svelte";
   import AccountPassword from "./pages/AccountPassword.svelte";
   import AccountSecurity from "./pages/AccountSecurity.svelte";
@@ -991,7 +992,13 @@
       disabled={busy || composing}
       bind:open={sidebarOpen}
       select={selectSidebar}
-    />
+    >
+      {#snippet afterItems()}
+        {#if roles && sidebarItems.some(item => item.id === "mailbox:Trash")}
+          {#key roles.login}<MailLabels login={roles.login} {t}/>{/key}
+        {/if}
+      {/snippet}
+    </SideBar>
   {/if}
   <div class="panel">
     <div class="scroll" bind:this={scroller}>
@@ -1228,13 +1235,13 @@
         <SystemStatus {t} {lang} expired={()=>{roles=null;go("login")}}/>
       {:else if screen==="audit" && roles && auditPage}
         <AuditLog initial={auditPage} domains={scopeDomains} {lang} {t} {act} {busy}/>
-      {:else if screen==="mailbox" && domainMail}
-        <AdminMailbox readOnly={!roles?.server_admin} bind:this={adminMailbox} {t} {lang} initial={mailInitial} initialDomain={mailDomain} bind:view={mailView}/>
+      {:else if screen==="mailbox" && roles && domainMail}
+        <AdminMailbox login={roles.login} readOnly={!roles?.server_admin} bind:this={adminMailbox} {t} {lang} initial={mailInitial} initialDomain={mailDomain} bind:view={mailView}/>
       {:else if screen==="mailbox" && roles?.client_mail_only}
         <PageTitle icon="mailbox" title={t("mailbox")}/>
         <p>{t("clientMailOnly")}</p>
       {:else if screen==="mailbox" && roles?.has_mailbox}
-        <Mailbox bind:this={userMailbox} {lang} {t} bind:folderId initial={mailInitial} bind:view={mailView} edit={v=>composing=v} expired={()=>{roles=null;go("login")}} />
+        <Mailbox login={roles.login} bind:this={userMailbox} {lang} {t} bind:folderId initial={mailInitial} bind:view={mailView} edit={v=>composing=v} expired={()=>{roles=null;go("login")}} />
       {:else if screen==="mailbox" && roles && !roles.has_mailbox}
         <PageTitle icon="mailbox" title={mailView === "compose" ? t("newMail") : mailView ? t("folder" + mailView) : t("folderInbox")}/>
         <div class="personal-mailbox">
@@ -1365,6 +1372,7 @@
   .shell.framed > :global(.SideBar) { background: var(--color-background); border-inline-end: var(--size-border) solid var(--color-divider); }
   .shell.framed > :global(.SideBar.compact) { top: 0; }
   @media (max-width: 600px) {
+    .shell.framed { grid-template-columns: minmax(0, 1fr); }
     .app-header { gap: var(--space-sm); padding-inline: var(--space-sm); }
     .app-brand :global(.CrayonMark .name) { display: none; }
   }

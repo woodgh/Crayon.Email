@@ -14,7 +14,7 @@
     action,
   }: {
     optionIcon?: Snippet<[{value:string;name:string}]>;
-    options: { value: string; name: string }[];
+    options: { value: string; name: string; icon?: IconName }[];
     selected: string;
     choose: (s: string) => void;
     close: () => void;
@@ -81,7 +81,7 @@
       aria-checked={option.value === selected}
       onclick={() => choose(option.value)}
     >
-      {@render optionIcon?.(option)}
+      {#if optionIcon}{@render optionIcon(option)}{:else if option.icon}<Icon name={option.icon}/>{/if}
       <span class="text">{option.name}</span>
       <span class="check" aria-hidden="true">{#if option.value === selected}<Icon name="check" />{/if}</span>
     </button>{/each}

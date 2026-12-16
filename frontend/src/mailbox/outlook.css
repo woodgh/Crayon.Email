@@ -59,7 +59,6 @@
 }
 .mailbox-page .reader-tools {
   padding-bottom: var(--space-sm);
-  border-bottom: var(--size-border) solid var(--color-divider);
 }
 .mailbox-page .reader-actions {
   margin-inline-start: auto;
@@ -121,7 +120,7 @@
   }
 }
 
-/* 평평한 3단(폴더 사이드바 · 메일 목록 · 읽기 창). 바깥 테두리 없이 선 하나로 나누고, 읽기 창 본문만 카드로 올린다. */
+/* 평평한 3단(폴더 사이드바 · 메일 목록 · 읽기 창). 바깥 테두리 없이 선 하나로 나누고, 읽기 창에는 본문을 표시한다. */
 .mailbox-page .list-pane {
   padding-inline-end: 0;
   background: var(--color-background);
@@ -147,7 +146,6 @@
   margin: calc(var(--space-md) * -1) calc(var(--space-xl) * -1) 0;
   padding: var(--space-xs) var(--space-md);
   gap: var(--space-xxs, 2px);
-  border-bottom: var(--size-border) solid var(--color-divider);
 }
 .mailbox-page .reader-tools .DesignButton {
   padding-inline: var(--space-sm);
@@ -165,9 +163,6 @@
 }
 .mailbox-page .reader-body {
   padding: var(--space-lg);
-  background: var(--color-surface);
-  border: var(--size-border) solid var(--color-border);
-  border-radius: var(--radius-lg);
 }
 @media (max-width: 900px) {
   .mailbox-page .list-pane {
@@ -178,4 +173,13 @@
   .mailbox-page .reader-body {
     padding: var(--space-md);
   }
+}
+
+.mailbox-page .message-with-label {
+  display: flex;
+  align-items: center;
+}
+.mailbox-page .message-with-label > .MailRow {
+  flex: 1;
+  min-width: 0;
 }

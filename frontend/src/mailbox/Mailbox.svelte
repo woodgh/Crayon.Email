@@ -1,5 +1,6 @@
 <script lang="ts">
   import DesignMessage from "../design/DesignMessage.svelte";
+  import MessageLabels from "./MessageLabels.svelte";
   import MailHeading from "./MailHeading.svelte";
   import "./outlook.css";
   import MailSplit from "./MailSplit.svelte";
@@ -17,6 +18,7 @@
   import MailRow from "../design/Widgets/MailRow.svelte";
   import Button from "../design/DesignButton.svelte";
   let {
+    login,
     lang,
     t,
     folderId = $bindable<number | undefined>(),
@@ -25,6 +27,7 @@
     initial,
     view = $bindable(),
   }: {
+    login: string;
     lang: string;
     t: (key: string) => string;
     folderId?: number;
@@ -418,7 +421,7 @@
       <section class="list-pane" aria-live="polite" aria-label={folder ? folderName(folder.name) : t("mailbox")}>
         <div class="list-head">
           <MailHeading icon={folderIcon(folder?.name)} title={folder ? folderName(folder.name) : t("mailbox")}
-            navigation={{selected: String(folder?.id ?? ""), options: folders.map(f => ({value: String(f.id), name: folderName(f.name)})), disabled: busy, change: id => { const f = folders.find(item => String(item.id) === id); if (f) void act(() => list(f)); }}}>
+            navigation={{selected: String(folder?.id ?? ""), options: folders.map(f => ({value: String(f.id), name: folderName(f.name), icon: folderIcon(f.name)})), disabled: busy, change: id => { const f = folders.find(item => String(item.id) === id); if (f) void act(() => list(f)); }}}>
           <div class="head-tools">
             <Button variant="plain" size="small" icon="search" label={t("searchMail")} pressed={searchOpen} disabled={busy}
               onclick={() => (searchOpen = !searchOpen)}/>
@@ -467,7 +470,7 @@
             <ul class="messages">
               {#each visibleItems as m (m.uid)}
                 {@const sender = m.from_name ?? m.from_address ?? t("unknownSender")}
-                <li class:selected={selected?.uid === m.uid}><MailRow
+                <li class="message-with-label" class:selected={selected?.uid === m.uid}><MailRow
                   icon={folderIcon(folder?.name)}
                   avatar={sender}
                   unread={!(m.flags & 1)}
@@ -475,7 +478,11 @@
                   secondary={m.subject || t("noSubject")}
                   time={shortTime(m.internal_date)}
                   datetime={new Date(m.internal_date * 1000).toISOString()}
-                  onclick={() => act(() => openMessage(m))}/></li>
+                  onclick={() => act(() => openMessage(m))}>
+                  {#if folder}<MessageLabels {login} {t} mailbox={folder.id} uid={m.uid}/>{/if}
+                </MailRow>
+                {#if folder}<MessageLabels {login} {t} mailbox={folder.id} uid={m.uid} editable listAction/>{/if}
+                </li>
               {/each}
             </ul>
             {#if next && folder}<div class="more"><Button variant="secondary" disabled={busy} onclick={() => act(() => list(folder!, true))}>{t("loadMore")}</Button></div>{/if}
@@ -490,6 +497,7 @@
         {#if selected}
           <div class="reader-tools" role="toolbar" aria-label={t("message")}>
             <span class="mobile-back"><Button size="small" variant="plain" icon="chevronLeft" disabled={busy} onclick={() => { selected = null; pane = "list"; }}>{t("back")}</Button></span>
+            {#if folder}<MessageLabels {login} {t} mailbox={folder.id} uid={selected.uid} editable/>{/if}
             <Button size="small" variant="plain" icon="reply" iconOnCompact showDesktopIcon label={t("replyMail")} disabled={busy} onclick={() => act(() => reply(false))}>{t("replyMail")}</Button>
             <Button size="small" variant="plain" icon="replyAll" iconOnCompact showDesktopIcon label={t("replyAllMail")} disabled={busy} onclick={() => act(() => reply(true))}>{t("replyAllMail")}</Button>
             <Button size="small" variant="plain" icon="forward" iconOnCompact showDesktopIcon label={t("forwardText")} disabled={busy || text === null} onclick={() => act(() => forward())}>{t("forwardText")}</Button>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ResizeHandle from "./ResizeHandle.svelte";
   import CrayonMark from "./CrayonMark.svelte";
   import { onMount, type Snippet } from "svelte";
   import Button from "../DesignButton.svelte";
@@ -17,6 +18,7 @@
     open = $bindable(true),
     scope,
     top,
+    afterItems,
     select,
   }: {
     /** 맨 위에 두는 앱 이름. 비우면 이름과 접기 단추 줄을 두지 않는다(위 막대가 그 일을 맡을 때). */
@@ -40,8 +42,12 @@
     scope?: Snippet;
     /** 메뉴 맨 위에 놓는 큰 동작 단추(새 메일 등). */
     top?: Snippet;
+    afterItems?: Snippet;
     select: (id: string) => void;
   } = $props();
+  let width = $state<number>();
+  let measured = $state(0);
+  let viewport = $state(0);
   const key = "rmail.sidebar";
   let compact = $state(false),
     ready = $state(false);
@@ -80,9 +86,12 @@
   }
 </script>
 
+<svelte:window bind:innerWidth={viewport}/>
+
 {#if open}
   {#if compact}<button class="scrim" type="button" tabindex="-1" aria-label={closeLabel} onclick={() => (open = false)}></button>{/if}
-  <aside id="sidebar" class="SideBar" class:compact>
+  <aside id="sidebar" class="SideBar" class:compact bind:offsetWidth={measured} style:--sidebar-width={width && !compact ? width + "px" : undefined}>
+    <div class="sidebar-content">
     {#if brand}<div class="head">
       <span class="name"><CrayonMark name={brand} /></span>
       <Button
@@ -99,23 +108,37 @@
     {#if scope}<div class="scope">{@render scope()}</div>{/if}
     <div class="main">
       <NavList dense {items} {current} {label} {disabled} select={choose} />
+      {@render afterItems?.()}
     </div>
     {#if actions.length}<div class="foot">
         <NavList dense items={actions} {current} label={actionsLabel} {disabled} kind="button" select={choose} />
       </div>{/if}
+    </div>
+    {#if !compact}<ResizeHandle edge {label} min={160} max={Math.min(480, Math.floor(viewport / 2))} step={16}
+      value={measured} change={next => width = next}/>{/if}
   </aside>
 {/if}
 
 <style>
   .SideBar {
+    position: relative;
     flex: none;
     display: flex;
     flex-direction: column;
     gap: var(--space-sm);
-    width: calc(var(--space-xxxl) * 5 + var(--space-sm));
+    width: var(--sidebar-width, calc(var(--space-xxxl) * 5 + var(--space-sm)));
+    max-width: 50vw;
+  }
+  .sidebar-content {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    gap: var(--space-sm);
     padding: var(--space-sm);
     overflow-y: auto;
     overscroll-behavior: contain;
+  }
+  .SideBar {
     background: var(--color-surface);
     border-inline-end: var(--size-rim) solid var(--color-border-strong);
   }
@@ -169,6 +192,7 @@
   /* 좁은 화면에서는 본문 위에 왼쪽에서 밀려 나오는 판이다. */
   .compact {
     position: fixed;
+    max-width: none;
     inset-block: 0;
     inset-inline-start: 0;
     z-index: 20;

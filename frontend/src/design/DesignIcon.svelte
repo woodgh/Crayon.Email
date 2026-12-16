@@ -23,6 +23,7 @@
     chevronLeft: "M15 18l-6-6 6-6",
     chevronRight: "M9 18l6-6-6-6",
     check: "M20 6L9 17l-5-5",
+    tag: "M3 3h8l10 10-8 8L3 11zM7 7h.01",
     plus: "M12 5v14M5 12h14",
     circle: "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18",
     contacts: "M5 3h15v18H5zM3 7h4M3 12h4M3 17h4M15 9a2 2 0 1 1-4 0 2 2 0 1 1 4 0M9 17a4 4 0 0 1 8 0",
