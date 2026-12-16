@@ -1,4 +1,5 @@
 <script lang="ts">
+  import RecipientField from "./RecipientField.svelte";
   import DesignMessage from "../design/DesignMessage.svelte";
   import MailHeading from "./MailHeading.svelte";
   import {onMount} from "svelte";
@@ -10,7 +11,7 @@
   import Editor from "../design/DesignDocumentEditor.svelte";
   let {domains,scope,t,close,reply}:{reply:{from:string;to:string;subject:string;quote:string}|null;domains:Domain[];scope:string;t:(key:string)=>string;close:(sent:boolean)=>void}=$props();
   let accounts=$state<Account[]>([]), account=$state("");
-  let to=$state(""),subject=$state(""),markdown=$state(""),html=$state("");
+  let to=$state(""),cc=$state(""),bcc=$state(""),subject=$state(""),markdown=$state(""),html=$state("");
   let busy=$state(false),error=$state("");
   const active=$derived(domains.filter(d=>d.active && (!scope || String(d.id)===scope)));
   function report(e:unknown){error=e instanceof ApiError?e.code:"network"}
@@ -40,17 +41,17 @@
   async function send(){
     if(busy||!account)return;
     busy=true;error="";
-    try{await api("admin/mailbox/compose","POST",{account:Number(account),to,subject,markdown,html});close(true)}
+    try{await api("admin/mailbox/compose","POST",{account:Number(account),to,cc,bcc,subject,markdown,html});close(true)}
     catch(e){report(e)}finally{busy=false}
   }
-  export function canLeave(){return !busy && (!(to||subject||markdown.trim()) || window.confirm(t("dropEdits")))}
+  export function canLeave(){return !busy && (!(to||cc||bcc||subject||markdown.trim()) || window.confirm(t("dropEdits")))}
   function cancel(){if(canLeave())close(false)}
 </script>
 <form class="document" onsubmit={e=>{e.preventDefault();void send()}}>
   <div class="list-head compose-heading">
     <MailHeading icon="compose" title={t("newMail")}>
       <div class="actions">
-        <Button type="submit" icon="send" disabled={busy||!account||!to.trim()}>{t("sendMail")}</Button>
+        <Button type="submit" icon="send" disabled={busy||!account||!(to.trim()||cc.trim()||bcc.trim())}>{t("sendMail")}</Button>
         <Button variant="plain" disabled={busy} onclick={cancel}>{t("cancelEdit")}</Button>
       </div>
     </MailHeading>
@@ -59,7 +60,9 @@
     {#if accounts.length}<Dropdown variant="quiet" label={t("fromMail")} options={accounts.map(a=>({value:String(a.id),name:a.address}))} selected={account} change={v=>account=v} disabled={busy}/>
     {:else}<span>{t(busy?"loading":"sendersUnavailable")}</span>{/if}
   </div>
-  <div class="recipient"><span aria-hidden="true">{t("toMail")}</span><Field label={t("toMail")} hideLabel bind:value={to} disabled={busy}/></div>
+  <div class="recipient"><span aria-hidden="true">{t("toMail")}</span><RecipientField label={t("toMail")} bind:value={to} disabled={busy}/></div>
+  <div class="recipient"><span aria-hidden="true">{t("ccMail")}</span><RecipientField label={t("ccMail")} bind:value={cc} disabled={busy}/></div>
+  <div class="recipient"><span aria-hidden="true">{t("bccMail")}</span><RecipientField label={t("bccMail")} bind:value={bcc} disabled={busy}/></div>
   <div class="subject"><Field label={t("subjectMail")} placeholder={t("subjectMail")} hideLabel bind:value={subject} required={false} disabled={busy}/></div>
   <Editor initialQuote={reply?.quote} {t} bind:text={markdown} bind:html {uploadImage} disabled={busy}/>
   {#if error}<DesignMessage error text={t(error)}/>{/if}

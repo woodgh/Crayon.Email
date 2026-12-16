@@ -1141,5 +1141,10 @@
   "landingPathManualStep2": "DNS 事業者の管理画面に下の 2 行を追加します。",
   "landingPathManualStep3": "確認が終わると受信が始まります。",
   "landingPathManualNote": "送信に必要な SPF・DKIM は、受信の確認後に続けてご案内します。ネームサーバーを crayon.email に変更すると、以降のレコードは私たちが管理します。",
-  "landingHeroShotAlt": "crayon.email のメールボックス画面: 受信トレイの一覧と開いたメール"
+  "landingHeroShotAlt": "crayon.email のメールボックス画面: 受信トレイの一覧と開いたメール",
+  "landingFooterLegal": "法的情報",
+  "legalPrivacy": "プライバシーポリシー",
+  "legalTerms": "利用規約",
+  "legalSecurity": "セキュリティ",
+  "legalBackHome": "トップへ戻る"
 }

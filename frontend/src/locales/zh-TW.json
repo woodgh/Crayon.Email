@@ -1141,5 +1141,10 @@
   "landingPathManualStep2": "在 DNS 供應商的管理畫面新增下面兩行。",
   "landingPathManualStep3": "驗證完成後即可開始接收。",
   "landingPathManualNote": "接收驗證完成後，我們會繼續引導您設定寄送所需的 SPF 和 DKIM。將名稱伺服器改為 crayon.email 後，之後的記錄由我們管理。",
-  "landingHeroShotAlt": "crayon.email 信箱畫面：收件匣清單與開啟的郵件"
+  "landingHeroShotAlt": "crayon.email 信箱畫面：收件匣清單與開啟的郵件",
+  "landingFooterLegal": "法律資訊",
+  "legalPrivacy": "隱私權政策",
+  "legalTerms": "服務條款",
+  "legalSecurity": "安全性",
+  "legalBackHome": "返回首頁"
 }

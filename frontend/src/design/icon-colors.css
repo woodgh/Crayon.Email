@@ -38,3 +38,8 @@
 .SideBar .item[href="#mailbox:Spam"] > .DesignIcon { --icon-ink: var(--color-danger); }
 .SideBar .item[href="#mailbox:Trash"] > .DesignIcon { --icon-ink: color-mix(in srgb, var(--color-crayon-lavender), var(--color-crayon-coral)); }
 .SideBar .item[href="#mailbox:Outbox"] > .DesignIcon { --icon-ink: var(--color-pink-ink); }
+
+.app-tools .DesignButton.plain > [data-icon="settings"],
+.wizard-dialog > header .heading-label > [data-icon="settings"] {
+  color: var(--color-text-secondary);
+}

@@ -29,6 +29,10 @@ pub fn routes<S: Clone + Send + Sync + 'static>() -> Router<S> {
         .route("/favicon.ico", get(|| async { asset("favicon.ico", "image/x-icon") }))
         .route("/dashboard", get(dashboard))
         .route("/dashboard/", get(dashboard))
+        // 정책 문서는 화면이 주소를 보고 고른다.
+        .route("/privacy", get(dashboard))
+        .route("/terms", get(dashboard))
+        .route("/security", get(dashboard))
         .route(
             "/assets/{name}",
             get(|Path(name): Path<String>| async move {

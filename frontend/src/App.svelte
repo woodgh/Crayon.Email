@@ -3,6 +3,8 @@
   import DesignMessageHost from "./design/DesignMessageHost.svelte";
   import DesignMessage from "./design/DesignMessage.svelte";
   import Landing from "./pages/Landing.svelte";
+  import LegalPage from "./pages/LegalPage.svelte";
+  import { legalDocFromPath, type LegalDocId } from "./pages/legal";
   import AccountWithdrawal from "./auth/AccountWithdrawal.svelte";
   import RegisteredUsers from "./pages/RegisteredUsers.svelte";
   import ServiceDnsSettings from "./pages/ServiceDnsSettings.svelte";
@@ -97,6 +99,7 @@
     | "setup"
     | "login"
     | "landing"
+    | "legal"
     | "signup"
     | "invite"
     | "security"
@@ -386,6 +389,7 @@
   let setupRequired = $state(false);
   /** 전달 확인 링크의 코드. 로그인 전이면 로그인한 뒤 전달 화면에서 쓴다. */
   let forwardCode = $state("");
+  let legalDoc = $state<LegalDocId>("privacy");
   async function initialize() {
     screen = "loading";
     // SSO가 실패하면 서버가 /?sso_error=코드 로 돌려보낸다. 알림으로 보이고 주소에서는 지운다.
@@ -406,6 +410,13 @@
     lang = chooseLocale(tags, null, navigator.languages, serverLang);
     setupRequired = setup.setup_required;
     localAdminRequired = !!setup.local_admin_required;
+    // /privacy, /terms, /security 는 로그인과 관계없이 정책 문서를 보여 준다.
+    const doc = legalDocFromPath(location.pathname);
+    if (doc) {
+      legalDoc = doc;
+      screen = "legal";
+      return;
+    }
     inviteToken = new URLSearchParams(location.hash.slice(1)).get("invite") ?? "";
     if (inviteToken) {
       const result = await api<{domain: string}>("mailbox-invites/domain", "POST", { token: inviteToken });
@@ -803,7 +814,7 @@
   let accountSetting = $state<AccountSetting>("general");
   /** 메일함을 열 수 있는가. 메일함만 본 화면에 두고, 나머지 화면은 모두 가운데 설정 창에서 연다. */
   const canMail = $derived(!!roles && (roles.has_mailbox || (domainMail && (!managesDomains || !!selected))));
-  const settingsMode = $derived(!!roles && !setupSteps && !["mailbox", "contacts", "loading", "failed", "landing", "login", "signup", "invite", "setup"].includes(screen));
+  const settingsMode = $derived(!!roles && !setupSteps && !["mailbox", "contacts", "loading", "failed", "landing", "legal", "login", "signup", "invite", "setup"].includes(screen));
   /** 편지함 목록 다음에 주소록을 표시한다. */
   const sidebarItems = $derived.by(() => {
     const contacts = settingsLinks.filter(item => item.id === "contacts");
@@ -1027,7 +1038,7 @@
     {#if currentTitle || screen==="domainDetail"}<h1 class="sr-only">{screen==="domainDetail"?selected?.name:currentTitle}</h1>{/if}
   {/if}
   {#snippet page()}
-  <main class="single" class:mail-page={screen === "mailbox" && !settingsMode} class:domains-page={screen === "domains"} class:landing-page={screen === "landing"} class:auth-page={screen === "login" || screen === "signup" || screen === "invite"}>
+  <main class="single" class:mail-page={screen === "mailbox" && !settingsMode} class:domains-page={screen === "domains"} class:landing-page={screen === "landing" || screen === "legal"} class:auth-page={screen === "login" || screen === "signup" || screen === "invite"}>
     <article aria-busy={busy} class:wide class:full>
       {#snippet addContactButton()}
         <ButtonGroup label={t("contacts")}>
@@ -1124,8 +1135,12 @@
         <Button disabled={busy} onclick={() => act(initialize)}>
           {t("retry")}
         </Button>
+      {:else if screen === "legal"}
+        <LegalPage {t} {lang} doc={legalDoc}/>
       {:else if screen === "landing"}
-        <Landing {t} login={() => openLandingAction("login")} signup={() => openLandingAction("signup")}/>
+        <Landing {t} login={() => openLandingAction("login")} signup={() => openLandingAction("signup")}>
+          {#snippet languagePicker()}{@render languageMenu("quiet")}{/snippet}
+        </Landing>
       {:else if screen === "login"}
         <AuthPanel brand={t("product")} icon="signIn" title={t("signIn")}
           notice={passwordChanged ? t("securityChanged") : undefined} error={error ? t(error) : undefined}>
@@ -1356,7 +1371,7 @@
   {:else}
     {@render page()}
   {/if}
-      {#if !roles && screen !== "setup"}<div class="toolbar">{@render languageMenu("quiet", undefined, "center")}</div>{/if}
+      {#if !roles && screen !== "setup" && screen !== "landing"}<div class="toolbar">{@render languageMenu("quiet", undefined, "center")}</div>{/if}
     </div>
   </div>
 </div>

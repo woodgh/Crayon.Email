@@ -164,6 +164,17 @@ fn recipient_route(db: &dyn Records, recipient: &str) -> Result<Option<Id>> {
 }
 
 /// Split a draft's bare mailbox list without changing the SMTP envelope spelling.
+fn submission_addresses(content: &DraftContent) -> Result<(Vec<String>, Vec<String>, Vec<String>)> {
+    let to = draft_recipients(&content.to)?;
+    let cc = draft_recipients(&content.cc)?;
+    let mut recipients = draft_recipients(&content.bcc)?;
+    recipients.extend(to.iter().chain(&cc).cloned());
+    if recipients.is_empty() || recipients.len() > 100 {
+        return Err(Error::Invalid);
+    }
+    Ok((to, cc, recipients))
+}
+
 fn draft_recipients(field: &str) -> Result<Vec<String>> {
     if field.trim().is_empty() {
         return Ok(Vec::new());
@@ -319,18 +330,24 @@ impl<S: Store> MailCore<S> {
         markdown: String,
         html: Option<String>,
     ) -> Result<()> {
+        self.admin_send_document(session, account, DraftContent {
+            to, subject, markdown, ..Default::default()
+        }, html)
+    }
+
+    pub fn admin_send_document(
+        &self,
+        session: &SessionToken,
+        account: Id,
+        content: DraftContent,
+        html: Option<String>,
+    ) -> Result<()> {
         let sender = self.authorized(session, move |db, actor| {
             let owner = SubmissionSource::AdminAccount(account).principal(db, actor)?;
             let address = db.primary_address(account)?;
             owned_sender(db, owner, &address)?;
             Ok(address)
         })?;
-        let content = DraftContent {
-            to,
-            subject,
-            markdown,
-            ..Default::default()
-        };
         content.validate()?;
         if html
             .as_ref()
@@ -338,17 +355,14 @@ impl<S: Store> MailCore<S> {
         {
             return Err(Error::Size);
         }
-        let recipients = draft_recipients(&content.to)?;
-        if recipients.is_empty() || recipients.len() > 100 {
-            return Err(Error::Invalid);
-        }
+        let (to, cc, recipients) = submission_addresses(&content)?;
         let mut file = tempfile::tempfile().map_err(|_| Error::Storage)?;
         let body = rmail_markdown::OutgoingMessage {
             source: &content.markdown,
             plain_text: false,
             sender: &sender,
-            to: recipients.clone(),
-            cc: Vec::new(),
+            to,
+            cc,
             subject: &content.subject,
             references: &[],
         };
@@ -397,13 +411,7 @@ impl<S: Store> MailCore<S> {
         let (sender, draft) = self.draft_for_mime(session, id, revision)?;
         self.check_sender(session, &sender)?;
         let content = &draft.content;
-        let to = draft_recipients(&content.to)?;
-        let cc = draft_recipients(&content.cc)?;
-        let mut recipients = draft_recipients(&content.bcc)?;
-        recipients.extend(to.iter().chain(&cc).cloned());
-        if recipients.is_empty() || recipients.len() > 100 {
-            return Err(Error::Invalid);
-        }
+        let (to, cc, recipients) = submission_addresses(content)?;
         let message = self.draft_file(session, &draft, &sender, to, cc, None)?;
         self.submit_message(
             session,

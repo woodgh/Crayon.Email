@@ -89,6 +89,10 @@ pub fn routes<S: Store>() -> Router<MailCore<S>> {
 struct ComposeMail {
     account: rmail_core::Id,
     to: String,
+    #[serde(default)]
+    cc: String,
+    #[serde(default)]
+    bcc: String,
     subject: String,
     markdown: String,
     html: Option<String>,
@@ -101,12 +105,13 @@ async fn admin_send<S: Store>(
     let admin = token(&headers)?;
     let mail = payload(data)?;
     work(move || {
-        core.admin_send_markdown(
+        core.admin_send_document(
             &admin,
             mail.account,
-            mail.to,
-            mail.subject,
-            mail.markdown,
+            rmail_core::DraftContent {
+                to: mail.to, cc: mail.cc, bcc: mail.bcc,
+                subject: mail.subject, markdown: mail.markdown, ..Default::default()
+            },
             mail.html,
         )?;
         Ok(StatusCode::NO_CONTENT)

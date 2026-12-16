@@ -1141,5 +1141,10 @@
   "landingPathManualStep2": "DNS 업체 관리 화면에 아래 두 줄을 넣습니다.",
   "landingPathManualStep3": "확인이 끝나면 받기가 시작됩니다.",
   "landingPathManualNote": "보내기에 필요한 SPF·DKIM은 받기 확인 뒤 이어서 안내합니다. 네임서버를 crayon.email로 바꾸면 이후 레코드는 저희가 관리합니다.",
-  "landingHeroShotAlt": "crayon.email 메일함 화면: 받은편지함 목록과 열어 본 메일"
+  "landingHeroShotAlt": "crayon.email 메일함 화면: 받은편지함 목록과 열어 본 메일",
+  "landingFooterLegal": "법적 고지",
+  "legalPrivacy": "개인정보 처리방침",
+  "legalTerms": "이용약관",
+  "legalSecurity": "보안",
+  "legalBackHome": "처음 화면으로"
 }

@@ -1,43 +1,44 @@
 <script lang="ts">
   import DesignMessage from "../design/DesignMessage.svelte";
   import { onMount } from "svelte";
-  import Pagination from "../design/Widgets/Pagination.svelte";
+  import MailLoadMore from "./MailLoadMore.svelte";
   import MailRow from "../design/Widgets/MailRow.svelte";
   import { api, ApiError, type Page } from "../services/api";
 
   let { domain, lang, t }: { domain: string; lang: string; t: (key:string)=>string } = $props();
   type Delivery = { id:number; sender:string; recipient:string; created:number; state:"pending"|"sending" };
   let page = $state<Page<Delivery>>({items:[], next:null});
-  let cursors = $state([0]), busy = $state(true), error = $state("");
+  let version = 0;
+  let busy = $state(true), error = $state("");
 
-  async function load(history: number[]) {
+  async function load(append = false) {
+    if (append && (busy || page.next === null)) return;
+    const request = ++version;
+    if (!append) page = {items: [], next: null};
     busy = true;
     error = "";
     try {
-      const query = new URLSearchParams({state:"active", limit:"10", after:String(history[history.length-1])});
+      const query = new URLSearchParams({state:"active", limit:"10", after:String(page.next ?? 0)});
       if (domain) query.set("domain", domain);
-      page = await api<Page<Delivery>>("account/queue?" + query);
-      cursors = history;
+      const result = await api<Page<Delivery>>("account/queue?" + query);
+      if (request !== version) return;
+      page = { items: [...page.items, ...result.items], next: result.next };
     } catch (e) {
-      error = e instanceof ApiError ? e.code : "network";
-    } finally { busy = false; }
+      if (request === version) error = e instanceof ApiError ? e.code : "network";
+    } finally { if (request === version) busy = false; }
   }
   /** 첫 쪽부터 다시 불러온다(바깥 머리의 새로 고침 단추). */
-  export function reload() { void load([0]); }
-  onMount(() => { void load([0]); });
+  export function reload() { void load(); }
+  onMount(() => { void load(); });
 </script>
 
-{#if error}<DesignMessage error text={t(error)}/>
-{:else if busy}<!-- The shared loading indicator is shown while the request is pending. -->
-{:else if !page.items.length}<p class="folder-empty">{t("emptyFolder")}</p>
-{:else}
+{#if page.items.length}
   <ul class="messages">
     {#each page.items as entry (entry.id)}
       <li><MailRow icon="clock" primary={entry.recipient} secondary={entry.sender + " · " + t("queueShort_" + entry.state)}
         time={new Date(entry.created*1000).toLocaleString(lang)} datetime={new Date(entry.created*1000).toISOString()}/></li>
     {/each}
   </ul>
-{/if}
-{#if !error}<div class="pagination"><Pagination page={cursors.length} hasPrevious={cursors.length > 1} hasNext={page.next !== null} disabled={busy} {lang}
-  label={t("folderOutbox")} previousLabel={t("queuePrevious")} nextLabel={t("queueNext")}
-  previous={()=>load(cursors.slice(0,-1))} next={()=>load([...cursors,page.next!])}/></div>{/if}
+{:else if !busy && !error}<p class="folder-empty">{t("emptyFolder")}</p>{/if}
+{#if error}<DesignMessage error text={t(error)}/>
+{:else if !busy && page.next !== null}<MailLoadMore label={t("loading")} load={() => void load(true)}/>{/if}

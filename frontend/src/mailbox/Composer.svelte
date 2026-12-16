@@ -1,4 +1,5 @@
 <script lang="ts">
+  import RecipientField from "./RecipientField.svelte";
   import DesignMessage from "../design/DesignMessage.svelte";
   import Dialog from "../design/DesignDialog.svelte";
   let savePrompt: Dialog;
@@ -213,9 +214,9 @@
   </div>
   <div class="meta-rows">
     <div class="meta-row"><span aria-hidden="true">{t("fromMail")}</span><SenderPicker variant="quiet" bind:value={content.from} disabled={busy} {t}/></div>
-    <div class="meta-row"><span aria-hidden="true">{t("toMail")}</span><Field label={t("toMail")} hideLabel bind:value={content.to} disabled={busy} required={false}/></div>
-    <div class="meta-row"><span aria-hidden="true">{t("ccMail")}</span><Field label={t("ccMail")} hideLabel bind:value={content.cc} disabled={busy} required={false}/></div>
-    <div class="meta-row"><span aria-hidden="true">{t("bccMail")}</span><Field label={t("bccMail")} hideLabel bind:value={content.bcc} disabled={busy} required={false}/></div>
+    <div class="meta-row"><span aria-hidden="true">{t("toMail")}</span><RecipientField label={t("toMail")} bind:value={content.to} disabled={busy}/></div>
+    <div class="meta-row"><span aria-hidden="true">{t("ccMail")}</span><RecipientField label={t("ccMail")} bind:value={content.cc} disabled={busy}/></div>
+    <div class="meta-row"><span aria-hidden="true">{t("bccMail")}</span><RecipientField label={t("bccMail")} bind:value={content.bcc} disabled={busy}/></div>
   </div>
   <div class="subject"><Field label={t("subjectMail")} placeholder={t("subjectMail")} hideLabel bind:value={content.subject} disabled={busy} required={false}/></div>
   {#if content.plain_text}

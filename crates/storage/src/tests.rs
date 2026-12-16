@@ -7019,6 +7019,27 @@ fn admin_composition_uses_active_mailbox_and_charges_its_quota() {
 }
 
 #[test]
+fn admin_composition_delivers_blind_copy_without_exposing_address() {
+    let f = setup(0, 0);
+    let content = rmail_core::DraftContent {
+        cc: "visible@outside.test".into(),
+        bcc: "admin@example.com".into(),
+        subject: "Copy recipients".into(),
+        ..Default::default()
+    };
+    f.core.admin_send_document(&f.admin, f.account, content, None).unwrap();
+    let inbox = f.core.admin_mail_entries(&f.admin, Some(f.domain), "Inbox".into(), 0).unwrap();
+    assert_eq!(inbox.len(), 1);
+    let mut raw = String::new();
+    std::io::Read::read_to_string(
+        &mut f.core.open(&f.user, inbox[0].mailbox, inbox[0].uid).unwrap(), &mut raw,
+    ).unwrap();
+    let preview = f.core.message_preview(&f.user, inbox[0].mailbox, inbox[0].uid).unwrap();
+    assert_eq!(preview.recipients.unwrap().cc, ["visible@outside.test"]);
+    assert!(!raw.to_ascii_lowercase().contains("\nbcc:"));
+}
+
+#[test]
 fn signed_up_tenants_manage_only_the_domains_they_add() {
     let f = setup(0, 0);
     // Short passwords, bad names and taken names are refused.

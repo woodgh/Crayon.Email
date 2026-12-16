@@ -1,8 +1,11 @@
 <script lang="ts">
+  import type { Snippet } from "svelte";
   import Button from "../design/DesignButton.svelte";
   import CrayonMark from "../design/Widgets/CrayonMark.svelte";
+  import { legalPaths } from "./legal";
 
-  let { t, login, signup }: {
+  let { t, login, signup, languagePicker }: {
+    languagePicker: Snippet;
     t: (key: string) => string;
     login: () => void;
     signup: () => void;
@@ -81,6 +84,7 @@
         {/each}
       </nav>
       <div class="account">
+        <div class="language-picker">{@render languagePicker()}</div>
         <Button variant="plain" onclick={login}>{t("signIn")}</Button>
         <span class="wide-only"><Button variant="landingInk" onclick={signup}>{t("landingGetStarted")}</Button></span>
         <span class="compact-only"><Button variant="plain" icon="menu" label={t("landingMenu")} expanded={menuOpen} onclick={() => (menuOpen = !menuOpen)} /></span>
@@ -106,7 +110,7 @@
         <Button variant="landingOutline" size="large" onclick={() => scrollTo("landing-connect")}>{t("landingSeeHow")}</Button>
       </div>
       <span class="mono note masked">{t("landingNoCard")}</span>
-      <img class="shot" src="/assets/landing-hero.png" width="1408" height="723" alt={t("landingHeroShotAlt")} />
+      <img class="shot" src="/assets/landing-hero.png" width="2808" height="1552" alt={t("landingHeroShotAlt")} />
     </div>
   </section>
 
@@ -216,9 +220,10 @@
           {/each}
         </div>
         <div class="column">
-          <span class="mono label">{t("landingFooterAccount")}</span>
-          <Button variant="plain" onclick={login}>{t("signIn")}</Button>
-          <Button variant="plain" onclick={signup}>{t("signUp")}</Button>
+          <span class="mono label">{t("landingFooterLegal")}</span>
+          <a class="footer-link" href={legalPaths.privacy}>{t("legalPrivacy")}</a>
+          <a class="footer-link" href={legalPaths.terms}>{t("legalTerms")}</a>
+          <a class="footer-link" href={legalPaths.security}>{t("legalSecurity")}</a>
         </div>
         <div class="column">
           <span class="mono label">{t("landingFooterSupport")}</span>
@@ -227,7 +232,7 @@
       </div>
       <span class="mono muted host">mail.crayon.email</span>
       <div class="wordmark" aria-hidden="true">crayon.email</div>
-      <span class="muted copyright">© 2026 crayon.email</span>
+      <span class="muted copyright">Copyright © 2026 crayon.email</span>
     </div>
   </footer>
 </div>
@@ -270,6 +275,24 @@
   .header { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xxl); padding-block: var(--space-lg); }
   .links { display: flex; flex-wrap: wrap; gap: var(--space-xs); flex: 1 1 auto; }
   .account { display: flex; align-items: center; gap: var(--space-sm); margin-inline-start: auto; }
+  .language-picker {
+    --menu-highlight-background: var(--color-landing-ground);
+    --menu-highlight-foreground: var(--color-landing-ink);
+  }
+  .language-picker :global(.DesignMenu) {
+    gap: 0;
+    border: var(--size-border) solid var(--color-landing-line);
+    border-radius: var(--radius-md);
+    background: var(--color-landing-panel);
+    color: var(--color-landing-ink);
+    box-shadow: var(--menu-shadow);
+  }
+  .language-picker :global([role="menuitemradio"][aria-checked="true"]) {
+    background: var(--color-landing-accent-soft);
+    color: var(--color-landing-accent);
+    font-weight: var(--text-body-bold-weight);
+  }
+  .language-picker :global(.check) { color: var(--color-landing-accent); }
   .compact-only { display: none; }
   .sheet {
     display: grid; gap: var(--space-xs); padding: var(--space-sm) var(--space-lg) var(--space-xl);
@@ -392,7 +415,7 @@
   .column { display: grid; justify-items: start; align-content: start; gap: var(--space-xs); }
   .column .label { padding-bottom: var(--space-sm); }
   .column :global(.DesignButton.plain) { --button-padding-x: 0; min-width: 0; }
-  .footer-link { color: var(--color-landing-ink); font-size: var(--text-body-size); line-height: var(--button-medium-height); }
+  .footer-link { color: var(--color-landing-ink); font-size: var(--text-body-size); line-height: var(--button-medium-height); text-decoration: none; }
   .footer-link:hover { color: var(--color-landing-accent); }
   .host, .copyright { font-size: var(--text-caption-size); }
   .wordmark {
