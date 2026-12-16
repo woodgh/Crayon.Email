@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>crayon.email 메일</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Gaegu:wght@400;700&family=Gowun+Dodum&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#FFFBF2}
+a{color:#2F5E9E}a:hover{color:#1F4577}
+button{font:inherit;cursor:pointer;color:#3A3530}
+input:focus,button:focus-visible,a:focus-visible{outline:3px solid #A9C8F0;outline-offset:2px}
+.wax{filter:url(#wax)}
+.btn{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:6px 18px;border:0;background:transparent;font-family:'Gaegu',cursive;font-size:21px;font-weight:700;color:#3A3530;text-decoration:none}
+.fill{position:absolute;inset:0;border:2.5px solid #3A3530;border-radius:255px 14px 225px 14px/14px 225px 14px 255px;filter:url(#wax);z-index:0}
+.btn>b,.btn>svg,.row>div,.fold>span{position:relative}
+.fold{position:relative;display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:40px;padding:0 12px;border:0;background:transparent;text-align:left;font-family:'Gaegu',cursive;font-size:21px}
+.row{position:relative;display:block;width:100%;padding:12px 14px;border:0;background:transparent;text-align:left}
+</style>
+</helmet>
+<div style="font-family: 'Gowun Dodum', 'Apple SD Gothic Neo', sans-serif; color: #3A3530; background: #FFFBF2; min-height: 860px; display: flex; flex-direction: column">
+<svg width="0" height="0" style="position: absolute" aria-hidden="true"><filter id="wax"><feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="2" result="n"></feTurbulence><feDisplacementMap in="SourceGraphic" in2="n" scale="3.5"></feDisplacementMap></filter></svg>
+
+<header style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; padding: 10px 16px; background: #FFF5E4; border-bottom: 2.5px solid #3A3530">
+<a href="Main.dc.html" aria-label="crayon.email 홈" style="display: flex; align-items: center; gap: 8px; color: #3A3530; text-decoration: none; flex: none">
+<svg class="wax" aria-hidden="true" width="30" height="30" viewBox="0 0 40 40"><g transform="rotate(-38 20 20)"><rect x="14" y="4" width="12" height="25" rx="2" fill="#F2A79C" stroke="#3A3530" stroke-width="2"></rect><path d="M14 10h12M14 22h12" stroke="#3A3530" stroke-width="2"></path><path d="M14 29h12l-6 8z" fill="#FBE3D6" stroke="#3A3530" stroke-width="2" stroke-linejoin="round"></path></g></svg>
+<span style="font-family: 'Gaegu', cursive; font-size: 26px; font-weight: 700">crayon<span style="color: #E0786C">.</span>email</span>
+</a>
+<label style="position: relative; flex: 1 1 280px; max-width: 560px; display: flex; align-items: center; gap: 8px; min-height: 42px; padding: 0 14px">
+<span class="fill" style="background: #FFFFFF; border-width: 2px"></span>
+<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" style="position: relative"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4"></path></svg>
+<input placeholder="메일 검색" aria-label="메일 검색" style="position: relative; flex: 1; min-width: 0; border: 0; background: transparent; font: inherit; font-size: 15px; color: #3A3530">
+</label>
+<span style="flex: 1"></span>
+<span style="font-size: 14px">admin@ducky.build</span>
+<a href="#settings" aria-label="설정" class="btn" style="min-height: 40px; padding: 0 10px"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M12 2v3m0 14v3M4.2 4.2l2.1 2.1m11.4 11.4 2.1 2.1M2 12h3m14 0h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"></path></svg></a>
+</header>
+
+<div style="flex: 1; display: flex; flex-wrap: wrap; align-items: stretch">
+<nav aria-label="메일함" style="flex: 1 1 220px; max-width: 100%; box-sizing: border-box; padding: 14px 10px; display: flex; flex-direction: column; gap: 4px; background: #FFF5E4; border-right: 2.5px solid #3A3530">
+<a class="btn" href="#compose" style="margin: 0 2px 10px; min-height: 50px; font-size: 23px"><span class="fill" style="background: #A9C8F0"></span>
+<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"></path></svg><b>새 메일</b></a>
+<button type="button" class="fold" style="margin-bottom: 8px"><span class="fill" style="background: #FFFFFF; border-width: 2px"></span>
+<span style="display: flex; align-items: center; gap: 8px"><span class="wax" aria-hidden="true" style="width: 12px; height: 12px; border-radius: 50%; background: #A8D8B9; border: 2px solid #3A3530"></span>ducky.build</span>
+<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="position: relative"><path d="m6 9 6 6 6-6"></path></svg></button>
+<sc-for list="{{folders}}" as="f" hint-placeholder-count="5">
+<button type="button" class="fold" onClick="{{f.pick}}" aria-current="{{f.current}}" style="font-weight: {{f.weight}}">
+<sc-if value="{{f.active}}" hint-placeholder-val="{{ false }}"><span class="fill" style="background: #F9DC8C; border-width: 2px"></span></sc-if>
+<span>{{f.name}}</span>
+<sc-if value="{{f.hasCount}}" hint-placeholder-val="{{ false }}"><span class="wax" style="padding: 0 9px; background: #F6B8AE; border: 2px solid #3A3530; border-radius: 999px; font-size: 16px; font-weight: 700">{{f.count}}</span></sc-if>
+</button>
+</sc-for>
+<span style="flex: 1; min-height: 20px"></span>
+<a class="fold" href="#accounts" style="color: #3A3530; text-decoration: none"><span>메일 주소 관리</span></a>
+<a class="fold" href="Connect.dc.html" style="color: #3A3530; text-decoration: none"><span>도메인 연결</span></a>
+<a class="fold" href="Main.dc.html" style="color: #3A3530; text-decoration: none"><span>로그아웃</span></a>
+</nav>
+
+<section aria-label="메일 목록" style="flex: 1 1 340px; min-width: 0; max-width: 100%; box-sizing: border-box; display: flex; flex-direction: column; border-right: 2.5px solid #3A3530; background: #FFFFFF">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 14px 16px 8px">
+<h1 style="margin: 0; font-family: 'Gaegu', cursive; font-size: 32px; line-height: 1.1">{{folderName}}</h1>
+<span style="font-size: 13px">{{listNote}}</span>
+</div>
+<div style="position: relative; margin: 4px 12px 10px; padding: 10px 14px">
+<span class="fill" style="background: #FCF0C8; border-width: 2px; border-style: dashed"></span>
+<div style="position: relative; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; font-size: 14px">
+<span>받기 연결됨 · 보내려면 세 줄이 더 필요합니다</span>
+<a href="Connect.dc.html" style="font-family: 'Gaegu', cursive; font-size: 19px; font-weight: 700">보내기 연결</a>
+</div>
+</div>
+<div style="flex: 1; overflow-y: auto">
+<sc-for list="{{messages}}" as="m" hint-placeholder-count="4">
+<button type="button" class="row" onClick="{{m.pick}}" style="border-bottom: 2px dashed #EFE6D3">
+<sc-if value="{{m.active}}" hint-placeholder-val="{{ false }}"><span class="fill" style="background: #E6EFFB; border-width: 2px"></span></sc-if>
+<div style="display: flex; gap: 12px">
+<span class="wax" aria-hidden="true" style="width: 38px; height: 38px; flex: none; border-radius: 50%; background: {{m.color}}; border: 2px solid #3A3530; display: flex; align-items: center; justify-content: center; font-family: 'Gaegu', cursive; font-size: 20px; font-weight: 700">{{m.initial}}</span>
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+<span style="display: flex; justify-content: space-between; gap: 8px"><span style="font-size: 15px; font-weight: {{m.weight}}">{{m.from}}</span><span style="font-size: 13px; flex: none">{{m.time}}</span></span>
+<span style="font-size: 15px; font-weight: {{m.weight}}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{m.subject}}</span>
+<span style="font-size: 13px; color: #6B635A; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{m.preview}}</span>
+</span>
+</div>
+</button>
+</sc-for>
+<sc-if value="{{empty}}" hint-placeholder-val="{{ false }}">
+<p style="margin: 0; padding: 40px 16px; text-align: center; font-family: 'Gaegu', cursive; font-size: 22px">이 편지함은 비어 있습니다</p>
+</sc-if>
+</div>
+</section>
+
+<article aria-label="메일 읽기" style="flex: 999 1 420px; min-width: 0; box-sizing: border-box; padding: 24px 32px 32px; display: flex; flex-direction: column; gap: 18px; background: #FFFBF2; background-image: radial-gradient(#EFE6D3 1px, transparent 1px); background-size: 22px 22px">
+<sc-if value="{{hasOpen}}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; flex-wrap: wrap; gap: 10px">
+<a class="btn" href="#reply"><span class="fill" style="background: #FFFFFF"></span><b>답장</b></a>
+<a class="btn" href="#forward"><span class="fill" style="background: #FFFFFF"></span><b>전달</b></a>
+<a class="btn" href="#archive"><span class="fill" style="background: #FFFFFF"></span><b>보관</b></a>
+<a class="btn" href="#delete"><span class="fill" style="background: #FDE2DD"></span><b>삭제</b></a>
+</div>
+<h2 style="margin: 0; font-family: 'Gaegu', cursive; font-size: 36px; line-height: 1.2">{{open.subject}}</h2>
+<div style="display: flex; align-items: center; gap: 12px">
+<span class="wax" aria-hidden="true" style="width: 44px; height: 44px; flex: none; border-radius: 50%; background: {{open.color}}; border: 2px solid #3A3530; display: flex; align-items: center; justify-content: center; font-family: 'Gaegu', cursive; font-size: 22px; font-weight: 700">{{open.initial}}</span>
+<span style="display: flex; flex-direction: column; gap: 2px; font-size: 14px"><b style="font-size: 16px">{{open.from}}</b><span>받는 사람 admin@ducky.build · {{open.time}}</span></span>
+</div>
+<div style="position: relative; padding: 24px 26px">
+<span class="fill" style="background: #FFFFFF"></span>
+<p style="position: relative; margin: 0; font-size: 16px; line-height: 1.8; white-space: pre-line">{{open.body}}</p>
+</div>
+</sc-if>
+<sc-if value="{{noOpen}}" hint-placeholder-val="{{ false }}">
+<p style="margin: auto; font-family: 'Gaegu', cursive; font-size: 24px; text-align: center">읽을 메일을 고르세요</p>
+</sc-if>
+</article>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":860}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { folder: 'inbox', open: 'm1', read: {} }; }
+  renderVals() {
+    const mail = {
+      inbox: [
+        { id: 'm1', from: 'Jamie Park', initial: 'J', color: '#A9C8F0', time: '오전 9:12', subject: '다음 주 미팅 일정 확인 부탁드립니다', body: '안녕하세요.\n다음 주 화요일 오후 2시에 30분 정도 이야기 나눌 수 있을까요?\n가능한 시간을 알려 주시면 맞추겠습니다.\n\nJamie 드림' },
+        { id: 'm2', from: 'support@vendor.io', initial: 'S', color: '#A8D8B9', time: '오전 8:40', subject: '요청하신 견적서를 보내 드립니다', body: '요청하신 견적서를 첨부해 드립니다.\n궁금한 점은 이 메일에 답장해 주세요.' },
+        { id: 'm3', from: 'Minji Lee', initial: 'M', color: '#F9DC8C', time: '오전 7:05', subject: '새 메일 주소로 잘 받았어요', body: '새 주소로 보낸 메일이 잘 도착했네요.\n앞으로 이 주소로 연락드릴게요!' }
+      ],
+      sent: [], drafts: [], spam: [], trash: []
+    };
+    const names = { inbox: '받은편지함', sent: '보낸편지함', drafts: '임시보관함', spam: '스팸', trash: '휴지통' };
+    const list = mail[this.state.folder] || [];
+    const unread = mail.inbox.filter((m) => !this.state.read[m.id] && m.id !== this.state.open).length;
+    const open = list.find((m) => m.id === this.state.open) || null;
+    return {
+      folders: Object.keys(names).map((key) => {
+        const count = key === 'inbox' ? unread : 0;
+        const active = key === this.state.folder;
+        return { name: names[key], active, current: active ? 'page' : 'false', weight: active ? 700 : 400,
+          hasCount: count > 0, count, pick: () => this.setState({ folder: key, open: (mail[key][0] || {}).id || '' }) };
+      }),
+      folderName: names[this.state.folder],
+      listNote: list.length ? '최신순' : '',
+      messages: list.map((m) => {
+        const active = m.id === this.state.open;
+        const isRead = active || this.state.read[m.id];
+        return { ...m, preview: m.body.split('\n')[0], active, weight: isRead ? 400 : 700,
+          pick: () => this.setState({ open: m.id, read: { ...this.state.read, [this.state.open]: true, [m.id]: true } }) };
+      }),
+      empty: list.length === 0,
+      hasOpen: !!open,
+      noOpen: !open,
+      open: open || { subject: '', from: '', initial: '', color: '#FFFFFF', time: '', body: '' }
+    };
+  }
+}
+</script>
+</body>
+</html>

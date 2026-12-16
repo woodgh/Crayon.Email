@@ -262,6 +262,13 @@
         : await api<Draft>("mail/compose", "POST"),
     );
   }
+  /** 오늘 받은 메일은 시각만, 그 전은 날짜만 짧게 쓴다. */
+  function shortTime(seconds: number) {
+    const date = new Date(seconds * 1000);
+    return date.toDateString() === new Date().toDateString()
+      ? date.toLocaleTimeString(lang, {hour: "numeric", minute: "2-digit"})
+      : date.toLocaleDateString(lang, {month: "short", day: "numeric"});
+  }
   async function reply(all: boolean) {
     if (selected)
       openDraft(
@@ -323,6 +330,18 @@
     void act(refresh);
   }
   /** 바깥(사이드바)에서 새 메일 또는 폴더를 연다. */
+  /** 도메인 연결을 마친 뒤 '휴대폰·메일 앱에 추가'로 들어올 때 부른다. */
+  export function showClientSettings() {
+    return act(openClientSettings);
+  }
+  /** 위쪽 검색 막대에서 부른다. 지금 폴더에서 낱말로 찾고, 빈 낱말이면 검색을 지운다. */
+  export function search(query: string) {
+    filters = { ...emptyFilters(), query };
+    // 낱말 검색은 위쪽 막대에서 끝난다. 자세한 조건은 목록의 돋보기 단추로 연다.
+    searchOpen = false;
+    filtersOpen = false;
+    return act(applySearch);
+  }
   export function open(name: string) {
     if (name === "compose") return void act(() => compose());
     selected = null;
@@ -382,6 +401,7 @@
               onclick={() => (searchOpen = !searchOpen)}/>
             <Button variant="plain" size="small" icon="refresh" label={t("refreshMail")} disabled={busy}
               onclick={() => act(refresh)}/>
+            <Button size="small" icon="compose" iconOnCompact label={t("newMail")} disabled={busy} onclick={() => act(() => compose())}>{t("newMail")}</Button>
           </div>
           </MailHeading>
         </div>
@@ -424,11 +444,14 @@
           {#if visibleItems.length}
             <ul class="messages">
               {#each visibleItems as m (m.uid)}
+                {@const sender = m.from_name ?? m.from_address ?? t("unknownSender")}
                 <li class:selected={selected?.uid === m.uid}><MailRow
                   icon={folderIcon(folder?.name)}
-                  primary={m.subject || t("noSubject")}
-                  secondary={m.from_name ?? m.from_address ?? t("unknownSender")}
-                  time={new Date(m.internal_date * 1000).toLocaleString(lang)}
+                  avatar={sender}
+                  unread={!(m.flags & 1)}
+                  primary={sender}
+                  secondary={m.subject || t("noSubject")}
+                  time={shortTime(m.internal_date)}
                   datetime={new Date(m.internal_date * 1000).toISOString()}
                   onclick={() => act(() => openMessage(m))}/></li>
               {/each}
@@ -523,24 +546,24 @@
           </div>
           <div class="actions reader-more">
             {#if folder?.name === "Drafts"}
-              <Button size="small" variant="secondary" disabled={busy} onclick={() => act(copyImapDraft)}>{t("editDraftCopy")}</Button>
+              <Button size="small" variant="plain" disabled={busy} onclick={() => act(copyImapDraft)}>{t("editDraftCopy")}</Button>
             {/if}
-            <Button size="small" variant="secondary" disabled={busy} onclick={() => act(() => reply(true))}>{t("replyAllMail")}</Button>
-            <Button size="small" variant="secondary" disabled={busy || text === null} onclick={() => act(() => forward())}>{t("forwardText")}</Button>
+            <Button size="small" variant="plain" disabled={busy} onclick={() => act(() => reply(true))}>{t("replyAllMail")}</Button>
+            <Button size="small" variant="plain" disabled={busy || text === null} onclick={() => act(() => forward())}>{t("forwardText")}</Button>
             {#if attachments.length}
-              <Button size="small" variant="secondary" disabled={busy} onclick={() => act(() => forward(true))}>{t("forwardFiles")}</Button>
+              <Button size="small" variant="plain" disabled={busy} onclick={() => act(() => forward(true))}>{t("forwardFiles")}</Button>
             {/if}
-            <Button size="small" variant="secondary" disabled={busy} onclick={() => act(() => flag(selected!, "read", !(selected!.flags & 1)))}>
+            <Button size="small" variant="plain" disabled={busy} onclick={() => act(() => flag(selected!, "read", !(selected!.flags & 1)))}>
               {t(selected.flags & 1 ? "markUnread" : "markRead")}
             </Button>
-            <Button size="small" variant="secondary" disabled={busy} onclick={() => act(() => flag(selected!, "flagged", !(selected!.flags & 4)))}>
+            <Button size="small" variant="plain" disabled={busy} onclick={() => act(() => flag(selected!, "flagged", !(selected!.flags & 4)))}>
               {t(selected.flags & 4 ? "unflag" : "flag")}
             </Button>
-            <Button size="small" variant="secondary" disabled={busy} onclick={() => act(() => fileMessage("classification"))}>
+            <Button size="small" variant="plain" disabled={busy} onclick={() => act(() => fileMessage("classification"))}>
               {t(folder?.name === "Spam" ? "notSpam" : "reportSpam")}
             </Button>
             {#if folder?.name !== "Archive"}
-              <Button size="small" variant="secondary" disabled={busy} onclick={() => act(() => fileMessage("archive"))}>{t("archiveMessage")}</Button>
+              <Button size="small" variant="plain" disabled={busy} onclick={() => act(() => fileMessage("archive"))}>{t("archiveMessage")}</Button>
             {/if}
             <Dropdown
               size="small"
@@ -558,8 +581,8 @@
               disabled={busy}
               change={(v) => (destination = v)}
             />
-            <Button size="small" variant="secondary" disabled={busy || !destination} onclick={() => act(() => transfer("move"))}>{t("moveMail")}</Button>
-            <Button size="small" variant="secondary" disabled={busy || !destination} onclick={() => act(() => transfer("copy"))}>{t("copyMail")}</Button>
+            <Button size="small" variant="plain" disabled={busy || !destination} onclick={() => act(() => transfer("move"))}>{t("moveMail")}</Button>
+            <Button size="small" variant="plain" disabled={busy || !destination} onclick={() => act(() => transfer("copy"))}>{t("copyMail")}</Button>
             <a href={"/api/" + path + "/" + selected.uid + "/original"} download="message.eml">{t("downloadMail")}</a>
           </div>
         {/if}

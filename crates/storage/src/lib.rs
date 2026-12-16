@@ -721,11 +721,17 @@ impl LocalStore {
             if version < 78 {
                 tx.execute_batch(include_str!("../../../migrations/0078_cancelled_notice.sql"))?;
             }
+            if version < 79 && !tx.query_row("SELECT EXISTS(SELECT 1 FROM pragma_table_info('domain_dns') WHERE name='rsa_public')", [], |row| row.get::<_, bool>(0))? {
+                tx.execute_batch(include_str!("../../../migrations/0079_rsa_dkim.sql"))?;
+            }
             tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
             tx.commit()?;
         }
         validate_database(&db, DatabaseCheck::Quick)?;
         validate_metadata(&db, SCHEMA_VERSION)?;
+        if Db(&db, &directory.path).backfill_rsa_keys().is_err() {
+            tracing::warn!("RSA DKIM keys for older domains were not created; they still sign with Ed25519");
+        }
         let cleanup_guard = backup::originals_lock(&directory.path)?;
         cleanup_guard.lock()?;
         let health = inspect(&db, &directory.path, true)?;

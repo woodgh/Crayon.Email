@@ -437,15 +437,22 @@ fn snapshot(source: &Path, destination: &Path, kind: SnapshotKind<'_>) -> Startu
     drop(guard);
     if matches!(kind, SnapshotKind::Scoped(_)) {
         // Only a selected domain with a published DKIM key carries a signing identity.
-        let mut stmt = db.prepare("SELECT name FROM domains JOIN domain_dns ON domain=domains.id WHERE dkim_public IS NOT NULL")?;
-        for name in stmt.query_map([], |r| r.get::<_, String>(0))? {
-            let relative = Path::new("keys").join(super::dkim::key_name(&name?));
-            directory(&root.join("keys"))?;
-            let source = root.join(&relative);
-            regular(&source)?;
-            let mut file = private_file(&target.join(&relative))?;
-            io::copy(&mut File::open(source)?, &mut file)?;
-            file.sync_all()?;
+        let mut stmt = db.prepare("SELECT name,rsa_public IS NOT NULL FROM domains JOIN domain_dns ON domain=domains.id WHERE dkim_public IS NOT NULL")?;
+        for row in stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, bool>(1)?)))? {
+            let (name, rsa) = row?;
+            let mut files = vec![super::dkim::key_name(&name)];
+            if rsa {
+                files.push(super::dkim::rsa_key_name(&name));
+            }
+            for key in files {
+                let relative = Path::new("keys").join(key);
+                directory(&root.join("keys"))?;
+                let source = root.join(&relative);
+                regular(&source)?;
+                let mut file = private_file(&target.join(&relative))?;
+                io::copy(&mut File::open(source)?, &mut file)?;
+                file.sync_all()?;
+            }
         }
         visit_identities(&db, target, None, &mut sum)?;
         sync_directory(&target.join("keys"))?;

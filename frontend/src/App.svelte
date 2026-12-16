@@ -29,6 +29,7 @@
   import DesignIcon, { type IconName } from "./design/DesignIcon.svelte";
   import AuditLog, {readAudit,type AuditPage} from "./pages/AuditLog.svelte";
   import Overview from "./pages/Overview.svelte";
+  import ForwardPage from "./pages/ForwardPage.svelte";
   import SystemStatus from "./pages/SystemStatus.svelte";
 
   import SenderRules, {readRules, thresholdPath, type RulePage} from "./domains/SenderRules.svelte";
@@ -39,6 +40,7 @@
   import DomainSection from "./domains/DomainSection.svelte";
   import DomainNameField from "./domains/DomainNameField.svelte";
   import DomainWizard from "./domains/DomainWizard.svelte";
+  import ReceiveBanner from "./domains/ReceiveBanner.svelte";
   import DomainOverview from "./domains/DomainOverview.svelte";
   import DomainSearch from "./domains/DomainSearch.svelte";
   import DomainHeader from "./domains/DomainHeader.svelte";
@@ -117,6 +119,7 @@
     | "account"
     | "contacts"
     | "mailbox"
+    | "forward"
     | "failed";
   let currentTitle=$state("");
   setPageTitle({placement:()=>!roles?"page":screen==="domainDetail"?"section":"header",show:title=>currentTitle=title});
@@ -355,6 +358,9 @@
     }
     if (page && await restorePage(page)) return;
     if (roles?.server_admin) screen = "overview";
+    else if (forwardCode && roles?.has_mailbox) screen = "forward";
+    else if (customer && roles?.has_mailbox) screen = "forward";
+    else if (roles?.has_mailbox) screen = "mailbox";
     else if (roles?.domain_admin || roles?.tenant) screen = "overview";
     else screen = "mailbox";
   }
@@ -370,12 +376,19 @@
     go("login");
   }
   let setupRequired = $state(false);
+  /** 전달 확인 링크의 코드. 로그인 전이면 로그인한 뒤 전달 화면에서 쓴다. */
+  let forwardCode = $state("");
   async function initialize() {
     screen = "loading";
     // SSO가 실패하면 서버가 /?sso_error=코드 로 돌려보낸다. 알림으로 보이고 주소에서는 지운다.
     const ssoError = new URLSearchParams(location.search).get("sso_error");
     const signedIn = new URLSearchParams(location.search).get("signed_in") === "1";
-    if (ssoError || signedIn) history.replaceState(null, "", location.pathname);
+    // Domain Connect 승인 뒤 /?connected=도메인ID 로 돌아오면 그 도메인의 연결 창을 열어 레코드를 다시 확인한다.
+    const connected = Number(new URLSearchParams(location.search).get("connected")) || 0;
+    // 전달 확인 메일의 링크(/?forward-code=코드)로 들어오면 로그인 뒤 전달 화면에서 확인한다.
+    const forwardLink = new URLSearchParams(location.search).get("forward-code") ?? "";
+    if (/^[0-9a-f]{64}$/i.test(forwardLink)) forwardCode = forwardLink;
+    if (ssoError || signedIn || connected || forwardLink) history.replaceState(null, "", location.pathname);
     const setup = await api<{
       setup_required: boolean;
       default_locale: string;
@@ -391,13 +404,22 @@
       return;
     }
     const savedPage: PageLocation | null = history.state?.mailPage;
-    if ((savedPage || signedIn) && !ssoError && !setupRequired) {
+    if ((savedPage || signedIn || connected || forwardCode) && !ssoError && !setupRequired) {
       try {
-        await enter(savedPage ?? undefined);
+        if (connected) dnsSetupDomain = connected;
+        await enter(connected ? { screen: "domainDetail", domainId: connected } : savedPage ?? undefined);
+        if (forwardCode && roles?.has_mailbox) go("forward");
         return;
       } catch (e) {
-        if (!(e instanceof ApiError && e.status === 401)) throw e;
+        if (!(e instanceof ApiError && e.status === 401)) {
+          // 다른 계정의 도메인이거나 지워진 도메인이면 연결 창 없이 평소처럼 들어간다.
+          if (!connected) throw e;
+          dnsSetupDomain = null;
+          await enter(savedPage ?? undefined);
+          return;
+        }
         roles = null;
+        dnsSetupDomain = null;
       }
     }
     screen = ssoError ? "login" : "landing";
@@ -515,7 +537,8 @@
     domains: ["domains", "domainDetail", "domain", "account", "accounts", "allAccounts", "domainTraffic", "administrators", "aliases", "dns", "limits", "senderRules"],
   };
   let mailDomain = $state("");
-  const domainMail = $derived(!!(roles?.server_admin || roles?.tenant));
+  /** 서버 관리자와 자기 메일함이 없는 도메인 소유자는 도메인 전체 보관함을, 메일함이 있으면 자기 메일함을 연다. */
+  const domainMail = $derived(!!(roles?.server_admin || (roles?.tenant && !roles?.has_mailbox)));
   const scopeValue = $derived(screen === "mailbox" && domainMail ? mailDomain : selected ? String(selected.id) : "");
   const needsDomain = $derived(managesDomains && !scopeValue);
   const mailboxNeedsDomain = $derived(needsDomain && (domainMail || !roles?.has_mailbox));
@@ -542,18 +565,27 @@
     }).catch(() => { if (current) contactLoadFailed = true; });
     return () => { current = false; };
   });
+  /** 가입한 고객: 메일 쓰는 데 필요한 것만 위에 두고, 나머지 관리 화면은 '더 보기' 아래로 모은다. */
+  // 가입한 고객(tenant)은 자기 도메인의 관리자이기도 하다. 관리자가 권한만 준 도메인 관리자는 tenant가 아니다.
+  const customer = $derived(!!roles?.tenant && !roles.server_admin);
+  const moreIds = ["mailbox", "contacts", "spam", "queue", "audit"] as const;
   const navItems = $derived(
     ((roles?.server_admin ? ["overview", "domainOverview", "accounts", "dns", "mailbox", "contacts", "spam", "queue", "audit", "users", "storage", "applications", "system"]
+      : customer ? ["overview", "forward", "connect", "accounts", "more"]
       : roles?.tenant || roles?.domain_admin ? ["overview", "domainOverview", "accounts", "mailbox", "contacts", "spam", "queue", "audit"]
-      : roles ? ["overview", "mailbox", "contacts", "spam", "queue", "audit"] : []) as (Section | "domainOverview" | "accounts" | "dns" | "limits" | "mailbox")[])
+      : roles ? ["overview", "mailbox", "contacts", "spam", "queue", "audit"] : []) as (Section | "domainOverview" | "accounts" | "dns" | "limits" | "mailbox" | "connect" | "more" | "forward")[])
       .map((id) => ({
         id,
         dividerAfter: id === "audit" && !!roles?.server_admin,
-        icon: id === "users" ? "accounts" as const : id === "storage" ? "limits" as const : id === "domainOverview" ? "overview" as const : id === "spam" ? "rules" as const : id === "system" ? "monitor" as const : id as IconName,
+        icon: id === "users" ? "accounts" as const : id === "storage" ? "limits" as const : id === "domainOverview" ? "overview" as const : id === "spam" ? "rules" as const : id === "system" ? "monitor" as const
+          : id === "connect" ? "dns" as const : id === "more" ? "more" as const : id === "forward" ? "send" as const : id as IconName,
         text: t(
           id === "overview" ? "dashboardMenu"
             : id === "storage" ? "storageMenu"
-            : id === "accounts" ? "accounts"
+            : id === "accounts" ? (customer ? "mailAddresses" : "accounts")
+            : id === "connect" ? "connectDomain"
+            : id === "forward" ? "forwardMenu"
+            : id === "more" ? "moreMenu"
             : id === "mailbox" ? "mailbox"
             : id === "spam" ? "spamMenu"
             : id === "queue" ? "mailQueue"
@@ -562,10 +594,17 @@
             : id,
         ),
         disabledHint: (needsDomain || (id === "contacts" && !selected)) ? t("selectDomainHint") : undefined,
-        disabled: id === "contacts" ? !selected : id === "mailbox" ? mailboxNeedsDomain : needsDomain && (id === "domainOverview" || id === "accounts" || id === "dns"),
-        children: id === "mailbox" && (domainMail || !roles?.client_mail_only) && !mailboxNeedsDomain && (domainMail || roles?.has_mailbox) ? mailTree : id === "contacts" && contactTree.length ? [{ id: "contacts:", icon: "contacts" as IconName, text: t("allContacts") }, ...contactTree] : undefined,
+        disabled: id === "contacts" ? !selected : id === "mailbox" ? mailboxNeedsDomain : id === "forward" ? !roles?.has_mailbox : needsDomain && (id === "domainOverview" || id === "accounts" || id === "dns" || id === "connect"),
+        children: id === "more" ? moreItems : id === "mailbox" && (domainMail || !roles?.client_mail_only) && !mailboxNeedsDomain && (domainMail || roles?.has_mailbox) ? mailTree : id === "contacts" && contactTree.length ? [{ id: "contacts:", icon: "contacts" as IconName, text: t("allContacts") }, ...contactTree] : undefined,
       })),
   );
+  const moreItems = $derived(moreIds.map((id) => ({
+    id,
+    icon: (id === "spam" ? "rules" : id) as IconName,
+    text: t(id === "spam" ? "spamMenu" : id === "queue" ? "mailQueue" : id === "audit" ? "auditLogMenu" : id === "mailbox" ? "webMailbox" : id),
+    disabled: id === "contacts" ? !selected : id === "mailbox" && mailboxNeedsDomain,
+    disabledHint: id === "contacts" && !selected ? t("selectDomainHint") : undefined,
+  })));
   /** 사이드바 '메일함' 아래 줄. 서버 관리자는 전체 계정 아웃룩 메일함 폴더, 일반 사용자는 본인 메일함 기본 폴더를 보여 준다. */
   const mailTree = $derived([
     { id: "mailbox:compose", icon: "compose" as IconName, text: t("newMail") },
@@ -585,6 +624,7 @@
   let mailInitial = $state<string>();
   let adminMailbox = $state<ReturnType<typeof AdminMailbox>>();
   let userMailbox = $state<ReturnType<typeof Mailbox>>();
+  let topQuery = $state("");
   const railActions = $derived(roles ? [
     ...(roles.has_mailbox ? [{ id: "rules", icon: "rules" as IconName, text: t("personalSenderRules") }] : []),
     { id: "signOut", icon: "signOut" as IconName, text: t("signOut") },
@@ -594,7 +634,11 @@
       sectionScreens[key].includes(screen) && !(key === "domains" && screen === "senderRules" && !selected)) ?? null,
   );
   const railCurrent = $derived(
-    screen === "contacts" && contactTree.length ? "contacts:" + activeGroup : screen === "mailbox" ? (mailTree.some((m) => m.id === "mailbox:" + mailView) ? "mailbox:" + mailView : "mailbox")
+    screen === "forward" ? "forward"
+      : customer && screen === "mailbox" ? "mailbox"
+      : customer && screen === "contacts" ? "contacts"
+      : customer && screen === "domainDetail" ? "connect"
+      : screen === "contacts" && contactTree.length ? "contacts:" + activeGroup : screen === "mailbox" ? (mailTree.some((m) => m.id === "mailbox:" + mailView) ? "mailbox:" + mailView : "mailbox")
       : screen === "accounts" || screen === "allAccounts" || screen === "account" ? "accounts"
       : screen === "domainDetail" ? "domainOverview"
       : screen === "limits" && (!limitsView || limitsView.domain) ? "limits"
@@ -661,6 +705,13 @@
     }
     if (id === "domainOverview") {
       backToDomain();
+      return;
+    }
+    if (id === "more") return;
+    if (id === "forward") { if (roles?.has_mailbox) go("forward"); return; }
+    if (id === "connect") {
+      // 도메인 화면을 열고 그 위에 연결 창(받기 → 보내기)을 띄운다.
+      if (selected) { dnsSetupDomain = selected.id; backToDomain(); }
       return;
     }
     if (id === "limits" && roles?.server_admin) {
@@ -737,13 +788,22 @@
     {value: "accountSecurityMenu", icon: "accounts", key: "accountSecurityMenu"},
     {value: "subscription", icon: "limits", key: "subscriptionMenu"},
   ];
-  const accountOptions = $derived(accountItems
-    .filter(item => item.value !== "subscription" || (roles && !roles.server_admin))
-    .map(item => ({...item, name: t(item.key)})));
+  // 자기 메일함이 있으면 '메일 앱 연결 설정'(휴대폰·메일 앱에 추가)을 계정 메뉴에서 바로 연다.
+  const accountOptions = $derived([
+    ...accountItems.filter(item => item.value !== "subscription" || (roles && !roles.server_admin)),
+    ...(roles?.has_mailbox && !domainMail ? [{value: "mailApps" as const, icon: "connections" as IconName, key: "clientSettings"}] : []),
+  ].map(item => ({...item, name: t(item.key)})));
   let accountDialog = $state<Dialog>();
   let accountSetting = $state<AccountSetting>("general");
   function openAccountSetting(value: string) {
-    const item = accountOptions.find(item => item.value === value);
+    if (value === "mailApps") {
+      void act(async () => {
+        if (screen !== "mailbox") { go("mailbox"); await tick(); }
+        await userMailbox?.showClientSettings();
+      });
+      return;
+    }
+    const item = accountItems.find(item => item.value === value);
     if (item) {
       error = "";
       accountSetting = item.value;
@@ -858,7 +918,7 @@
 <div class="shell" class:bare={!roles}>
   {#if roles}
     <SideBar
-      brand="Crayon Email"
+      brand="crayon.email"
       leading={navItems.filter((i) => i.id === "overview")}
       items={navItems.filter((i) => i.id !== "overview")}
       actions={railActions}
@@ -882,6 +942,12 @@
         <span class="sidebar-launcher"><Button variant="plain" size="small" icon="sidebar"
           label={t("expandSidebar")} expanded={false} onclick={() => (sidebarOpen = true)} /></span>
         {/if}
+          {#if screen === "mailbox" && roles.has_mailbox && !domainMail}
+            <form class="top-search" role="search" onsubmit={(event) => { event.preventDefault(); void userMailbox?.search(topQuery); }}>
+              <Field label={t("searchMail")} hideLabel placeholder={t("searchMail")} leadingIcon="search" type="search"
+                bind:value={topQuery} required={false} disabled={busy || composing}/>
+            </form>
+          {/if}
           <Dropdown variant="quiet" icon="accounts" size="small" menuAlign="end"
             options={accountOptions}
             selected="" displayValue={accountLabel} label={accountLabel} disabled={busy || composing}
@@ -896,7 +962,10 @@
             <nav aria-label={t("accountMenu")}>
               {#each accountOptions as item (item.value)}
                 <Button variant="plain" icon={item.icon} label={item.name} pressed={accountSetting === item.value}
-                  onclick={() => { accountSetting = item.value; error = ""; }} disabled={busy}>{item.name}</Button>
+                  onclick={() => {
+                    if (item.value === "mailApps") { accountDialog?.close(); openAccountSetting(item.value); return; }
+                    accountSetting = item.value; error = "";
+                  }} disabled={busy}>{item.name}</Button>
               {/each}
             </nav>
             {#key accountSetting}
@@ -920,7 +989,7 @@
           <Button variant="secondary" size="small" icon="mailbox" iconOnCompact showDesktopIcon label={t("addContactEmail")} onclick={() => contactsPage?.openAdd()}>{t("addContactEmail")}</Button>
         </ButtonGroup>
       {/snippet}
-      {#if selected && ((domainHeader && screen !== "limits") || screen === "queue" || screen === "mailbox" || screen === "contacts")}<DomainHeader {act} domain={selected} description={(selectedSummary ?? scopeDomains.find(domain => domain.id === selected?.id))?.description}
+      {#if selected && ((domainHeader && screen !== "limits") || screen === "queue" || screen === "contacts")}<DomainHeader {act} domain={selected} description={(selectedSummary ?? scopeDomains.find(domain => domain.id === selected?.id))?.description}
           action={screen === "contacts" ? addContactButton : undefined}
           createAccount={screen === "accounts" || screen === "account" ? () => go("account") : undefined}
           {t} disabled={busy}/>{/if}
@@ -1012,12 +1081,12 @@
       {:else if screen === "landing"}
         <Landing {t} login={() => openLandingAction("login")} signup={() => openLandingAction("signup")}/>
       {:else if screen === "login"}
-        <AuthPanel icon="signIn" title={t("signIn")}
+        <AuthPanel brand="crayon.email" icon="signIn" title={t("signIn")}
           notice={passwordChanged ? t("securityChanged") : undefined} error={error ? t(error) : undefined}>
           {@render credentialForm()}
         </AuthPanel>
       {:else if screen === "invite"}
-        <AuthPanel title={t("accountStep")} description={t("inviteAccept")} error={error ? t(error) : undefined}>
+        <AuthPanel brand="crayon.email" title={t("accountStep")} description={t("inviteAccept")} error={error ? t(error) : undefined}>
           <form onsubmit={event => { event.preventDefault(); void act(acceptInvite); }}>
             <Field label={t("domainName")} value={inviteDomain} readOnly required={false}/>
             <Field label={t("localPart")} bind:value={name} disabled={busy}/>
@@ -1027,7 +1096,7 @@
           </form>
         </AuthPanel>
       {:else if screen === "signup"}
-        <AuthPanel icon="accounts" title={t("signupLink")}
+        <AuthPanel brand="crayon.email" icon="accounts" title={t("signupLink")}
           error={error ? t(error) : undefined}>
           <SignUpForm {t} {busy} {act} back={() => { error = ""; screen = "login"; }}
             done={async (name, secret) => {
@@ -1155,7 +1224,11 @@
           {:else if managesDomains}<p class="hint">{t("personalMailboxPickDomain")}</p>
           {:else}<p>{t("noPersonalMailbox")}</p>{/if}
         </div>
+      {:else if screen==="forward" && roles}
+        <PageTitle icon="send" title={t("forwardMenu")}/>
+        <ForwardPage {t} code={forwardCode} used={() => forwardCode = ""}/>
       {:else if screen==="overview" && roles}
+        {#if selected && !roles.server_admin}{#key selected.id}<ReceiveBanner domain={selected.id} {t}/>{/key}{/if}
         <Overview {t} {lang} expired={()=>{roles=null;go("login")}}/>
       {:else if screen==="contacts" && roles && selected}
         <PageTitle icon="contacts" title={contactTree.find(item => item.id === "contacts:" + activeGroup)?.text ?? t("contacts")}/>
@@ -1214,10 +1287,19 @@
 </div>
 
 {#if wizard && addsDomains}
-  <DomainWizard {t} initialLogin={scopeDomainsLoaded && !scopeDomains.length && !roles?.has_mailbox ? roles?.login : undefined} close={domain => {
+  <DomainWizard {t} initialLogin={scopeDomainsLoaded && !scopeDomains.length && !roles?.has_mailbox ? roles?.login : undefined} close={(domain, next) => {
       wizard = false;
       if (!domain) return;
-      dnsSetupDomain = domain.id;
+      if (next) {
+        selected = domain;
+        mailDomain = String(domain.id);
+        void act(async () => {
+          roles = await api("session");
+          // 받기가 연결되면 기본은 받은 메일을 쓰던 메일함으로 보낼 곳을 정하는 화면이다.
+          go(next === "forward" && roles?.has_mailbox ? "forward" : "mailbox");
+        });
+        return;
+      }
       selected = domain;
       if (screen === "mailbox" && domainMail) mailDomain = String(domain.id);
       void act(async () => {
@@ -1228,7 +1310,9 @@
 {/if}
 
 <style>
-  .account-bar { --dropdown-min-width: max-content; }
+  .account-bar { --dropdown-min-width: max-content; gap: var(--space-sm); }
+  .top-search { flex: 1 1 auto; max-width: var(--breakpoint-regular); margin-inline-end: auto; }
+  .account-bar .sidebar-launcher + .top-search { margin-inline-start: 0; }
   .account-settings { min-height: 0; grid-template-rows: minmax(0, 1fr); display: grid; grid-template-columns: 10rem minmax(0, 1fr); gap: var(--space-md); }
   .account-settings nav { overflow-y: auto; display: grid; align-content: start; gap: var(--space-xs); border-inline-end: var(--size-border) solid var(--color-divider); padding-inline-end: var(--space-sm); }
   .account-settings nav :global(button) { justify-content: flex-start; }

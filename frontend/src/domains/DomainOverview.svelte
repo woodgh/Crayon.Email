@@ -31,7 +31,7 @@
       {#if !domain.active}<Badge tone="danger">{t("inactive")}</Badge>{/if}
     {/snippet}
     {#key domain.id}
-      <CloudflareConnect {startDns} {t} domain={domain.id}/>
+      <CloudflareConnect name={domain.name} {startDns} {t} domain={domain.id}/>
       <DomainProfileForm {lang} {domain} {t} {busy} {act} {saved}/>
     {/key}
 

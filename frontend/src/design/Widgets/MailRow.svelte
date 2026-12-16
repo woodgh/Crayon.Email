@@ -8,6 +8,8 @@
     time,
     datetime,
     onclick,
+    avatar,
+    unread = false,
   }: {
     icon: IconName;
     /** 굵은 첫 줄(주소 등). */
@@ -20,12 +22,19 @@
     datetime: string;
     /** 있으면 줄 전체가 단추가 되고 오른쪽에 열기 화살표가 붙는다. */
     onclick?: () => void;
+    /** 있으면 아이콘 대신 이 이름의 첫 글자를 크레용 동그라미로 그린다(보낸 사람 등). */
+    avatar?: string;
+    /** 읽지 않은 메일: 글을 굵게 쓴다. */
+    unread?: boolean;
   } = $props();
+  const tones = ["blue", "green", "yellow", "coral", "lavender"];
+  const initial = $derived((avatar?.trim()[0] ?? "?").toUpperCase());
+  const tone = $derived(tones[[...(avatar ?? "")].reduce((sum, c) => sum + c.codePointAt(0)!, 0) % tones.length]);
 </script>
 
 {#snippet body()}
-  <span class="mark"><Icon name={icon} /></span>
-  <span class="text">
+  {#if avatar}<span class="avatar {tone}" aria-hidden="true">{initial}</span>{:else}<span class="mark"><Icon name={icon} /></span>{/if}
+  <span class="text" class:unread class:person={!!avatar}>
     <strong>{primary}</strong>
     <span class="secondary">{secondary}</span>
   </span>
@@ -70,6 +79,27 @@
     gap: var(--space-xs);
     min-width: 0;
   }
+  .avatar {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--space-xxl);
+    height: var(--space-xxl);
+    border: var(--size-rim) solid var(--color-border-strong);
+    border-radius: var(--radius-full);
+    font-family: var(--font-hand);
+    font-weight: var(--text-body-bold-weight);
+    font-size: var(--text-title-size);
+  }
+  .avatar.blue { background: var(--color-crayon-blue); }
+  .avatar.green { background: var(--color-crayon-green); }
+  .avatar.yellow { background: var(--color-crayon-yellow); }
+  .avatar.coral { background: var(--color-crayon-coral); }
+  .avatar.lavender { background: var(--color-crayon-lavender); }
+  /* 보낸 사람 줄: 읽은 메일은 보통 굵기, 제목은 본문 크기로 쓴다. */
+  .person:not(.unread) strong { font-weight: var(--text-body-weight); }
+  .person .secondary { color: var(--color-text); font-size: var(--text-body-size); line-height: var(--text-body-line); }
+  .unread .secondary { font-weight: var(--text-body-bold-weight); }
   .text > * {
     overflow: hidden;
     text-overflow: ellipsis;
@@ -95,6 +125,7 @@
       grid-template-columns: minmax(0, 1fr) auto;
     }
     .mark,
+    .avatar,
     .open {
       display: none;
     }

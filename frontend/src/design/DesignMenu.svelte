@@ -105,7 +105,7 @@
     overflow-y: auto;
     padding: var(--menu-padding);
     border: var(--size-rim) solid transparent;
-    border-radius: var(--menu-radius);
+    border-radius: var(--hand-radius-card);
     background: var(--glass-fill);
     color: var(--menu-foreground);
     box-shadow: var(--glass-shadow), var(--menu-shadow);

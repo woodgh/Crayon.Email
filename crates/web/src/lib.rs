@@ -503,6 +503,10 @@ pub async fn serve_configured<S: Store>(
             "/api/mail/client-settings",
             get(client_settings::settings::<S>),
         )
+        .route(
+            "/api/mail/apple-profile",
+            get(client_settings::apple::<S>),
+        )
         .layer(axum::Extension(cert.clone()))
         .merge(mailbox::routes::<S>().merge(drafts::routes::<S>()).route_layer(
             middleware::from_fn_with_state(core.clone(), personal_web_mail::<S>),

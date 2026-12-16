@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>crayon.email 가입</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Gaegu:wght@400;700&family=Gowun+Dodum&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#FFFBF2}
+a{color:#2F5E9E}a:hover{color:#1F4577}
+.wax{filter:url(#wax)}
+.frame{position:absolute;inset:0;border:2.5px solid #3A3530;border-radius:255px 14px 225px 14px/14px 225px 14px 255px;filter:url(#wax);pointer-events:none}
+.btn{position:relative;display:flex;align-items:center;justify-content:center;gap:8px;min-height:52px;padding:8px 24px;font-family:'Gaegu',cursive;font-size:23px;font-weight:700;color:#3A3530;text-decoration:none}
+.fill{position:absolute;inset:0;border:2.5px solid #3A3530;border-radius:255px 14px 225px 14px/14px 225px 14px 255px;filter:url(#wax);z-index:0}
+.btn>b,.btn>svg{position:relative}
+.field{position:relative;display:flex;align-items:center;min-height:48px;background:#FFFFFF}
+.field input{position:relative;flex:1;min-width:0;height:46px;padding:0 14px;border:0;background:transparent;font:inherit;font-size:16px;color:#3A3530}
+.field input:focus{outline:3px solid #A9C8F0;outline-offset:3px;border-radius:8px}
+</style>
+</helmet>
+<div style="font-family: 'Gowun Dodum', 'Apple SD Gothic Neo', sans-serif; color: #3A3530; background: #FFFBF2; background-image: radial-gradient(#EFE6D3 1px, transparent 1px); background-size: 22px 22px; min-height: 860px; display: flex; flex-direction: column">
+<svg width="0" height="0" style="position: absolute" aria-hidden="true"><filter id="wax"><feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="2" result="n"></feTurbulence><feDisplacementMap in="SourceGraphic" in2="n" scale="3.5"></feDisplacementMap></filter></svg>
+<div style="padding: 20px 24px">
+<a href="Main.dc.html" aria-label="crayon.email 홈" style="display: inline-flex; align-items: center; gap: 10px; color: #3A3530; text-decoration: none">
+<svg class="wax" aria-hidden="true" width="36" height="36" viewBox="0 0 40 40"><g transform="rotate(-38 20 20)"><rect x="14" y="4" width="12" height="25" rx="2" fill="#F2A79C" stroke="#3A3530" stroke-width="2"></rect><path d="M14 10h12M14 22h12" stroke="#3A3530" stroke-width="2"></path><path d="M14 29h12l-6 8z" fill="#FBE3D6" stroke="#3A3530" stroke-width="2" stroke-linejoin="round"></path></g></svg>
+<span style="font-family: 'Gaegu', cursive; font-size: 28px; font-weight: 700">crayon<span style="color: #E0786C">.</span>email</span>
+</a>
+</div>
+<main style="flex: 1; display: flex; justify-content: center; padding: 32px 16px 64px">
+<div style="width: 100%; max-width: 440px; position: relative; padding: 36px 32px; box-sizing: border-box; transform: rotate(-0.6deg)">
+<span class="fill" style="background: #FFFFFF"></span>
+<div style="position: relative; display: flex; flex-direction: column; gap: 20px">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<h1 style="margin: 0; font-family: 'Gaegu', cursive; font-size: 44px; line-height: 1.1">계정 만들기</h1>
+<p style="margin: 0; font-size: 16px; line-height: 1.7">아이디와 비밀번호만 있으면 됩니다. 도메인은 가입한 뒤 등록합니다.</p>
+</div>
+<label style="display: flex; flex-direction: column; gap: 6px; font-family: 'Gaegu', cursive; font-size: 21px; font-weight: 700">아이디
+<span class="field"><span class="frame"></span><input value="{{login}}" onInput="{{setLogin}}" autocomplete="username"></span>
+<span style="font-family: 'Gowun Dodum', sans-serif; font-size: 14px; font-weight: 400">로그인할 때 쓰는 이름입니다.</span>
+</label>
+<label style="display: flex; flex-direction: column; gap: 6px; font-family: 'Gaegu', cursive; font-size: 21px; font-weight: 700">비밀번호
+<span class="field"><span class="frame"></span><input type="password" value="{{password}}" onInput="{{setPassword}}" autocomplete="new-password"></span>
+<span style="display: flex; align-items: center; gap: 6px; font-family: 'Gowun Dodum', sans-serif; font-size: 14px; font-weight: 400; color: {{hintColor}}">
+<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="{{hintIcon}}"></path></svg>12자 이상 ({{count}}/12)</span>
+</label>
+<a class="btn" href="AddDomain.dc.html"><span class="fill" style="background: #A9C8F0"></span><b>가입하고 시작하기</b></a>
+<div style="display: flex; align-items: center; gap: 12px; font-family: 'Gaegu', cursive; font-size: 19px"><span style="flex: 1; border-top: 2px dashed #E6DCCF"></span>또는<span style="flex: 1; border-top: 2px dashed #E6DCCF"></span></div>
+<a class="btn" href="AddDomain.dc.html" style="font-size: 21px"><span class="fill" style="background: #FFFFFF"></span>
+<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="11" rx="2"></rect><path d="M8 10V7a4 4 0 0 1 8 0v3"></path></svg><b>회사 SSO로 계속하기</b></a>
+<p style="margin: 0; font-size: 15px; text-align: center">이미 계정이 있으신가요? <a href="AddDomain.dc.html">로그인</a></p>
+</div>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":860}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { login: 'ducky', password: 'ducky-mail-2026' }; }
+  renderVals() {
+    const count = this.state.password.length;
+    const ok = count >= 12;
+    return {
+      login: this.state.login,
+      password: this.state.password,
+      count: Math.min(count, 99),
+      hintColor: ok ? '#24603A' : '#6B635A',
+      hintIcon: ok ? 'M20 6 9 17l-5-5' : 'M12 8v4m0 4h.01',
+      setLogin: (e) => this.setState({ login: e.target.value }),
+      setPassword: (e) => this.setState({ password: e.target.value })
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -52,6 +52,12 @@
   <PageTitle title={t("clientSettings")}/>
   <p>{t("username")} · <code>{settings.email}</code></p>
   <p>{authHelp}</p>
+  <!-- 설정 파일은 다른 기기에서 닿는 서버 주소로만 만든다(이 컴퓨터 전용 주소뿐이면 서버가 거절한다). -->
+  {#if settings.imap.some(row => !row.local_host) && settings.submission.some(row => !row.local_host)}
+    <h2>{t("clientAppleProfile")}</h2>
+    <p>{t("clientAppleHelp")}</p>
+    <Button icon="download" onclick={() => location.assign("/api/mail/apple-profile")}>{t("clientAppleProfile")}</Button>
+  {/if}
   {#each services as service}
     <h2>{t(service)}</h2>
     {#each settings[service] as row}

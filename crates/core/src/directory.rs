@@ -122,7 +122,7 @@ impl<S: Store> MailCore<S> {
                 db.set_dns_settings(id, &super::DnsSettings {
                     hostname: "mail.crayon.email".into(), ipv4: None, ipv6: None, ipv6_confirmed: false,
                 })?;
-                db.dkim_record(id, true)?;
+                db.dkim_records(id, true)?;
             }
             Ok(tenant)
         })

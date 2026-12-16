@@ -49,7 +49,11 @@
   }
   let composing=$state(false), submitted=$state(false);
   import BodyFrame from "./MailBodyFrame.svelte";
-  type Entry={uid:number;mailbox:number;address:string;date:number;bytes:number};
+  type Entry={uid:number;mailbox:number;address:string;date:number;bytes:number;subject?:string|null;from_name?:string|null;from_address?:string|null};
+  /** 목록·읽기 창에 쓸 보낸 사람(받은 쪽 폴더) 또는 메일 계정 주소. */
+  function sender(entry:Entry){return entry.from_name??entry.from_address??entry.address;}
+  /** 오늘 메일은 시각만, 그 전은 날짜만 짧게 쓴다. */
+  function shortTime(seconds:number){const date=new Date(seconds*1000);return date.toDateString()===new Date().toDateString()?date.toLocaleTimeString(lang,{hour:"numeric",minute:"2-digit"}):date.toLocaleDateString(lang,{month:"short",day:"numeric"});}
   let domains=$state<Domain[]>([]), domain=$state(""), folder=$state("Inbox"), offset=$state(0);
   let busy=$state(true), error=$state(""), more=$state(false), entries=$state<Entry[]>([]);
   type Preview={text:string|null;html:string|null};
@@ -170,8 +174,8 @@
             {#each entries as entry (entry.mailbox+"-"+entry.uid)}
               {@const active = selected?.mailbox === entry.mailbox && selected?.uid === entry.uid}
               <li class:selected={active}><MailRow icon={folder==="Sent" ? "send" : folder==="Trash" ? "trash" : folder==="Spam" ? "security" : "mailbox"}
-                primary={entry.address} secondary={formatBytes(entry.bytes, lang)}
-                time={new Date(entry.date*1000).toLocaleString(lang)} datetime={new Date(entry.date*1000).toISOString()}
+                avatar={sender(entry)} primary={sender(entry)} secondary={entry.subject || t("noSubject")}
+                time={shortTime(entry.date)} datetime={new Date(entry.date*1000).toISOString()}
                 onclick={()=>{selectEntry(entry);void openBody()}}/></li>
             {/each}
           </ul>{/if}
@@ -195,8 +199,11 @@
             </div>{/if}
           </div>
           <header class="reader-head">
-            <strong>{selected.address}</strong>
+            <h2 class="subject">{selected.subject || t("noSubject")}</h2>
+            <strong>{selected.from_name ? `${selected.from_name} <${selected.from_address ?? ""}>` : (selected.from_address ?? t("unknownSender"))}</strong>
             <div class="reader-meta">
+              <span>{selected.address}</span>
+              <span>·</span>
               <time datetime={new Date(selected.date*1000).toISOString()}>{new Date(selected.date*1000).toLocaleString(lang)}</time>
               <span>·</span>
               <span>{formatBytes(selected.bytes, lang)}</span>

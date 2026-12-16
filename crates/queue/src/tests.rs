@@ -39,12 +39,12 @@ pub(super) fn provision_dkim(
             },
         )
         .unwrap();
-    let key_record = plan
-        .records
-        .iter()
-        .find(|record| record.value.starts_with("v=DKIM1"))
-        .unwrap();
-    PublishedKey::new(key_record)
+    // Both keys: the RSA signature and the Ed25519 signature are checked.
+    PublishedKey::new(
+        plan.records
+            .iter()
+            .filter(|record| record.value.starts_with("v=DKIM1")),
+    )
 }
 fn relay_identity(directory: &std::path::Path) -> (rmail_tls::Certificate, TlsConnector) {
     let identity = generate_simple_self_signed(vec!["localhost".into()]).unwrap();
@@ -973,18 +973,21 @@ async fn notice_storage_failure_does_not_stop_other_recipients() {
     worker.await.unwrap().unwrap();
 }
 
-// Resolve only the key emitted by the DNS wizard for this private test domain.
+// Resolve only the keys emitted by the DNS wizard for this private test domain.
 pub(super) struct PublishedKey(std::collections::HashMap<Box<str>, mail_auth::Txt>);
 impl PublishedKey {
-    fn new(record: &rmail_core::DnsRecord) -> Self {
+    fn new<'a>(records: impl Iterator<Item = &'a rmail_core::DnsRecord>) -> Self {
         use mail_auth::common::{parse::TxtRecordParser, verify::DomainKey};
-        Self(
-            [(
-                record.fqdn.clone().into_boxed_str(),
-                DomainKey::parse(record.value.as_bytes()).unwrap().into(),
-            )]
-            .into(),
-        )
+        let keys = records
+            .map(|record| {
+                (
+                    record.fqdn.clone().into_boxed_str(),
+                    DomainKey::parse(record.value.as_bytes()).unwrap().into(),
+                )
+            })
+            .collect::<std::collections::HashMap<_, _>>();
+        assert_eq!(keys.len(), 2);
+        Self(keys)
     }
 }
 impl mail_auth::ResolverCache<Box<str>, mail_auth::Txt> for PublishedKey {
@@ -1013,8 +1016,10 @@ pub(super) async fn verifies(raw: &str, cache: &PublishedKey) -> bool {
         .unwrap()
         .verify_dkim(Parameters::new(&message).with_txt_cache(cache))
         .await;
-    assert_eq!(results.len(), 1);
-    matches!(results[0].result(), DkimResult::Pass)
+    assert_eq!(results.len(), 2);
+    results
+        .iter()
+        .all(|result| matches!(result.result(), DkimResult::Pass))
 }
 
 #[tokio::test]

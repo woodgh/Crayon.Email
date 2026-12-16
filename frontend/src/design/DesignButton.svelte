@@ -19,6 +19,7 @@
     iconOnCompact = false,
     showDesktopIcon = false,
     width = "hug",
+    code = false,
   }: {
     /** 없으면 아이콘만 있는 단추다. 이때 label(스크린 리더 이름)이 필요하다. */
     children?: Snippet;
@@ -40,6 +41,8 @@
     /** 좁은 화면(600 이하)에서는 글을 숨기고 테두리 없는 아이콘 단추로 그린다. 글은 스크린 리더 이름으로 남는다. */
     iconOnCompact?: boolean;
     showDesktopIcon?: boolean;
+    /** 글을 고정폭 글꼴로 쓴다(복사할 값·주소처럼 글자가 정확해야 할 때). */
+    code?: boolean;
     /** hug는 내용만큼, fill은 부모 너비를 채운다. */
     width?: "hug" | "fill";
   } = $props();
@@ -53,6 +56,7 @@
   class:showDesktopIcon
   class:fill={width === "fill"}
   class:textual={!!children}
+  class:code
   {type}
   {form}
   {disabled}
@@ -78,16 +82,34 @@
     min-width: var(--button-height);
     padding: 0 var(--button-padding-x);
     border: var(--button-border-width) solid var(--button-edge);
-    border-radius: var(--button-radius);
+    border-radius: var(--hand-radius-control);
     background: var(--button-background);
     color: var(--button-text);
     font: inherit;
-    font-size: var(--button-text-size);
+    font-family: var(--font-hand);
+    font-size: var(--text-headline-size);
     line-height: var(--button-text-line);
     font-weight: var(--text-body-bold-weight);
     max-width: 100%;
     cursor: pointer;
     transition: background-color var(--motion-fast) var(--easing-standard);
+  }
+  .code {
+    height: auto;
+    min-height: var(--nested-control-height, var(--control-height));
+    padding-block: var(--space-xs);
+    font-family: var(--font-family-mono);
+    font-size: var(--text-body-size);
+    font-weight: var(--text-body-weight);
+  }
+  /* 복사할 값은 줄이지 않고 줄을 바꿔 모두 보인다. */
+  .code .label {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: start;
+  }
+  .small:not(.code) {
+    font-size: var(--text-title-size);
   }
   .fieldStyle {
     justify-content: flex-start;
@@ -172,9 +194,8 @@
   }
   /* 주 단추는 위가 밝은 베리색 판에 아래로 진해지는 테두리를 두른다. */
   .primary:not(.iconOnCompact) {
-    border: var(--size-rim) solid transparent;
-    background: var(--primary-fill);
-    box-shadow: 0 var(--space-sm) var(--space-lg) calc(var(--space-sm) * -1) var(--color-glass-shade);
+    border: var(--size-rim) solid var(--button-edge);
+    background: var(--button-background);
   }
   .secondary {
     box-shadow: var(--glass-shadow-flat);

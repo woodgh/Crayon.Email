@@ -264,9 +264,10 @@ fn scoped_cli_restores_only_selected_mail_credentials_and_signing_identity() {
             fs::read_dir(snapshot.join("messages")).unwrap().count(),
             if domain_scope { 3 } else { 2 }
         );
+        // A selected domain brings its Ed25519 and RSA DKIM keys.
         assert_eq!(
             fs::read_dir(snapshot.join("keys")).unwrap().count(),
-            usize::from(domain_scope)
+            2 * usize::from(domain_scope)
         );
         assert_eq!(
             fs::read_dir(snapshot.join("certificates")).unwrap().count(),

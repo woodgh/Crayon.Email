@@ -178,16 +178,157 @@ pub(super) async fn settings<S: Store>(
                 })
                 .collect::<Vec<_>>()
         };
-        Ok(Json(serde_json::json!({"email":email,"hostname":hostname, "app_password_required":false,
+        Ok(Json(
+            serde_json::json!({"email":email,"hostname":hostname, "app_password_required":false,
             "storage":{"used":quota.used.to_string(),"limit":quota.limit.map(|n| n.to_string())},
-            "imap":endpoints(listeners.imap),"submission":endpoints(listeners.submission)})))
+            "imap":endpoints(listeners.imap),"submission":endpoints(listeners.submission)}),
+        ))
     })
     .await
+}
+
+/// The listener a mail app on another device should use: reachable from the network, implicit TLS first.
+fn recommended(
+    rows: &[Listener],
+    domain_host: Option<&str>,
+    cert: Option<&rmail_tls::Certificate>,
+) -> Option<(String, u16)> {
+    let row = rows
+        .iter()
+        .filter(|row| row.local_host.is_none())
+        .max_by_key(|row| row.implicit_tls)?;
+    let endpoint = row.clone().endpoint(domain_host, cert);
+    Some((endpoint.hostname?, row.port))
+}
+
+fn xml_text(value: &str) -> String {
+    value
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+}
+
+/// A stable UUID-shaped id, so installing the profile again replaces the earlier one.
+fn profile_uuid(seed: &str) -> String {
+    let hash = ring::digest::digest(&ring::digest::SHA256, seed.as_bytes());
+    let hex: String = hash.as_ref()[..16]
+        .iter()
+        .map(|byte| format!("{byte:02X}"))
+        .collect();
+    format!(
+        "{}-{}-{}-{}-{}",
+        &hex[..8],
+        &hex[8..12],
+        &hex[12..16],
+        &hex[16..20],
+        &hex[20..]
+    )
+}
+
+/// Apple configuration profile (iPhone, iPad, Mac) that adds the signed-in mailbox to Mail.
+/// The password is not included: Mail asks for it when the profile is installed.
+fn apple_profile(email: &str, imap: (&str, u16), smtp: (&str, u16)) -> String {
+    let email_text = xml_text(email);
+    let account = profile_uuid(&format!("crayon.email mail account {email}"));
+    let profile = profile_uuid(&format!("crayon.email profile {email}"));
+    let server = |prefix: &str, (host, port): (&str, u16)| {
+        format!(
+            "<key>{prefix}MailServerAuthentication</key><string>EmailAuthPassword</string>\n\
+             <key>{prefix}MailServerHostName</key><string>{}</string>\n\
+             <key>{prefix}MailServerPortNumber</key><integer>{port}</integer>\n\
+             <key>{prefix}MailServerUseSSL</key><true/>\n\
+             <key>{prefix}MailServerUsername</key><string>{email_text}</string>\n",
+            xml_text(host)
+        )
+    };
+    format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
+<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n\
+<plist version=\"1.0\"><dict>\n\
+<key>PayloadContent</key><array><dict>\n\
+<key>EmailAccountDescription</key><string>{email_text}</string>\n\
+<key>EmailAccountType</key><string>EmailTypeIMAP</string>\n\
+<key>EmailAddress</key><string>{email_text}</string>\n\
+{}{}<key>OutgoingPasswordSameAsIncomingPassword</key><true/>\n\
+<key>PayloadDisplayName</key><string>{email_text}</string>\n\
+<key>PayloadIdentifier</key><string>email.crayon.mail.{account}</string>\n\
+<key>PayloadType</key><string>com.apple.mail.managed</string>\n\
+<key>PayloadUUID</key><string>{account}</string>\n\
+<key>PayloadVersion</key><integer>1</integer>\n\
+</dict></array>\n\
+<key>PayloadDisplayName</key><string>crayon.email · {email_text}</string>\n\
+<key>PayloadIdentifier</key><string>email.crayon.profile.{profile}</string>\n\
+<key>PayloadRemovalDisallowed</key><false/>\n\
+<key>PayloadType</key><string>Configuration</string>\n\
+<key>PayloadUUID</key><string>{profile}</string>\n\
+<key>PayloadVersion</key><integer>1</integer>\n\
+</dict></plist>\n",
+        server("Incoming", imap),
+        server("Outgoing", smtp),
+    )
+}
+
+pub(super) async fn apple<S: Store>(
+    State(core): State<MailCore<S>>,
+    Extension(listeners): Extension<ClientListeners>,
+    headers: HeaderMap,
+) -> Api<impl axum::response::IntoResponse> {
+    let session = token(&headers)?;
+    let (email, hostname) = work(move || Ok(core.client_identity(&session)?)).await?;
+    let cert = listeners.mail_certificate.as_ref();
+    let unavailable = || super::ApiError(axum::http::StatusCode::CONFLICT, "clientDisabled");
+    let imap = recommended(&listeners.imap, hostname.as_deref(), cert).ok_or_else(unavailable)?;
+    let smtp =
+        recommended(&listeners.submission, hostname.as_deref(), cert).ok_or_else(unavailable)?;
+    let body = apple_profile(&email, (&imap.0, imap.1), (&smtp.0, smtp.1));
+    Ok((
+        [
+            (
+                axum::http::header::CONTENT_TYPE,
+                "application/x-apple-aspen-config",
+            ),
+            (
+                axum::http::header::CONTENT_DISPOSITION,
+                "attachment; filename=\"crayon-email.mobileconfig\"",
+            ),
+            (axum::http::header::CACHE_CONTROL, "no-store"),
+        ],
+        body,
+    ))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn apple_profile_adds_the_mailbox_without_the_password() {
+        let profile = apple_profile(
+            "team@ducky.build",
+            ("mail.crayon.email", 993),
+            ("mail.crayon.email", 465),
+        );
+        for part in [
+            "<key>EmailAddress</key><string>team@ducky.build</string>",
+            "<key>IncomingMailServerHostName</key><string>mail.crayon.email</string>",
+            "<key>IncomingMailServerPortNumber</key><integer>993</integer>",
+            "<key>OutgoingMailServerPortNumber</key><integer>465</integer>",
+            "<key>PayloadType</key><string>com.apple.mail.managed</string>",
+        ] {
+            assert!(profile.contains(part), "{part}");
+        }
+        assert!(!profile.contains("Password</key><string>"));
+        assert_eq!(
+            profile,
+            apple_profile(
+                "team@ducky.build",
+                ("mail.crayon.email", 993),
+                ("mail.crayon.email", 465)
+            )
+        );
+        assert!(apple_profile("a&b<@x", ("h", 1), ("h", 2)).contains("a&amp;b&lt;@x"));
+    }
+
     #[test]
     fn network_endpoint_reports_certificate_for_the_recommended_host() {
         let dir = tempfile::tempdir().unwrap();

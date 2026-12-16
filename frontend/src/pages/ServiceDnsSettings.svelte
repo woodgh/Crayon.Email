@@ -7,13 +7,21 @@
   import Button from "../design/DesignButton.svelte";
   let {t, busy, act}: {t:(key:string)=>string; busy:boolean; act:(fn:()=>Promise<void>)=>Promise<void>} = $props();
   let domain = $state(""), mx = $state(""), ready = $state(false);
+  /** 원클릭 연결(Domain Connect) 상태. Cloudflare가 템플릿을 켰는지 서버가 확인한 결과다. */
+  type OneClick = {key_configured: boolean; active: boolean; checked_at: number | null};
+  let oneClick = $state<OneClick | null>(null);
   async function load() {
     const value = await api<ServiceDns | null>("system/service-dns");
     domain = value?.domain ?? "";
     mx = value?.mx ?? "";
     ready = true;
   }
-  onMount(() => { void load().catch(() => act(load)); });
+  onMount(() => {
+    void load().catch(() => act(load));
+    api<OneClick>("system/domain-connect").then(value => oneClick = value).catch(() => {});
+  });
+  const oneClickText = $derived(!oneClick ? "" : !oneClick.key_configured ? "oneClickNoKey"
+    : oneClick.active ? "oneClickActive" : oneClick.checked_at ? "oneClickWaiting" : "oneClickUnknown");
   async function save() {
     await api("system/service-dns", "PUT", domain.trim() ? {domain:domain.trim(), mx:mx.trim()} : null);
     await load();
@@ -27,4 +35,14 @@
     {#if domain.trim()}<code>_spf.{domain.trim()}</code>{/if}
     <Button type="submit" disabled={!ready || busy}>{t("saveDomainProfile")}</Button>
   </form>
+  {#if oneClick}<p class="one-click" class:active={oneClick.active && oneClick.key_configured}>{t("oneClickLabel")} · {t(oneClickText)}</p>{/if}
 </Card>
+<style>
+  .one-click {
+    margin: var(--space-md) 0 0;
+    color: var(--color-text-secondary);
+  }
+  .one-click.active {
+    color: var(--color-crayon-green-ink);
+  }
+</style>

@@ -22,3 +22,9 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 [profile.release]
 lto = "thin"
 strip = "symbols"
+
+# RSA key generation is too slow unoptimized; tests and debug servers make DKIM keys for every domain.
+[profile.dev.package.rsa]
+opt-level = 3
+[profile.dev.package.num-bigint-dig]
+opt-level = 3

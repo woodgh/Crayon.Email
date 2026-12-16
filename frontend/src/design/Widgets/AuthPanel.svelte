@@ -1,10 +1,10 @@
 <script lang="ts">
   import DesignMessage from "../DesignMessage.svelte";
   import type { Snippet } from "svelte";
-  import Card from "../DesignCard.svelte";
   import HeadingLabel from "./HeadingLabel.svelte";
   import type { IconName } from "../DesignIcon.svelte";
-  import AppMark from "./AppMark.svelte";
+  import CrayonMark from "./CrayonMark.svelte";
+  import SketchCard from "./SketchCard.svelte";
   import type { Berry } from "./berryArt";
   let {
     brand,
@@ -34,8 +34,8 @@
 
 <!-- 로그인 전 화면 틀: 가운데에 로고와 제품 이름, 그 아래 제목·안내·입력을 담은 카드 하나. -->
 <div class="AuthPanel">
-  {#if brand}<div class="brand"><AppMark /><span>{brand}</span></div>{/if}
-  <Card borderless transparent>
+  {#if brand}<div class="brand"><CrayonMark name={brand} size="large" /></div>{/if}
+  <SketchCard tone="white">
     <div class="heading">
       <h1>{#if icon}<HeadingLabel {icon} text={title}/>{:else}{title}{/if}</h1>
       {#if description}<p>{description}</p>{/if}
@@ -43,7 +43,7 @@
     {#if notice}<DesignMessage text={notice}/>{/if}
     {#if error}<DesignMessage error text={error}/>{/if}
     {@render children()}
-  </Card>
+  </SketchCard>
 </div>
 
 <style>
@@ -63,18 +63,14 @@
     line-height: var(--text-title-line);
     font-weight: var(--text-title-weight);
   }
-  .brand span {
-    min-width: 0;
-    overflow-wrap: anywhere;
-  }
   .heading {
     display: grid;
     gap: var(--space-xs);
   }
   h1 {
     margin: 0;
-    font-size: var(--text-headline-size);
-    line-height: var(--text-headline-line);
+    font-size: calc(var(--text-display-size) * 1.25);
+    line-height: 1.2;
     font-weight: var(--text-headline-weight);
   }
   p {

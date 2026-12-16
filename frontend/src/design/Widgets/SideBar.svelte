@@ -1,4 +1,5 @@
 <script lang="ts">
+  import CrayonMark from "./CrayonMark.svelte";
   import { onMount, type Snippet } from "svelte";
   import Button from "../DesignButton.svelte";
   import NavList, { type NavItem as Item } from "../DesignNavList.svelte";
@@ -79,8 +80,7 @@
   {#if compact}<button class="scrim" type="button" tabindex="-1" aria-label={closeLabel} onclick={() => (open = false)}></button>{/if}
   <aside id="sidebar" class="SideBar" class:compact>
     <div class="head">
-      <span class="brand-icon" aria-hidden="true"></span>
-      <span class="name">{brand}</span>
+      <span class="name"><CrayonMark name={brand} /></span>
       <Button
         variant="plain"
         size="small"
@@ -112,12 +112,12 @@
     overflow-y: auto;
     overscroll-behavior: contain;
     background: var(--color-surface);
-    border-inline-end: var(--size-border) solid var(--color-divider);
+    border-inline-end: var(--size-rim) solid var(--color-border-strong);
   }
   .head {
     --button-plain-foreground: var(--color-text-secondary);
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
     align-content: center;
     gap: var(--space-sm);
@@ -126,20 +126,14 @@
   .head > :global(.DesignButton) {
     --size-icon: var(--size-icon-large);
   }
-  .brand-icon {
-    background-color: var(--color-text);
-    mask: url("../assets/crayon-favicon.svg") center / contain no-repeat;
-    width: var(--size-icon-large);
-    height: var(--size-icon-large);
-    flex: none;
-  }
   .name {
     color: var(--color-text);
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: var(--text-body-bold-size);
+    font-family: var(--font-hand);
+    font-size: var(--text-title-size);
     line-height: var(--text-body-bold-line);
     font-weight: var(--text-body-bold-weight);
   }

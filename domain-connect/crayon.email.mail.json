@@ -5,11 +5,12 @@
   "serviceName": "Custom domain email",
   "version": 1,
   "description": "Receive and authenticate email for your domain with Crayon Email.",
-  "variableDescription": "selector: DKIM selector; dkim: base64 Ed25519 public key; proof: domain ownership challenge token.",
+  "variableDescription": "proof: domain ownership token; selector, dkim: Ed25519 DKIM selector and base64 public key; rsaselector, rsadkim: RSA DKIM selector and base64 public key.",
   "syncPubKeyDomain": "domainconnect.crayon.email",
+  "syncRedirectDomain": "crayon.email",
   "records": [
     {
-      "groupId": "mail",
+      "groupId": "receive",
       "type": "MX",
       "host": "@",
       "priority": 10,
@@ -17,28 +18,36 @@
       "ttl": 3600
     },
     {
-      "groupId": "mail",
+      "groupId": "receive",
+      "type": "TXT",
+      "host": "_crayon-verify",
+      "data": "crayon-verification=%proof%",
+      "ttl": 3600,
+      "txtConflictMatchingMode": "Prefix",
+      "txtConflictMatchingPrefix": "crayon-verification="
+    },
+    {
+      "groupId": "send",
       "type": "SPFM",
       "host": "@",
       "spfRules": "include:_spf.crayon.email",
       "ttl": 3600
     },
     {
-      "groupId": "mail",
+      "groupId": "send",
+      "type": "TXT",
+      "host": "%rsaselector%._domainkey",
+      "data": "v=DKIM1; k=rsa; p=%rsadkim%",
+      "ttl": 3600,
+      "txtConflictMatchingMode": "All"
+    },
+    {
+      "groupId": "send",
       "type": "TXT",
       "host": "%selector%._domainkey",
       "data": "v=DKIM1; k=ed25519; p=%dkim%",
       "ttl": 3600,
       "txtConflictMatchingMode": "All"
-    },
-    {
-      "groupId": "mail",
-      "type": "TXT",
-      "host": "_rmail-verify",
-      "data": "rmail-verification=%proof%",
-      "ttl": 3600,
-      "txtConflictMatchingMode": "Prefix",
-      "txtConflictMatchingPrefix": "rmail-verification="
     },
     {
       "groupId": "dmarc",
@@ -50,6 +59,5 @@
       "txtConflictMatchingPrefix": "v=DMARC1",
       "essential": "OnApply"
     }
-  ],
-  "syncRedirectDomain": "crayon.email"
+  ]
 }

@@ -141,13 +141,14 @@
     /* 아이콘을 hitTouch 칸 가운데에 두어 접어도 펼쳐도 같은 자리에 있게 한다. */
     padding: 0 var(--space-md) 0 calc((var(--size-hit-touch) - var(--size-icon)) / 2);
     border: var(--size-rim) solid transparent;
-    border-radius: var(--radius-lg);
+    border-radius: var(--hand-radius-control);
     background: transparent;
     color: var(--color-text-secondary);
     font: inherit;
+    font-family: var(--font-hand);
     text-align: start;
     cursor: pointer;
-    font-size: var(--text-body-size);
+    font-size: var(--text-title-size);
     line-height: var(--text-body-line);
     text-decoration: none;
     transition: background-color var(--motion-fast) var(--easing-standard), color var(--motion-fast) var(--easing-standard);

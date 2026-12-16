@@ -34,6 +34,7 @@ mod dns;
 pub use dns::{
     DnsCheckLease, DnsPlan, DnsRecord, DnsSettings, ServiceDns, DnsVerification, ForwardingOwnership,
     OwnershipChallenge, OwnershipRecheck, RecordCheck, RecordConflict, VerificationStatus,
+    LEGACY_OWNERSHIP_LABEL, LEGACY_OWNERSHIP_PREFIX, OWNERSHIP_LABEL, OWNERSHIP_PREFIX, ownership_label,
     public_mail_address,
 };
 mod directory;
@@ -337,7 +338,8 @@ pub trait Records: MailboxRecords + DraftRecords + SpamRecords + DestinationReco
     fn aliases(&self, domain: Id, after: &str, limit: u16) -> Result<Vec<AliasSummary>>;
     fn remove_alias(&self, domain: Id, local: &str) -> Result<()>;
     fn alias(&self, domain: Id, local: &str, account: Id) -> Result<()>;
-    fn dkim_record(&self, domain: Id, create: bool) -> Result<Option<DnsRecord>>;
+    /// The domain's DKIM TXT records (RSA, then Ed25519). `create` makes missing keys.
+    fn dkim_records(&self, domain: Id, create: bool) -> Result<Vec<DnsRecord>>;
     fn saved_ownership_challenge(&self, domain: Id) -> Result<Option<OwnershipChallenge>>;
     fn ownership_challenge(&self, domain: Id) -> Result<OwnershipChallenge>;
     fn forwarding_ownership(&self, domain: Id) -> Result<ForwardingOwnership>;
@@ -697,7 +699,7 @@ impl<S: Store> MailCore<S> {
             }
             if let Some(config) = dns {
                 db.set_dns_settings(domain, &config)?;
-                db.dkim_record(domain, true)?;
+                db.dkim_records(domain, true)?;
             }
             Ok(domain)
         })

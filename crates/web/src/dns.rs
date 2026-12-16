@@ -12,7 +12,9 @@ pub(super) const RELAY_TEST_PATH: &str = "/api/domains/{domain}/relay-test";
 
 pub fn routes<S: Store>() -> Router<MailCore<S>> {
     Router::new()
+        .route("/api/dns/nameservers/{name}", get(nameservers::<S>))
         .route("/api/domains/{domain}/dns/domain-connect", post(super::domain_connect::start::<S>))
+        .route("/api/system/domain-connect", get(super::domain_connect::status::<S>))
         .route("/api/domains/{domain}/dns/cloudflare", post(super::cloudflare_dns::connect::<S>))
         .route("/api/system/service-dns", get(service_dns::<S>).put(configure_service_dns::<S>))
         .route(
@@ -40,6 +42,23 @@ pub fn routes<S: Store>() -> Router<MailCore<S>> {
             get(export::<S>).post(export_checked::<S>),
         )
 }
+async fn nameservers<S: Store>(
+    State(core): State<MailCore<S>>, Path(name): Path<String>, headers: HeaderMap,
+) -> Api<Json<Vec<String>>> {
+    let session = token(&headers)?;
+    work(move || Ok(core.admin_roles(&session)?)).await?;
+    if name.len() > 253 || !name.contains('.') || !name.split('.').all(|label|
+        !label.is_empty() && label.len() <= 63 && !label.starts_with('-') && !label.ends_with('-')
+        && label.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-')) {
+        return Err(ApiError(axum::http::StatusCode::BAD_REQUEST, "invalid_domain"));
+    }
+    let (_permit, resolver) = verification_resolver().await?;
+    Ok(Json(match resolver {
+        Some(resolver) => resolver.nameservers(&name).await,
+        None => Vec::new(),
+    }))
+}
+
 async fn service_dns<S: Store>(State(core): State<MailCore<S>>, headers: HeaderMap) -> Api<Json<Option<rmail_core::ServiceDns>>> {
     let session = token(&headers)?;
     work(move || Ok(Json(core.service_dns(&session)?))).await

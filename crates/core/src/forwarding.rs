@@ -210,16 +210,24 @@ impl<S: Store> MailCore<S> {
         }
         let domain = domain.to_string();
         let policy = self.2;
-        let sender = self.authorized(session, move |db, actor| {
+        let (sender, service) = self.authorized(session, move |db, actor| {
             let account = forwarding_account(db, actor, target)?;
             policy.authorize(db, account)?;
-            db.primary_address(account)
+            Ok((db.primary_address(account)?, db.service_dns()?))
         })?;
         let code = SessionToken::generate();
         let hash = code.digest();
         let date = httpdate::fmt_http_date(std::time::SystemTime::now()).replace("GMT", "+0000");
+        // The link uses the operator-configured service domain, never a client-supplied origin.
+        let link = service.map_or_else(String::new, |service| {
+            format!(
+                "Or open this link while signed in:\r\nhttps://{}/?forward-code={}\r\n",
+                service.domain,
+                code.bearer()
+            )
+        });
         let message = format!(
-            "Return-Path: <{sender}>\r\nFrom: <{sender}>\r\nTo: <{address}>\r\nDate: {date}\r\nSubject: Confirm Berry forwarding destination\r\nAuto-Submitted: auto-generated\r\nContent-Type: text/plain; charset=us-ascii\r\n\r\nA forwarding destination was requested for {sender}.\r\nEnter this code in that account within 30 minutes:\r\n{}\r\nIf you did not request this, you can ignore this message.\r\n",
+            "Return-Path: <{sender}>\r\nFrom: <{sender}>\r\nTo: <{address}>\r\nDate: {date}\r\nSubject: Confirm forwarding for {sender}\r\nAuto-Submitted: auto-generated\r\nContent-Type: text/plain; charset=us-ascii\r\n\r\nMail sent to {sender} will be forwarded to this address once you confirm.\r\nEnter this code in that account within 30 minutes:\r\n{}\r\n{link}If you did not request this, you can ignore this message.\r\n",
             code.bearer()
         );
         let staged = self.0.stage(message.as_bytes())?;

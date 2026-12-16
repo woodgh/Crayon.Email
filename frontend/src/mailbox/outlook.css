@@ -120,3 +120,68 @@
     padding: var(--space-md);
   }
 }
+
+/* 크레용 3단(편지함 사이드바 · 메일 목록 · 읽기 창). 목록은 흰 종이, 읽기 창은 점 찍힌 바탕 위에 흰 카드로 본문을 올린다. */
+.mailbox-page .outlook {
+  background: transparent;
+  border: var(--size-rim) solid var(--color-border-strong);
+  border-radius: var(--hand-radius-card);
+}
+.mailbox-page .list-pane {
+  padding-inline-end: 0;
+  background: var(--color-surface-raised);
+  border-inline-end: var(--size-rim) solid var(--color-border-strong);
+}
+.mailbox-page .list-head {
+  padding: var(--space-lg) var(--space-lg) var(--space-md);
+  border-bottom: var(--size-rim) dashed var(--color-border);
+}
+.mailbox-page .list-head h2 {
+  font-size: var(--text-display-size);
+  line-height: 1.1;
+}
+.mailbox-page .messages {
+  padding: var(--space-sm);
+}
+.mailbox-page .messages li + li {
+  border-top: var(--size-rim) dashed var(--color-divider);
+}
+.mailbox-page .messages li.selected {
+  background: var(--color-crayon-blue-soft);
+  border-radius: var(--hand-radius-control);
+  outline: var(--size-rim) solid var(--color-border-strong);
+  outline-offset: calc(var(--size-rim) * -1);
+}
+.mailbox-page .messages li.selected + li {
+  border-top-color: transparent;
+}
+.mailbox-page .reading-pane {
+  padding: var(--space-xl);
+}
+.mailbox-page .reader-tools {
+  border-bottom: 0;
+}
+.mailbox-page .reader-head .subject {
+  margin: 0;
+  font-size: calc(var(--text-display-size) * 1.1);
+  line-height: 1.2;
+}
+.mailbox-page .reader-body {
+  padding: var(--space-xl);
+  background: var(--color-surface-raised);
+  border: var(--size-rim) solid var(--color-border-strong);
+  border-radius: var(--hand-radius-card);
+}
+@media (max-width: 900px) {
+  .mailbox-page .outlook {
+    border: 0;
+  }
+  .mailbox-page .list-pane {
+    border-inline-end: 0;
+  }
+}
+@media (max-width: 600px) {
+  .mailbox-page .reader-body {
+    padding: var(--space-lg);
+  }
+}

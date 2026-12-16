@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>crayon.email 메일 받기 연결</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Gaegu:wght@400;700&family=Gowun+Dodum&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#FFFBF2}
+a{color:#2F5E9E}a:hover{color:#1F4577}
+button{font:inherit;cursor:pointer;color:#3A3530}
+summary{cursor:pointer}
+.wax{filter:url(#wax)}
+.btn{position:relative;display:flex;align-items:center;justify-content:center;gap:8px;min-height:52px;padding:8px 24px;border:0;background:transparent;font-family:'Gaegu',cursive;font-size:23px;font-weight:700;color:#3A3530;text-decoration:none}
+.fill{position:absolute;inset:0;border:2.5px solid #3A3530;border-radius:255px 14px 225px 14px/14px 225px 14px 255px;filter:url(#wax);z-index:0}
+.btn>b,.btn>svg{position:relative}
+.dot{width:30px;height:30px;flex:none;border-radius:50%;border:2px solid #3A3530;display:flex;align-items:center;justify-content:center;font-family:'Gaegu',cursive;font-size:19px;font-weight:700;filter:url(#wax)}
+</style>
+</helmet>
+<div style="font-family: 'Gowun Dodum', 'Apple SD Gothic Neo', sans-serif; color: #3A3530; background: #FFFBF2; background-image: radial-gradient(#EFE6D3 1px, transparent 1px); background-size: 22px 22px; min-height: 1100px; display: flex; flex-direction: column">
+<svg width="0" height="0" style="position: absolute" aria-hidden="true"><filter id="wax"><feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="2" result="n"></feTurbulence><feDisplacementMap in="SourceGraphic" in2="n" scale="3.5"></feDisplacementMap></filter></svg>
+<div style="padding: 20px 24px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px">
+<a href="Main.dc.html" aria-label="crayon.email 홈" style="display: inline-flex; align-items: center; gap: 10px; color: #3A3530; text-decoration: none">
+<svg class="wax" aria-hidden="true" width="36" height="36" viewBox="0 0 40 40"><g transform="rotate(-38 20 20)"><rect x="14" y="4" width="12" height="25" rx="2" fill="#F2A79C" stroke="#3A3530" stroke-width="2"></rect><path d="M14 10h12M14 22h12" stroke="#3A3530" stroke-width="2"></path><path d="M14 29h12l-6 8z" fill="#FBE3D6" stroke="#3A3530" stroke-width="2" stroke-linejoin="round"></path></g></svg>
+<span style="font-family: 'Gaegu', cursive; font-size: 28px; font-weight: 700">crayon<span style="color: #E0786C">.</span>email</span>
+</a>
+<ol aria-label="진행 단계" style="margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 18px; font-family: 'Gaegu', cursive; font-size: 20px">
+<li style="display: flex; align-items: center; gap: 8px"><span class="dot" style="background: #A8D8B9">✓</span>도메인 등록</li>
+<li style="display: flex; align-items: center; gap: 8px"><span class="dot" style="background: #F9DC8C">2</span><b>메일 받기 연결</b></li>
+<li style="display: flex; align-items: center; gap: 8px"><span class="dot" style="background: #FFFFFF">3</span>메일 사용</li>
+</ol>
+</div>
+<main style="flex: 1; display: flex; justify-content: center; padding: 28px 16px 64px">
+<div style="width: 100%; max-width: 600px; display: flex; flex-direction: column; gap: 22px">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<h1 style="margin: 0; font-family: 'Gaegu', cursive; font-size: 44px; line-height: 1.15">ducky.build 메일 받기 연결</h1>
+<p style="margin: 0; font-size: 16px; line-height: 1.7">{{lead}}</p>
+</div>
+
+<div style="position: relative; padding: 28px">
+<span class="fill" style="background: #FFFFFF"></span>
+<div style="position: relative; display: flex; flex-direction: column; gap: 18px">
+
+<sc-if value="{{showApprove}}" hint-placeholder-val="{{ true }}">
+<button type="button" class="btn" onClick="{{approve}}" style="min-height: 60px; font-size: 25px"><span class="fill" style="background: #A9C8F0"></span>
+<svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18a5 5 0 1 1 1-9.9A6 6 0 0 1 19.5 10 4 4 0 0 1 18 18z"></path></svg><b>Cloudflare에서 승인하기</b></button>
+<p style="margin: 0; font-size: 14px; line-height: 1.7">Cloudflare 로그인 화면이 열립니다. 바뀔 내용을 확인하고 승인하면 이 화면으로 돌아옵니다. 토큰이나 비밀번호를 알려 주지 않아도 됩니다.</p>
+</sc-if>
+
+<sc-if value="{{showGuide}}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; gap: 14px">
+<b style="font-family: 'Gaegu', cursive; font-size: 24px">{{providerName}}에서 이렇게 넣으세요</b>
+<ol style="margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 4px; font-size: 15px; line-height: 1.6">
+<sc-for list="{{steps}}" as="s" hint-placeholder-count="3"><li>{{s.text}}</li></sc-for>
+</ol>
+<sc-for list="{{records}}" as="r" hint-placeholder-count="2">
+<div style="position: relative; padding: 14px 16px">
+<span class="fill" style="background: #FFF9EC; border-width: 2px"></span>
+<div style="position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px">
+<span style="padding: 0 10px; font-family: 'Gaegu', cursive; font-size: 20px; font-weight: 700; background: #F9DC8C; border-radius: 6px">{{r.type}}</span>
+<span style="font-size: 15px"><b>이름</b> {{r.name}}</span>
+<code style="flex: 1 1 240px; min-width: 0; font-family: 'SF Mono', Menlo, monospace; font-size: 14px; overflow-wrap: anywhere">{{r.value}}</code>
+<button type="button" class="btn" onClick="{{r.copy}}" style="min-height: 40px; padding: 4px 16px; font-size: 19px"><span class="fill" style="background: {{r.copyBg}}; border-width: 2px"></span><b>{{r.copyLabel}}</b></button>
+</div>
+</div>
+</sc-for>
+<p style="margin: 0; font-size: 14px; line-height: 1.7">이미 다른 MX가 있다면 지우고 이 값만 남겨 주세요. 넣고 나면 몇 분마다 자동으로 확인합니다.</p>
+</div>
+</sc-if>
+
+<div style="display: flex; flex-direction: column; gap: 12px; padding-top: 16px; border-top: 2px dashed #E6DCCF">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 8px">
+<b style="font-family: 'Gaegu', cursive; font-size: 23px">연결 상태</b>
+<span style="font-family: 'Gaegu', cursive; font-size: 20px; color: {{stateColor}}">{{stateLabel}}</span>
+</div>
+<sc-for list="{{checks}}" as="c" hint-placeholder-count="2">
+<div style="display: flex; align-items: center; gap: 12px; font-size: 16px">
+<span class="dot" aria-hidden="true" style="background: {{c.bg}}">{{c.mark}}</span>
+<span style="flex: 1">{{c.label}}</span>
+<span style="font-family: 'Gaegu', cursive; font-size: 19px">{{c.state}}</span>
+</div>
+</sc-for>
+</div>
+
+<sc-if value="{{done}}" hint-placeholder-val="{{ false }}">
+<a class="btn" href="Dashboard.dc.html" style="min-height: 58px; font-size: 25px"><span class="fill" style="background: #A8D8B9"></span><b>받기 연결 완료 · 메일함 열기</b></a>
+</sc-if>
+</div>
+</div>
+
+<div style="position: relative; padding: 22px 24px; transform: rotate(-0.5deg)">
+<span class="fill" style="background: #FCF0C8; border-style: dashed"></span>
+<div style="position: relative; display: flex; flex-direction: column; gap: 6px">
+<b style="font-family: 'Gaegu', cursive; font-size: 24px">다음에: 보내기도 쓰기</b>
+<p style="margin: 0; font-size: 15px; line-height: 1.7">내 도메인으로 메일을 보내려면 SPF, DKIM, DMARC 세 줄이 더 필요합니다. 받기가 연결된 뒤 대시보드에서 같은 방식으로 안내합니다. 받기만 먼저 써도 됩니다.</p>
+</div>
+</div>
+
+<sc-if value="{{showApprove}}" hint-placeholder-val="{{ true }}">
+<details style="position: relative; padding: 18px 24px; font-size: 15px">
+<summary style="font-family: 'Gaegu', cursive; font-size: 22px; font-weight: 700">고급 설정: 직접 넣기, API 토큰</summary>
+<p style="margin: 12px 0 0; line-height: 1.7">승인 대신 두 줄을 직접 넣거나 존 파일로 가져올 수 있습니다. Cloudflare API 토큰으로 연결하는 방법도 여기에 있습니다.</p>
+</details>
+</sc-if>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"provider":{"editor":"enum","options":["cloudflare","gabia","other"],"default":"cloudflare","section":"DNS 업체"},"$preview":{"width":1280,"height":1100}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { phase: 'idle', copied: {} }; }
+  check() {
+    this.setState({ phase: 'checking' });
+    setTimeout(() => this.setState({ phase: 'done' }), 1600);
+  }
+  renderVals() {
+    const provider = this.props.provider ?? 'cloudflare';
+    const oneClick = provider === 'cloudflare';
+    const phase = this.state.phase;
+    const done = phase === 'done';
+    const rows = [
+      { type: 'MX', name: '@', value: '10 mail.crayon.email' },
+      { type: 'TXT', name: '_rmail-verify', value: 'rmail-verification=[도메인별 확인값]' }
+    ];
+    const steps = provider === 'gabia'
+      ? ['가비아에 로그인해 도메인 관리로 갑니다.', 'ducky.build의 DNS 설정에서 레코드 추가를 누릅니다.', '아래 두 줄을 하나씩 복사해 넣고 저장합니다.']
+      : ['도메인의 DNS를 관리하는 곳에 로그인합니다.', 'DNS 레코드 추가 화면을 엽니다.', '아래 두 줄을 하나씩 복사해 넣고 저장합니다.'];
+    const labels = ['메일 받기 (MX)', '도메인 소유권'];
+    const checks = labels.map((label) => done
+      ? { label, state: '확인됨', mark: '✓', bg: '#A8D8B9' }
+      : phase === 'checking'
+        ? { label, state: '확인 중', mark: '…', bg: '#F9DC8C' }
+        : { label, state: '대기', mark: '', bg: '#FFFFFF' });
+    return {
+      lead: oneClick
+        ? 'ducky.build의 DNS는 Cloudflare가 관리합니다. 승인 한 번이면 메일 받기에 필요한 두 줄이 자동으로 들어갑니다.'
+        : '메일을 받으려면 DNS에 두 줄만 넣으면 됩니다. 넣고 나면 자동으로 확인합니다.',
+      providerName: provider === 'gabia' ? '가비아' : 'DNS 관리 화면',
+      steps: steps.map((text) => ({ text })),
+      showApprove: oneClick && !done,
+      showGuide: !oneClick && !done,
+      records: rows.map((r, i) => {
+        const copied = !!this.state.copied[i];
+        return { ...r, copyLabel: copied ? '복사됨' : '복사', copyBg: copied ? '#A8D8B9' : '#FFFFFF',
+          copy: () => {
+            const next = { ...this.state.copied, [i]: true };
+            this.setState({ copied: next });
+            if (Object.keys(next).length === rows.length) this.check();
+          } };
+      }),
+      checks,
+      done,
+      stateLabel: done ? '모두 확인됨' : phase === 'checking' ? '확인 중' : '기다리는 중',
+      stateColor: done ? '#24603A' : '#3A3530',
+      approve: () => this.check()
+    };
+  }
+}
+</script>
+</body>
+</html>

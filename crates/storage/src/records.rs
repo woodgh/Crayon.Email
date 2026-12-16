@@ -284,6 +284,9 @@ impl Records for Db<'_> {
                     address: r.get(0)?,
                     date: r.get(1)?,
                     bytes: r.get(2)?,
+                    subject: None,
+                    from_name: None,
+                    from_address: None,
                 })
             })
             .db()?
@@ -1431,7 +1434,7 @@ impl Records for Db<'_> {
             .db()?;
         Ok(())
     }
-    fn dkim_record(&self, domain: Id, create: bool) -> Result<Option<rmail_core::DnsRecord>> {
+    fn dkim_records(&self, domain: Id, create: bool) -> Result<Vec<rmail_core::DnsRecord>> {
         self.domain_dkim(domain, create)
     }
     fn saved_ownership_challenge(
@@ -1440,10 +1443,12 @@ impl Records for Db<'_> {
     ) -> Result<Option<rmail_core::OwnershipChallenge>> {
         self.0.query_row("SELECT d.name, c.value, c.verified_at FROM domains d JOIN domain_ownership c ON c.domain=d.id WHERE d.id=?", [domain], |row| {
             let name: String = row.get(0)?;
+            let value: String = row.get(1)?;
+            let label = rmail_core::ownership_label(&value);
             Ok(rmail_core::OwnershipChallenge {
                 record: rmail_core::DnsRecord {
-                    kind: "TXT", relative_name: Some("_rmail-verify".into()),
-                    fqdn: format!("_rmail-verify.{name}."), value: row.get(1)?, priority: None,
+                    kind: "TXT", relative_name: Some(label.into()),
+                    fqdn: format!("{label}.{name}."), value, priority: None,
                 },
                 verified_at: row.get(2)?,
             })
@@ -1451,7 +1456,7 @@ impl Records for Db<'_> {
     }
 
     fn ownership_challenge(&self, domain: Id) -> Result<rmail_core::OwnershipChallenge> {
-        let value = format!("rmail-verification={}", uuid::Uuid::new_v4().simple());
+        let value = format!("{}{}", rmail_core::OWNERSHIP_PREFIX, uuid::Uuid::new_v4().simple());
         self.0.execute("INSERT INTO domain_ownership(domain,value) VALUES(?,?) ON CONFLICT(domain) DO NOTHING", params![domain, value]).db()?;
         self.saved_ownership_challenge(domain)?
             .ok_or(Error::Missing)

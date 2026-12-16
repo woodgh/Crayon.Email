@@ -285,7 +285,7 @@ mod tests {
             publish(
                 &base,
                 plan,
-                record("TXT", "_rmail-verify.example.test.", "fixture-proof", None),
+                record("TXT", "_crayon-verify.example.test.", "fixture-proof", None),
                 Connect {
                     credential: "test".into(),
                     approved,

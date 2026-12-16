@@ -13,6 +13,9 @@ pub struct AdminMailEntry {
     pub address: String,
     pub date: i64,
     pub bytes: i64,
+    pub subject: Option<String>,
+    pub from_name: Option<String>,
+    pub from_address: Option<String>,
 }
 
 impl AdminMailEntry {
@@ -267,7 +270,17 @@ impl<S: Store> MailCore<S> {
             if let Some(id) = domain {
                 db.domain_exists(id)?;
             }
-            db.admin_mail_entries(principal, domain, &folder, offset)
+            let mut entries = db.admin_mail_entries(principal, domain, &folder, offset)?;
+            let ids = entries.iter().map(|e| db.original(e.mailbox, e.uid)).collect::<Result<Vec<_>>>()?;
+            let envelopes = db.mail_envelopes(&ids)?;
+            for (entry, id) in entries.iter_mut().zip(&ids) {
+                if let Some(envelope) = envelopes.get(id) {
+                    entry.subject = envelope.subject.clone();
+                    entry.from_name = envelope.from_name.clone();
+                    entry.from_address = envelope.from_address.clone();
+                }
+            }
+            Ok(entries)
         })
     }
 

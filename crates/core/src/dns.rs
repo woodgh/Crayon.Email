@@ -161,6 +161,22 @@ impl DnsRecord {
         }
     }
 }
+/// Ownership proof TXT label and value prefix for new domains.
+pub const OWNERSHIP_LABEL: &str = "_crayon-verify";
+pub const OWNERSHIP_PREFIX: &str = "crayon-verification=";
+/// Domains challenged before the rename keep their published record.
+pub const LEGACY_OWNERSHIP_LABEL: &str = "_rmail-verify";
+pub const LEGACY_OWNERSHIP_PREFIX: &str = "rmail-verification=";
+
+/// The TXT label for a saved challenge value: values from before the rename stay under the old label.
+pub fn ownership_label(value: &str) -> &'static str {
+    if value.starts_with(LEGACY_OWNERSHIP_PREFIX) {
+        LEGACY_OWNERSHIP_LABEL
+    } else {
+        OWNERSHIP_LABEL
+    }
+}
+
 #[derive(Serialize)]
 pub struct OwnershipChallenge {
     pub record: DnsRecord,
@@ -231,7 +247,7 @@ impl DnsPlan {
             name,
             active,
             config,
-            db.dkim_record(domain, false)?,
+            db.dkim_records(domain, false)?,
             db.saved_ownership_challenge(domain)?,
         );
         plan.service_dns = service;
@@ -242,7 +258,7 @@ impl DnsPlan {
         domain: String,
         active: bool,
         settings: Option<DnsSettings>,
-        dkim: Option<DnsRecord>,
+        dkim: Vec<DnsRecord>,
         ownership: Option<OwnershipChallenge>,
     ) -> Self {
         let mut records = Vec::new();
@@ -309,7 +325,8 @@ impl DnsPlan {
                 "TXT" if record.value.to_ascii_lowercase().starts_with("v=dmarc1") =>
                     "DMARC: policy for messages that fail sender authentication",
                 "TXT" if record.fqdn.contains("._domainkey.") => "DKIM: public signing key",
-                "TXT" if record.fqdn.starts_with("_rmail-verify.") => "Domain ownership verification",
+                "TXT" if record.fqdn.starts_with(&format!("{OWNERSHIP_LABEL}."))
+                    || record.fqdn.starts_with(&format!("{LEGACY_OWNERSHIP_LABEL}.")) => "Domain ownership verification",
                 _ => "DNS record",
             };
             zone.push_str("; ");
@@ -537,7 +554,7 @@ impl<S: Store> MailCore<S> {
             }
             config.normalize()?;
             db.set_dns_settings(domain, &config)?;
-            db.dkim_record(domain, true)?;
+            db.dkim_records(domain, true)?;
             DnsPlan::from_records(db, domain)?.load_verification(db, domain, hosted)
         })
     }
@@ -546,6 +563,12 @@ impl<S: Store> MailCore<S> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ownership_label_keeps_challenges_from_before_the_rename() {
+        assert_eq!(ownership_label("crayon-verification=abc"), "_crayon-verify");
+        assert_eq!(ownership_label("rmail-verification=abc"), "_rmail-verify");
+    }
 
     #[test]
     fn published_addresses_require_public_ips_even_with_saved_confirmation() {
@@ -591,7 +614,7 @@ mod tests {
                 ipv6: Some("2606:4700::1".parse().unwrap()),
                 ipv6_confirmed: true,
             };
-            let plan = DnsPlan::new(domain.into(), true, Some(settings), Some(key.clone()), None);
+            let plan = DnsPlan::new(domain.into(), true, Some(settings), vec![key.clone()], None);
             let zone = plan.zone_file().unwrap();
             if let Some(unbound) = std::env::var_os("RMAIL_TEST_UNBOUND") {
                 use std::{
@@ -658,7 +681,7 @@ mod tests {
                 ipv6: None,
                 ipv6_confirmed: false,
             }),
-            None,
+            Vec::new(),
             None,
         );
         let prefix = "x".repeat(254);

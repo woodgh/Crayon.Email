@@ -2042,8 +2042,10 @@ fn dns_verification_survives_restart_and_expires_when_expected_records_change() 
         .set_dns_settings(&f.admin, f.domain, config.clone())
         .unwrap();
     assert!(plan.verification.is_none());
+    // A, MX, RSA DKIM, Ed25519 DKIM.
     let results: Vec<RecordCheck> = vec![
         RecordConflict::AdditionalAddress.into(),
+        VerificationStatus::Verified.into(),
         VerificationStatus::Verified.into(),
         VerificationStatus::Unreachable.into(),
     ];
@@ -2125,25 +2127,28 @@ fn domain_dns_survives_restart_and_exports_only_local_records() {
         .core
         .set_dns_settings(&f.admin, f.domain, s.clone())
         .unwrap();
-    let key = &plan.records[2];
+    // RSA DKIM comes before Ed25519; its long key is split into 255-byte strings in the zone file.
+    let rsa = &plan.records[2];
+    let key = plan.records.last().unwrap();
     let txt = format!(
         "{} IN TXT \"{}\"\n",
         key.relative_name.as_ref().unwrap(),
         key.value
     );
     let first_key = key.value.clone();
-    assert_eq!(
-        plan.zone_file().unwrap(),
-        "$ORIGIN example.com.\n$TTL 3600\n; Mail server address\nmx IN A 8.8.8.8\n; Incoming mail server and priority\n@ IN MX 10 mx.example.com.\n; DKIM: public signing key\n".to_owned()
-            + &txt
-    );
+    let zone = plan.zone_file().unwrap();
+    assert!(zone.starts_with(&format!(
+        "$ORIGIN example.com.\n$TTL 3600\n; Mail server address\nmx IN A 8.8.8.8\n; Incoming mail server and priority\n@ IN MX 10 mx.example.com.\n; DKIM: public signing key\n{} IN TXT \"v=DKIM1; k=rsa; p=",
+        rsa.relative_name.as_ref().unwrap()
+    )));
+    assert!(zone.ends_with(&("; DKIM: public signing key\n".to_owned() + &txt)));
     let other = f.core.create_domain(&f.admin, "example.net", 0).unwrap();
     assert!(plan.active);
     f.core.set_domain_active(&f.admin, other, false).unwrap();
     s.ipv6_confirmed = true;
     let other_plan = f.core.set_dns_settings(&f.admin, other, s.clone()).unwrap();
     assert!(!other_plan.active);
-    let expected_key = &other_plan.records[3];
+    let expected_key = other_plan.records.last().unwrap();
     assert_ne!(expected_key.value, first_key);
     for address in ["127.0.0.1", "100.64.0.2", "192.0.2.1", "224.1.2.3"] {
         s.ipv4 = Some(address.parse().unwrap());
@@ -2165,18 +2170,19 @@ fn domain_dns_survives_restart_and_exports_only_local_records() {
     assert!(!plan.active);
     core.set_domain_active(&f.admin, other, true).unwrap();
     assert!(core.dns_plan(&f.admin, other).unwrap().active);
-    assert_eq!(plan.records.len(), 4);
-    assert_eq!(plan.records[3].value, expected_key.value);
+    assert_eq!(plan.records.len(), 5);
+    assert_eq!(plan.records.last().unwrap().value, expected_key.value);
     assert_eq!(plan.records[1].kind, "AAAA");
     assert!(plan.records[1].relative_name.is_none());
-    assert_eq!(
-        plan.zone_file().unwrap(),
-        format!(
-            "$ORIGIN example.net.\n$TTL 3600\n; Mail server address\n; Publish in host zone: mx.example.com. IN A 8.8.8.8\n; Mail server address\n; Publish in host zone: mx.example.com. IN AAAA 2606:4700::1\n; Incoming mail server and priority\n@ IN MX 10 mx.example.com.\n; DKIM: public signing key\n{} IN TXT \"{}\"\n",
-            expected_key.relative_name.as_ref().unwrap(),
-            expected_key.value
-        )
-    );
+    let zone = plan.zone_file().unwrap();
+    assert!(zone.starts_with(
+        "$ORIGIN example.net.\n$TTL 3600\n; Mail server address\n; Publish in host zone: mx.example.com. IN A 8.8.8.8\n; Mail server address\n; Publish in host zone: mx.example.com. IN AAAA 2606:4700::1\n; Incoming mail server and priority\n@ IN MX 10 mx.example.com.\n; DKIM: public signing key\n"
+    ));
+    assert!(zone.ends_with(&format!(
+        "; DKIM: public signing key\n{} IN TXT \"{}\"\n",
+        expected_key.relative_name.as_ref().unwrap(),
+        expected_key.value
+    )));
 }
 
 #[test]
@@ -2243,7 +2249,8 @@ fn doctor_identifies_each_domain_with_a_swapped_dkim_key() {
     );
     let mut paths = fs::read_dir(f.dir.path().join("keys"))
         .unwrap()
-        .map(|entry| entry.unwrap().path());
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| !path.file_name().is_some_and(|n| n.to_string_lossy().starts_with("rsa-")));
     let first = paths.next().unwrap();
     let second = paths.next().unwrap();
     assert!(paths.next().is_none());
@@ -2276,9 +2283,20 @@ fn dkim_public_record_matches_private_identity_and_detects_lost_keys() {
     let public = STANDARD
         .decode(text.strip_prefix("v=DKIM1; k=ed25519; p=").unwrap())
         .unwrap();
-    let mut files = fs::read_dir(f.dir.path().join("keys")).unwrap();
-    let path = files.next().unwrap().unwrap().path();
-    assert!(files.next().is_none());
+    // Each domain keeps an Ed25519 key and an RSA key, and publishes RSA first.
+    let rsa = plan
+        .records
+        .iter()
+        .find(|r| r.value.starts_with("v=DKIM1; k=rsa; p="))
+        .unwrap();
+    assert!(rsa.relative_name.as_deref().unwrap().starts_with("rs"));
+    let mut names = fs::read_dir(f.dir.path().join("keys"))
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .collect::<Vec<_>>();
+    names.sort();
+    assert_eq!(names.len(), 2);
+    let path = names.iter().find(|p| !p.file_name().is_some_and(|n| n.to_string_lossy().starts_with("rsa-"))).unwrap().clone();
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -2942,7 +2960,8 @@ fn snapshot_reports_all_affected_dkim_domains_and_preserves_the_destination() {
     backup(f.dir.path(), &snapshot).unwrap();
     let mut keys = fs::read_dir(snapshot.join("keys"))
         .unwrap()
-        .map(|entry| entry.unwrap().path());
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| !path.file_name().is_some_and(|n| n.to_string_lossy().starts_with("rsa-")));
     let missing = keys.next().unwrap();
     let corrupt = keys.next().unwrap();
     let original = fs::read(&corrupt).unwrap();
@@ -4902,7 +4921,7 @@ fn domain_ownership_proof_is_isolated_and_survives_restart() {
         .core
         .set_dns_settings(&f.admin, f.domain, settings)
         .unwrap();
-    assert!(!plan.zone_file().unwrap().contains("_rmail-verify"));
+    assert!(!plan.zone_file().unwrap().contains("_crayon-verify"));
     assert!(
         operator_ownership_challenge(f.dir.path(), "example.com")
             .unwrap()
@@ -4910,7 +4929,8 @@ fn domain_ownership_proof_is_isolated_and_survives_restart() {
     );
     let proof = f.core.ownership_challenge(&f.admin, f.domain).unwrap();
     assert!(proof.verified_at.is_none());
-    assert_eq!(proof.record.fqdn, "_rmail-verify.example.com.");
+    assert_eq!(proof.record.fqdn, "_crayon-verify.example.com.");
+    assert!(proof.record.value.starts_with("crayon-verification="));
     let other_value = f
         .core
         .ownership_challenge(&f.admin, other)
@@ -7512,4 +7532,61 @@ fn matching_signup_address_gets_a_mailbox_on_registration_and_upgrade() {
     let accounts = core.domain_accounts(&user, old, 0, 10).unwrap().items;
     assert_eq!(accounts.len(), 1);
     core.mailboxes(&user, accounts[0].id).unwrap();
+}
+
+#[test]
+fn deliveries_carry_rsa_then_ed25519_dkim_signatures_matching_published_keys() {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    use rmail_core::{DnsSettings, Store};
+    use rsa::{
+        RsaPrivateKey,
+        pkcs8::{DecodePrivateKey, EncodePublicKey},
+    };
+    let f = setup(0, 0);
+    let plan = f
+        .core
+        .set_dns_settings(
+            &f.admin,
+            f.domain,
+            DnsSettings {
+                hostname: "mx.example.com".into(),
+                ipv4: None,
+                ipv6: None,
+                ipv6_confirmed: false,
+            },
+        )
+        .unwrap();
+    let rsa = plan
+        .records
+        .iter()
+        .find(|r| r.value.starts_with("v=DKIM1; k=rsa; p="))
+        .unwrap();
+    let published = STANDARD
+        .decode(rsa.value.strip_prefix("v=DKIM1; k=rsa; p=").unwrap())
+        .unwrap();
+    let private = fs::read_dir(f.dir.path().join("keys"))
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .find(|p| p.file_name().is_some_and(|n| n.to_string_lossy().starts_with("rsa-")))
+        .unwrap();
+    let key = RsaPrivateKey::from_pkcs8_der(&fs::read(private).unwrap()).unwrap();
+    assert_eq!(key.to_public_key().to_public_key_der().unwrap().as_bytes(), published);
+    drop(f.core);
+    let store = LocalStore::start(f.dir.path()).unwrap();
+    let message = f.dir.path().join("temporary/outgoing.eml");
+    fs::write(
+        &message,
+        b"From: admin@example.com\r\nTo: friend@example.org\r\nSubject: hello\r\n\r\nbody\r\n",
+    )
+    .unwrap();
+    let mut file = fs::File::open(&message).unwrap();
+    let headers = store.sign_delivery("example.com", &mut file).unwrap();
+    let signatures = headers
+        .split("DKIM-Signature:")
+        .filter(|part| !part.trim().is_empty())
+        .collect::<Vec<_>>();
+    assert_eq!(signatures.len(), 2);
+    let selector = rsa.relative_name.as_deref().unwrap().strip_suffix("._domainkey").unwrap();
+    assert!(signatures[0].contains("a=rsa-sha256") && signatures[0].contains(&format!("s={selector}")));
+    assert!(signatures[1].contains("a=ed25519-sha256") && signatures[1].contains("s=rm"));
 }

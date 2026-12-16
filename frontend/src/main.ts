@@ -1,8 +1,10 @@
 import { mount } from "svelte";
 import "./design/tokens.css";
+import "./design/crayon-fonts.css";
 import "./design/themes.css";
 import "./design/glass.css";
 import "./design/shell.css";
+import "./design/crayon.css";
 import "./design/icon-colors.css";
 import App from "./App.svelte";
 mount(App, { target: document.getElementById("app")! });

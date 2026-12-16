@@ -58,7 +58,7 @@
     background: var(--glass-fill);
     color: var(--color-text);
     border: var(--size-rim) solid transparent;
-    border-radius: var(--radius-xxxl);
+    border-radius: var(--hand-radius-card);
     box-shadow: var(--glass-shadow);
   }
   .DesignCard.transparent {
@@ -140,7 +140,7 @@
   /* 좁은 화면은 모서리와 안쪽 여백을 한 단계 줄이고, 부제는 작은 글로 쓴다. */
   @media (max-width: 600px) {
     .DesignCard {
-      border-radius: var(--radius-xxl);
+      border-radius: var(--hand-radius-card);
     }
     .head {
       padding: var(--space-lg) var(--space-lg) 0;
