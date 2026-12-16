@@ -23,9 +23,19 @@ async fn dashboard() -> Response {
     asset("index.html", "text/html; charset=utf-8")
 }
 
+async fn ad_frame() -> Response {
+    let policy = "sandbox allow-scripts; default-src 'none'; script-src https://pagead2.googlesyndication.com; frame-src https://*.googlesyndication.com https://*.doubleclick.net; connect-src https://*.googlesyndication.com https://*.doubleclick.net; img-src https://*.googlesyndication.com https://*.doubleclick.net; style-src 'unsafe-inline'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'";
+    ([
+        (header::CONTENT_TYPE, "text/html; charset=utf-8"),
+        (header::CONTENT_SECURITY_POLICY, policy),
+        (header::REFERRER_POLICY, "no-referrer"),
+    ], include_str!("adsense.html")).into_response()
+}
+
 pub fn routes<S: Clone + Send + Sync + 'static>() -> Router<S> {
     Router::new()
         .route("/", get(dashboard))
+        .route("/ads/frame", get(ad_frame))
         .route("/favicon.ico", get(|| async { asset("favicon.ico", "image/x-icon") }))
         .route("/dashboard", get(dashboard))
         .route("/dashboard/", get(dashboard))

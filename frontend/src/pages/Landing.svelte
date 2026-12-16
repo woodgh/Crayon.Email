@@ -1,4 +1,5 @@
 <script lang="ts">
+  import AdSenseFrame from "../design/Widgets/AdSenseFrame.svelte";
   import type { Snippet } from "svelte";
   import Button from "../design/DesignButton.svelte";
   import CrayonMark from "../design/Widgets/CrayonMark.svelte";
@@ -209,6 +210,8 @@
       <Button variant="landingAccent" size="large" onclick={signup}>{t("landingStart")}</Button>
     </div>
   </section>
+
+  <AdSenseFrame label={t("advertisement")}/>
 
   <footer class="panel">
     <div class="inner footer">
