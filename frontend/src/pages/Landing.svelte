@@ -3,6 +3,7 @@
   import type { Snippet } from "svelte";
   import Button from "../design/DesignButton.svelte";
   import CrayonMark from "../design/Widgets/CrayonMark.svelte";
+  import Icon from "../design/DesignIcon.svelte";
   import { legalPaths } from "./legal";
 
   let { t, login, signup, headerPreferences }: {
@@ -18,6 +19,20 @@
     { id: "landing-connect", key: "landingNavConnect" },
     { id: "landing-forward", key: "landingNavForward" },
     { id: "landing-spec", key: "landingNavSpec" },
+    { id: "landing-pricing", key: "landingNavPricing" },
+  ];
+  // 요금 비교표. "check"는 포함, "none"은 빠짐, 그 밖의 값은 그대로 보이거나 번역 키다.
+  const plans = [
+    { name: "landingPlanFreeName", price: "$0", recommended: false },
+    { name: "landingPlanProName", price: "$2.99", recommended: true },
+  ];
+  const planRows = [
+    { label: "landingPlanWebmail", values: ["check", "check"] },
+    { label: "landingPlanApps", values: ["none", "check"] },
+    { label: "landingPlanStorage", values: ["1GB", "5GB"] },
+    { label: "landingPlanDomains", values: ["landingPlanUnlimited", "landingPlanUnlimited"] },
+    { label: "landingPlanAccounts", values: ["landingPlanUnlimited", "landingPlanUnlimited"] },
+    { label: "landingPlanAds", values: ["landingPlanAdsShown", "landingPlanAdsNone"] },
   ];
   const specs = [
     { tag: "landingSpecReceiveTag", title: "MX → mail.crayon.email", text: "landingSpecReceiveText" },
@@ -48,8 +63,8 @@
     },
     {
       tag: "landingPathManualTag", name: "landingPathManualName", who: "landingPathManualWho", recommended: false,
-      steps: ["landingPathStepRegister", "landingPathManualStep2", "landingPathManualStep3"],
-      code: ["MX   @               10 mail.crayon.email.", "TXT  _crayon-verify  crayon-verification=…"], note: "landingPathManualNote",
+      steps: ["landingPathStepRegister", "landingPathManualStep2", "landingPathManualStep3", "landingPathManualSend"],
+      code: ["MX   @               10 mail.crayon.email.", "TXT  _crayon-verify  crayon-verification=…"], note: "",
     },
   ];
   const route = [
@@ -104,13 +119,12 @@
   <section class="hero">
     <div class="glyph" aria-hidden="true">{#each glyphRows as row}<span>{row}</span>{/each}</div>
     <div class="inner hero-copy">
-      <h1 class="masked">{t("landingHeroLine1")}<br />{t("landingHeroLine2")}</h1>
+      <h1 class="masked">{t("landingHeroTitle")}</h1>
       <p class="lead masked">{t("landingLead")}</p>
       <div class="actions masked">
         <Button variant="landingAccent" size="large" onclick={signup}>{t("landingStart")}</Button>
         <Button variant="landingOutline" size="large" onclick={() => scrollTo("landing-connect")}>{t("landingSeeHow")}</Button>
       </div>
-      <span class="mono note masked">{t("landingNoCard")}</span>
       <img class="shot" src="/assets/landing-hero.png" width="2808" height="1552" alt={t("landingHeroShotAlt")} />
     </div>
   </section>
@@ -149,7 +163,7 @@
             {#if path.code.length}
               <pre class="mono code">{path.code.join("\n")}</pre>
             {/if}
-            <span class="muted note-line">{t(path.note)}</span>
+            {#if path.note}<span class="muted note-line">{t(path.note)}</span>{/if}
           </div>
         {/each}
       </div>
@@ -200,6 +214,49 @@
           </li>
         {/each}
       </ol>
+    </div>
+  </section>
+
+  <section id="landing-pricing" class="band panel">
+    <div class="inner stack">
+      <div class="section-head">
+        <div class="heading">
+          <span class="mono fig">{t("landingFig3")}</span>
+          <h2>{t("landingPricingTitle1")}<br />{t("landingPricingTitle2")}</h2>
+        </div>
+        <p class="muted body">{t("landingPricingLead")}</p>
+      </div>
+      <div class="compare-wrap">
+        <table class="compare">
+          <caption class="sr-only">{t("landingNavPricing")}</caption>
+          <colgroup><col class="feature-col" /><col /><col /></colgroup>
+          <thead>
+            <tr>
+              <td></td>
+              {#each plans as plan}
+                <th scope="col" class:recommended={plan.recommended}>
+                  <span class="mono label" class:accent={plan.recommended}>{t(plan.name)}</span>
+                  <span class="price"><strong>{plan.price}</strong><span class="muted">{t("landingPlanPerMonth")}</span></span>
+                </th>
+              {/each}
+            </tr>
+          </thead>
+          <tbody>
+            {#each planRows as row}
+              <tr>
+                <th scope="row">{t(row.label)}</th>
+                {#each row.values as value, index}
+                  <td class:recommended={plans[index].recommended}>
+                    {#if value === "check"}<Icon name="check" /><span class="sr-only">{t("landingPlanIncluded")}</span>
+                    {:else if value === "none"}<span class="muted" aria-hidden="true">—</span><span class="sr-only">{t("landingPlanNotIncluded")}</span>
+                    {:else}{text(value)}{/if}
+                  </td>
+                {/each}
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      </div>
     </div>
   </section>
 
@@ -311,17 +368,18 @@
     letter-spacing: 0.9em; white-space: pre; color: var(--color-landing-glyph); user-select: none; overflow: hidden;
   }
   .hero-copy {
+    container-type: inline-size;
     position: relative; display: flex; flex-direction: column; align-items: center; gap: var(--space-xxl); text-align: center;
     padding-block: calc(var(--space-xxxl) * 3) calc(var(--space-xxxl) * 2);
   }
   .masked { background: var(--color-landing-ground); padding: var(--space-xs) var(--space-lg); }
   h1 {
-    font-size: var(--text-landing-hero-size); line-height: var(--text-landing-hero-line);
+    white-space: nowrap; padding-inline: 0;
+    font-size: min(var(--text-landing-hero-size), 6cqi); line-height: var(--text-landing-hero-line);
     font-weight: var(--text-landing-hero-weight); letter-spacing: -0.03em;
   }
   .lead { white-space: pre-line; max-width: 34em; font-size: var(--text-landing-lead-size); line-height: var(--text-landing-lead-line); color: var(--color-landing-muted); }
   .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-md); }
-  .note { font-size: var(--text-caption-size); color: var(--color-landing-muted); }
   /* 앱 화면 캡처. 둥근 모서리와 얇은 테두리로 창처럼 보이게 한다. */
   .shot {
     display: block; width: 100%; height: auto; margin-top: var(--space-xl);
@@ -410,6 +468,17 @@
   .route strong { font-size: var(--text-landing-lead-size); }
 
 
+  .compare-wrap { overflow-x: auto; border: 1px solid var(--color-landing-line); border-radius: var(--radius-xxxl); background: var(--color-landing-ground); }
+  .compare { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: var(--text-callout-size); word-break: keep-all; }
+  .feature-col { width: 34%; }
+  .compare th, .compare td { padding: var(--space-lg) var(--space-xxl); border-bottom: 1px solid var(--color-landing-line); text-align: center; vertical-align: middle; }
+  .compare tbody th { text-align: start; font-weight: var(--text-body-weight); color: var(--color-landing-ink); }
+  .compare thead th { display: table-cell; padding-block: var(--space-xxl) var(--space-xl); }
+  .compare thead th .label, .compare thead th .price { display: flex; justify-content: center; }
+  .compare .recommended { background: var(--color-landing-accent-soft); }
+  .compare :global(svg) { color: var(--color-landing-accent); vertical-align: middle; }
+  .price { align-items: baseline; gap: var(--space-sm); margin-top: var(--space-sm); }
+  .price strong { color: var(--color-landing-ink); font-size: var(--text-landing-section-size); line-height: var(--text-landing-section-line); font-weight: var(--text-landing-section-weight); letter-spacing: -0.03em; }
   .closing-copy { display: flex; flex-direction: column; align-items: center; gap: var(--space-xl); text-align: center; }
   .closing-title { font-size: var(--text-landing-closing-size); line-height: var(--text-landing-closing-line); font-weight: var(--text-landing-closing-weight); letter-spacing: -0.03em; }
 
@@ -445,7 +514,7 @@
     .hero-copy { padding-block: calc(var(--space-xxxl) * 1.8) calc(var(--space-xxxl) * 1.6); gap: var(--space-xl); }
     .glyph { font-size: var(--text-caption-size); line-height: var(--space-xl); }
     .shot { margin-top: var(--space-sm); border-radius: var(--radius-md); }
-    h1 { font-size: var(--text-landing-hero-compact-size); line-height: var(--text-landing-hero-compact-line); }
+    h1 { font-size: min(var(--text-landing-hero-compact-size), 6cqi); line-height: var(--text-landing-hero-compact-line); }
     .lead { font-size: var(--text-callout-size); line-height: 1.6; }
     .actions { flex-direction: column; align-self: stretch; }
     .actions :global(.DesignButton) { width: 100%; }
@@ -454,6 +523,12 @@
     .closing-copy :global(.DesignButton) { width: 100%; }
     .stack { gap: var(--space-xxl); }
     .records, .log, .path, .route li { padding: var(--space-lg); }
+    .compare th, .compare td { padding: var(--space-md) var(--space-sm); font-size: var(--text-body-size); }
+    .feature-col { width: 36%; }
+    .compare .price { flex-direction: column; align-items: center; gap: 0; }
+    .compare .price strong { font-size: var(--text-landing-card-size); line-height: var(--text-landing-card-line); }
+    .compare tbody th { padding-inline-start: var(--space-lg); }
+    .price strong { font-size: var(--text-landing-section-compact-size); line-height: var(--text-landing-section-compact-line); }
     .record { gap: var(--space-md); padding: var(--space-md); }
     .tab:not(.current) { display: none; }
     .columns { grid-template-columns: repeat(2, minmax(0, 1fr)); }
