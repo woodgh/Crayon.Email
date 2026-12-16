@@ -1,5 +1,7 @@
 <script lang="ts">
   import DesignMessage from "../design/DesignMessage.svelte";
+  import Dialog from "../design/DesignDialog.svelte";
+  let savePrompt: Dialog;
   import MailHeading from "./MailHeading.svelte";
   import PageTitle from "../design/Widgets/PageTitle.svelte";
   import { onDestroy, untrack } from "svelte";
@@ -11,6 +13,7 @@
   import TextArea from "../design/DesignTextArea.svelte";
   import Dropdown from "../design/DesignDropdownButton.svelte";
   import Field from "../design/DesignTextField.svelte";
+  import Icon from "../design/DesignIcon.svelte";
   let {
     draft,
     t,
@@ -38,6 +41,7 @@
   let revision = $state(initial.revision);
   let attachments = $state<FileInfo[]>(initial.attachments);
   let picker: HTMLInputElement;
+  let dragging = $state(false);
   async function changeFiles(files: File[] = [], remove?: number) {
     if (busy || (!files.length && remove === undefined)) return;
     attachmentError = attachmentSelectionError(attachments, files);
@@ -244,13 +248,17 @@
       disabled={busy}
     />
   {/if}
-  <section class="attachments-bar" aria-label={t("attachments")} ondragover={(event) => event.preventDefault()}
-    ondrop={(event) => {event.preventDefault(); void changeFiles(Array.from(event.dataTransfer?.files ?? []));}}>
+  <section class="attachments-bar" aria-label={t("attachments")}>
     <input hidden multiple type="file" bind:this={picker} onchange={() => changeFiles(Array.from(picker.files ?? []))} />
-    <div class="actions">
-      <Button variant="secondary" size="small" disabled={busy} onclick={() => picker.click()}>{t("attachFiles")}</Button>
-      <span class="hint">{t("attachmentLimits")}</span>
-    </div>
+    <!-- 점선 상자 전체가 파일 고르기 단추이자 끌어 놓는 곳이다. -->
+    <button type="button" class="dropzone" class:over={dragging} aria-label={t("attachFiles")} title={t("attachFiles")}
+      disabled={busy} onclick={() => picker.click()}
+      ondragenter={(event) => { event.preventDefault(); dragging = true; }}
+      ondragover={(event) => event.preventDefault()}
+      ondragleave={() => (dragging = false)}
+      ondrop={(event) => { event.preventDefault(); dragging = false; void changeFiles(Array.from(event.dataTransfer?.files ?? [])); }}>
+      <Icon name="upload" />
+    </button>
     {#each attachments as file (file.id)}
       <div class="actions"><span>{file.name}</span>
         <Button variant="plain" size="small" disabled={busy} onclick={() => changeFiles([],file.id)}>{t("removeAttachment")}</Button>
@@ -259,12 +267,8 @@
   </section>
   {#if error || attachmentError}<DesignMessage error text={t(error || attachmentError)}/>{/if}
   <div class="footer-actions">
-    <span class="hint" role="status">{t(saving || dirty ? "draftPending" : "draftSaved")}</span>
     <div class="actions">
-      {#if !busy && !dirty && !saving && !error}
-        <a href={"/api/mail/drafts/" + draft.id + "/original?revision=" + revision} download="draft.eml">{t("downloadDraft")}</a>
-      {/if}
-      <Button variant="secondary" disabled={busy} onclick={() => finish(false)}>{t("saveClose")}</Button>
+      <Button variant="secondary" disabled={busy} onclick={() => savePrompt.open()}>{t("saveClose")}</Button>
     </div>
   </div>
   {#if error}
@@ -281,14 +285,21 @@
   {/if}
 </section>
 
+<Dialog bind:this={savePrompt} compact label={t("confirmSaveDraft")} doneLabel={t("closeMenu")}>
+  <div class="actions prompt-actions">
+    <Button variant="plain" onclick={() => savePrompt.close()}>{t("draftAnswerNo")}</Button>
+    <Button onclick={() => { savePrompt.close(); void finish(false); }}>{t("draftAnswerYes")}</Button>
+  </div>
+</Dialog>
+
 <style>
+  .prompt-actions { justify-content: flex-end; }
   .document {
     display: grid;
     gap: var(--space-md);
     min-width: 0;
     padding: var(--space-xl);
-    border-radius: var(--radius-lg);
-    background: var(--color-surface-raised);
+    background: transparent;
   }
   .meta-rows {
     display: grid;
@@ -317,11 +328,39 @@
     display: grid;
     gap: var(--space-xs);
   }
+  .dropzone {
+    display: grid;
+    place-items: center;
+    min-height: calc(var(--space-xxxl) * 2);
+    border: var(--size-border) dashed var(--color-border-strong);
+    border-radius: var(--radius-lg);
+    background: transparent;
+    color: var(--color-text-secondary);
+    cursor: pointer;
+  }
+  .dropzone :global(svg) {
+    width: var(--size-icon-large);
+    height: var(--size-icon-large);
+  }
+  .dropzone:hover:not(:disabled),
+  .dropzone.over {
+    border-color: var(--color-primary);
+    color: var(--color-primary);
+    background: var(--color-selected);
+  }
+  .dropzone:focus-visible {
+    outline: var(--size-focus-ring) solid var(--color-primary);
+    outline-offset: var(--size-focus-ring);
+  }
+  .dropzone:disabled {
+    cursor: default;
+    opacity: 0.5;
+  }
   .footer-actions {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    justify-content: space-between;
+    justify-content: flex-end;
     gap: var(--space-sm);
     border-top: var(--size-border) solid var(--color-divider);
     padding-top: var(--space-lg);
@@ -331,11 +370,6 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-sm);
-  }
-  .hint {
-    color: var(--color-text-secondary);
-    font-size: var(--text-caption-size);
-    line-height: var(--text-caption-line);
   }
   @media (max-width: 600px) {
     .document {

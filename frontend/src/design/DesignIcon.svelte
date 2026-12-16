@@ -39,6 +39,7 @@
     close: "M18 6L6 18M6 6l12 12",
     copy: "M8 8h12v13H8zM16 8V3H3v13h5",
     download: "M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5",
+    upload: "M12 15V3m-5 5 5-5 5 5M4 16v5h16v-5",
     search: "M11 3a8 8 0 1 0 0 16a8 8 0 1 0 0-16M21 21l-4.3-4.3",
     refresh: "M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5",
     clock: "M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20M12 6v6l4 2",

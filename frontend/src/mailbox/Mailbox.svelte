@@ -364,7 +364,7 @@
   function closeEditor(sent: boolean | null) {
     draft = null;
     edit(false);
-    notice = sent === null ? "" : sent ? "mailSubmitted" : "draftSaved";
+    notice = sent ? "mailSubmitted" : "";
     void act(refresh);
   }
   /** 바깥(사이드바)에서 새 메일 또는 폴더를 연다. */
