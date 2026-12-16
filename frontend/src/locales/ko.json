@@ -1080,5 +1080,6 @@
   "hostedViaCloudflare": "crayon.email은 Cloudflare를 통해 DNS를 관리합니다. 그래서 네임서버 이름에 cloudflare.com이 보입니다.",
   "mySettings": "내 설정",
   "adminMenu": "관리자",
-  "domainManageMenu": "도메인 관리"
+  "domainManageMenu": "도메인 관리",
+  "archiveAction": "보관"
 }

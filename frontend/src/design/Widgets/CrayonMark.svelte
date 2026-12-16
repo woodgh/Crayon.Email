@@ -7,15 +7,9 @@
   const dot = $derived(name.indexOf("."));
 </script>
 
-<!-- 비스듬한 크레용 그림과 손글씨 이름. 그림은 꾸밈이라 읽지 않는다. -->
+<!-- 앱 아이콘(탭 아이콘과 같은 크레용 그림)과 이름. 그림은 꾸밈이라 읽지 않는다. -->
 <span class="CrayonMark {size}">
-  <svg class="crayon" aria-hidden="true" viewBox="0 0 40 40">
-    <g transform="rotate(-38 20 20)">
-      <rect class="body" x="14" y="4" width="12" height="25" rx="2"/>
-      <path class="line" d="M14 10h12M14 22h12"/>
-      <path class="tip" d="M14 29h12l-6 8z"/>
-    </g>
-  </svg>
+  <img class="crayon" src="/assets/crayon-180.png" alt="" aria-hidden="true">
   <span class="name">{#if dot < 0}{name}{:else}{name.slice(0, dot)}<span class="dot">.</span>{name.slice(dot + 1)}{/if}</span>
 </span>
 
@@ -36,12 +30,14 @@
     flex: none;
     width: var(--size-icon-large);
     height: var(--size-icon-large);
-    filter: url(#crayon-wax);
+    object-fit: contain;
   }
   .large .crayon { width: var(--space-xxl); height: var(--space-xxl); }
-  .body { fill: var(--color-crayon-coral); }
-  .tip { fill: var(--color-crayon-logo-tip); stroke-linejoin: round; }
-  .body, .line, .tip { stroke: var(--color-border-strong); stroke-width: var(--size-rim); }
+  /* 그림은 검은 선이다. 어두운 화면에서는 탭 아이콘(crayon-dark)처럼 흰 선으로 뒤집는다. */
+  :global(:root[data-theme="dark"]) .crayon { filter: invert(1); }
+  @media (prefers-color-scheme: dark) {
+    :global(:root:not([data-theme="light"])) .crayon { filter: invert(1); }
+  }
   .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .dot { color: var(--color-brand); }
 </style>

@@ -16,9 +16,11 @@
     disabled = false,
     open = $bindable(true),
     scope,
+    top,
     select,
   }: {
-    brand: string;
+    /** 맨 위에 두는 앱 이름. 비우면 이름과 접기 단추 줄을 두지 않는다(위 막대가 그 일을 맡을 때). */
+    brand?: string;
     /** 범위 선택(scope)보다 위에 두는 메뉴(대시보드 등). */
     leading?: Item[];
     /** 화면 이동 메뉴. */
@@ -36,6 +38,8 @@
     open?: boolean;
     /** 메뉴 위에 놓는 범위 선택(도메인 등). */
     scope?: Snippet;
+    /** 메뉴 맨 위에 놓는 큰 동작 단추(새 메일 등). */
+    top?: Snippet;
     select: (id: string) => void;
   } = $props();
   const key = "rmail.sidebar";
@@ -79,7 +83,7 @@
 {#if open}
   {#if compact}<button class="scrim" type="button" tabindex="-1" aria-label={closeLabel} onclick={() => (open = false)}></button>{/if}
   <aside id="sidebar" class="SideBar" class:compact>
-    <div class="head">
+    {#if brand}<div class="head">
       <span class="name"><CrayonMark name={brand} /></span>
       <Button
         variant="plain"
@@ -89,7 +93,8 @@
         expanded={true}
         onclick={() => (open = false)}
       />
-    </div>
+    </div>{/if}
+    {#if top}<div class="top">{@render top()}</div>{/if}
     {#if leading.length}<NavList dense items={leading} {current} {label} {disabled} select={choose} />{/if}
     {#if scope}<div class="scope">{@render scope()}</div>{/if}
     <div class="main">
@@ -136,6 +141,12 @@
     font-size: var(--text-title-size);
     line-height: var(--text-body-bold-line);
     font-weight: var(--text-body-bold-weight);
+  }
+  .top {
+    padding-block-end: var(--space-sm);
+  }
+  .top :global(.DesignButton) {
+    width: 100%;
   }
   .scope > :global(.DesignButton) {
     width: 100%;

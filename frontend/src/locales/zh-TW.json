@@ -1080,5 +1080,6 @@
   "hostedViaCloudflare": "crayon.email 透過 Cloudflare 管理 DNS,因此名稱伺服器中會顯示 cloudflare.com。",
   "mySettings": "個人設定",
   "adminMenu": "管理員",
-  "domainManageMenu": "網域管理"
+  "domainManageMenu": "網域管理",
+  "archiveAction": "封存"
 }

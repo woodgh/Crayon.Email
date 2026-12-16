@@ -25,6 +25,7 @@
   import SsoButtons from "./auth/SsoButtons.svelte";
   import NavList from "./design/DesignNavList.svelte";
   import SideBar from "./design/Widgets/SideBar.svelte";
+  import CrayonMark from "./design/Widgets/CrayonMark.svelte";
   import DomainDropdown from "./domains/DomainDropdown.svelte";
   import AuthPanel from "./design/Widgets/AuthPanel.svelte";
   import type { IconName } from "./design/DesignIcon.svelte";
@@ -957,12 +958,31 @@
     />
   {/if}
 {/snippet}
-<div class="shell" class:bare={!roles}>
+{#snippet newMailButton()}
+  <Button icon="compose" label={t("newMail")} disabled={busy || composing} onclick={() => openRail("mailbox:compose")}>{t("newMail")}</Button>
+{/snippet}
+<div class="shell" class:bare={!roles} class:framed={!!roles}>
   {#if roles}
+    {@const initial = (roles.login.split("@")[0][0] ?? "?").toUpperCase()}
+    <header class="app-header">
+      <div class="app-brand">
+        <CrayonMark name="crayon.email"/>
+      </div>
+      {#if screen === "mailbox" && roles.has_mailbox && !domainMail}
+        <form class="top-search" role="search" onsubmit={(event) => { event.preventDefault(); void userMailbox?.search(topQuery); }}>
+          <Field label={t("searchMail")} hideLabel placeholder={t("searchMail")} leadingIcon="search" type="search"
+            bind:value={topQuery} required={false} disabled={busy || composing}/>
+        </form>
+      {/if}
+      <div class="app-tools">
+        <button type="button" class="avatar" title={roles.login} aria-label={t("namedAccount").replace("{name}", () => roles!.login.split("@")[0])}
+          disabled={busy || composing} onclick={() => openAccountSetting("accountSecurityMenu")}>{initial}</button>
+      </div>
+    </header>
     <SideBar
-      brand="crayon.email"
-      items={sidebarItems}
-      actions={[{ id: "settings", icon: "settings", text: t("settingsMenu") }]}
+      items={sidebarItems.filter((item) => item.id !== "mailbox:compose")}
+      actions={[]}
+      top={canMail && !roles.client_mail_only && sidebarItems.some((item) => item.id === "mailbox:compose") ? newMailButton : undefined}
       current={settingsMode ? null : railCurrent}
       label={t("mainMenu")}
       actionsLabel={t("accountMenu")}
@@ -975,29 +995,12 @@
   {/if}
   <div class="panel">
     <div class="scroll" bind:this={scroller}>
-      {#if roles}
-        {@const accountLabel = t("namedAccount").replace("{name}", () => roles!.login.split("@")[0])}
-        <div class="account-bar">
-        {#if !sidebarOpen}
-        <span class="sidebar-launcher"><Button variant="plain" size="small" icon="sidebar"
-          label={t("expandSidebar")} expanded={false} onclick={() => (sidebarOpen = true)} /></span>
-        {/if}
-          {#if screen === "mailbox" && roles.has_mailbox && !domainMail}
-            <form class="top-search" role="search" onsubmit={(event) => { event.preventDefault(); void userMailbox?.search(topQuery); }}>
-              <Field label={t("searchMail")} hideLabel placeholder={t("searchMail")} leadingIcon="search" type="search"
-                bind:value={topQuery} required={false} disabled={busy || composing}/>
-            </form>
-          {/if}
-          <Button variant="plain" size="small" icon="settings" label={t("settingsMenu")} disabled={busy || composing} onclick={openSettings}/>
-          <span class="account-name" title={roles.login}>{accountLabel}</span>
-        </div>
-      {/if}
   {#if screen === "setup"}<div class="setup-bar">{@render languageMenu("field", "domains")}</div>{/if}
   {#if roles}
     {#if currentTitle || screen==="domainDetail"}<h1 class="sr-only">{screen==="domainDetail"?selected?.name:currentTitle}</h1>{/if}
   {/if}
   {#snippet page()}
-  <main class="single" class:domains-page={screen === "domains"} class:landing-page={screen === "landing"} class:auth-page={screen === "login" || screen === "signup" || screen === "invite"}>
+  <main class="single" class:mail-page={screen === "mailbox" && !settingsMode} class:domains-page={screen === "domains"} class:landing-page={screen === "landing"} class:auth-page={screen === "login" || screen === "signup" || screen === "invite"}>
     <article aria-busy={busy} class:wide class:full>
       {#snippet addContactButton()}
         <ButtonGroup label={t("contacts")}>
@@ -1350,9 +1353,24 @@
 {/if}
 
 <style>
-  .account-bar { --dropdown-min-width: max-content; gap: var(--space-sm); }
-  .top-search { flex: 1 1 auto; max-width: var(--breakpoint-regular); margin-inline-end: auto; }
-  .account-bar .sidebar-launcher + .top-search { margin-inline-start: 0; }
+  /* 위 막대: 왼쪽 앱 이름, 가운데 메일 검색, 오른쪽 설정과 계정. 사이드바와 본문 위를 가로지른다. */
+  .shell.framed { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .app-header { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--space-lg); min-height: calc(var(--space-xxxl) + var(--space-xs)); padding: 0 var(--space-md); padding-top: env(safe-area-inset-top, 0px); background: var(--color-panel); border-bottom: var(--size-border) solid var(--color-divider); }
+  .app-brand { flex: 1 1 0; display: flex; align-items: center; gap: var(--space-sm); min-width: 0; }
+  .app-brand :global(.CrayonMark) { font-size: var(--text-body-bold-size); line-height: var(--text-body-bold-line); }
+  .top-search { flex: 1 1 auto; max-width: calc(var(--space-xxxl) * 11); }
+  .app-tools { flex: 1 1 0; display: flex; justify-content: flex-end; align-items: center; gap: var(--space-xs); }
+  .avatar { width: var(--space-xxl); height: var(--space-xxl); display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--radius-full); background: var(--color-selected); color: var(--color-on-selected); font: inherit; font-size: var(--text-caption-size); font-weight: var(--text-body-bold-weight); cursor: pointer; }
+  .avatar:disabled { opacity: var(--state-disabled); cursor: default; }
+  .shell.framed > :global(.SideBar) { background: var(--color-background); border-inline-end: var(--size-border) solid var(--color-divider); }
+  .shell.framed > :global(.SideBar.compact) { top: 0; }
+  @media (max-width: 600px) {
+    .app-header { gap: var(--space-sm); padding-inline: var(--space-sm); }
+    .app-brand :global(.CrayonMark .name) { display: none; }
+  }
+  /* 메일함은 위 막대 아래를 여백 없이 채운다. */
+  :global(.scroll) > main.single.mail-page { padding: 0; }
+  main.single.mail-page article.wide { width: 100%; max-width: none; padding: 0; }
   .account-settings { min-height: 0; grid-template-rows: minmax(0, 1fr); display: grid; grid-template-columns: 10rem minmax(0, 1fr); gap: var(--space-md); }
   .account-settings nav { overflow-y: auto; display: grid; align-content: start; gap: var(--space-xs); border-inline-end: var(--size-border) solid var(--color-divider); padding-inline-end: var(--space-sm); }
   .account-settings nav :global(button) { justify-content: flex-start; }
@@ -1367,7 +1385,6 @@
   .app-settings-pane { padding: 0; }
   .app-settings-pane :global(main.single) { min-height: 0; padding: 0; }
   .app-settings-pane :global(main.single article) { width: 100%; max-width: none; padding: 0; }
-  .account-name { overflow: hidden; max-width: 12rem; color: var(--color-text-secondary); text-overflow: ellipsis; white-space: nowrap; }
   @media (max-width: 600px) {
     .account-settings { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: var(--space-sm); }
     .account-settings nav { grid-auto-flow: column; grid-auto-columns: minmax(max-content, 1fr); overflow-x: auto; border-inline-end: 0; border-bottom: var(--size-border) solid var(--color-divider); padding: 0 0 var(--space-sm); }

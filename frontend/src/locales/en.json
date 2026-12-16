@@ -1080,5 +1080,6 @@
   "hostedViaCloudflare": "crayon.email manages DNS through Cloudflare, which is why the nameservers end in cloudflare.com.",
   "mySettings": "My settings",
   "adminMenu": "Administration",
-  "domainManageMenu": "Domain management"
+  "domainManageMenu": "Domain management",
+  "archiveAction": "Archive"
 }

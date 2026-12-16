@@ -161,9 +161,9 @@
     --input-check-icon: "checkmark";
     --input-check-color: var(--color-success);
     --button-radius: var(--radius-sm);
-    --button-primary-background: var(--color-crayon-blue);
-    --button-primary-foreground: var(--color-on-crayon-blue);
-    --button-primary-border: var(--color-border-strong);
+    --button-primary-background: var(--color-primary);
+    --button-primary-foreground: var(--color-on-primary);
+    --button-primary-border: var(--color-primary);
     --button-primary-border-width: var(--size-rim);
     --button-primary-radius: var(--radius-sm);
     --button-secondary-background: var(--color-surface-raised);

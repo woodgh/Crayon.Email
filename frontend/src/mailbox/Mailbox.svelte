@@ -3,6 +3,7 @@
   import MailHeading from "./MailHeading.svelte";
   import "./outlook.css";
   import MailSplit from "./MailSplit.svelte";
+  import Icon from "../design/DesignIcon.svelte";
   import PageTitle from "../design/Widgets/PageTitle.svelte";
   import { dayBoundary, flagFilters, type FlagSelection } from "./search";
   import { onMount } from "svelte";
@@ -219,6 +220,28 @@
       action === "classification" ? {spam: folder?.name !== "Spam"} : undefined);
     await refresh();
   }
+  /** 읽기 창 '더 보기' 목록: 자주 쓰지 않는 동작을 모은다. 복사는 고른 폴더로 바로 복사한다. */
+  const moreOptions = $derived(selected ? [
+    { value: "flag", name: t(selected.flags & 4 ? "unflag" : "flag") },
+    ...(attachments.length ? [{ value: "forwardFiles", name: t("forwardFiles") }] : []),
+    ...(folder?.name === "Drafts" ? [{ value: "editDraft", name: t("editDraftCopy") }] : []),
+    ...folders.filter((f) => f.id !== folder?.id).map((f) => ({ value: "copy:" + f.id, name: t("copyMail") + " · " + folderName(f.name) })),
+    { value: "download", name: t("downloadMail") },
+  ] : []);
+  function runMore(value: string) {
+    const message = selected;
+    if (!message) return;
+    if (value === "flag") void act(() => flag(message, "flagged", !(message.flags & 4)));
+    else if (value === "forwardFiles") void act(() => forward(true));
+    else if (value === "editDraft") void act(copyImapDraft);
+    else if (value.startsWith("copy:")) { destination = value.slice(5); void act(() => transfer("copy")); }
+    else if (value === "download") {
+      const link = document.createElement("a");
+      link.href = "/api/" + path + "/" + message.uid + "/original";
+      link.download = "message.eml";
+      link.click();
+    }
+  }
   async function transfer(operation: "move" | "copy") {
     if (!folder || !selected || !destination) return;
     await api(path + "/" + selected.uid + "/transfer", "POST", {
@@ -401,7 +424,6 @@
               onclick={() => (searchOpen = !searchOpen)}/>
             <Button variant="plain" size="small" icon="refresh" label={t("refreshMail")} disabled={busy}
               onclick={() => act(refresh)}/>
-            <Button size="small" icon="compose" iconOnCompact label={t("newMail")} disabled={busy} onclick={() => act(() => compose())}>{t("newMail")}</Button>
           </div>
           </MailHeading>
         </div>
@@ -466,16 +488,29 @@
       {#snippet reader()}
       <section class="reading-pane" aria-label={t("message")}>
         {#if selected}
-          <div class="reader-tools">
+          <div class="reader-tools" role="toolbar" aria-label={t("message")}>
             <span class="mobile-back"><Button size="small" variant="plain" icon="chevronLeft" disabled={busy} onclick={() => { selected = null; pane = "list"; }}>{t("back")}</Button></span>
-            <div class="reader-actions">
-              <Button size="small" variant="plain" icon="reply" disabled={busy} onclick={() => act(() => reply(false))}>{t("replyMail")}</Button>
-              {#if folder?.name !== "Trash"}
-                <Button size="small" variant="plain" icon="trash" destructive disabled={busy} onclick={() => act(() => fileMessage("trash"))}>{t("mailDelete")}</Button>
-              {:else}
-                <Button size="small" variant="plain" icon="trash" destructive disabled={busy} onclick={() => act(deletePermanently)}>{t("permanentDelete")}</Button>
-              {/if}
-            </div>
+            <Button size="small" variant="plain" icon="reply" iconOnCompact showDesktopIcon label={t("replyMail")} disabled={busy} onclick={() => act(() => reply(false))}>{t("replyMail")}</Button>
+            <Button size="small" variant="plain" icon="replyAll" iconOnCompact showDesktopIcon label={t("replyAllMail")} disabled={busy} onclick={() => act(() => reply(true))}>{t("replyAllMail")}</Button>
+            <Button size="small" variant="plain" icon="forward" iconOnCompact showDesktopIcon label={t("forwardText")} disabled={busy || text === null} onclick={() => act(() => forward())}>{t("forwardText")}</Button>
+            <span class="tool-divider" aria-hidden="true"></span>
+            {#if folder?.name !== "Archive"}
+              <Button size="small" variant="plain" icon="archive" iconOnCompact showDesktopIcon label={t("archiveMessage")} disabled={busy} onclick={() => act(() => fileMessage("archive"))}>{t("archiveAction")}</Button>
+            {/if}
+            {#if folder?.name !== "Trash"}
+              <Button size="small" variant="plain" icon="trash" iconOnCompact showDesktopIcon label={t("mailDelete")} destructive disabled={busy} onclick={() => act(() => fileMessage("trash"))}>{t("mailDelete")}</Button>
+            {:else}
+              <Button size="small" variant="plain" icon="trash" iconOnCompact showDesktopIcon label={t("permanentDelete")} destructive disabled={busy} onclick={() => act(deletePermanently)}>{t("permanentDelete")}</Button>
+            {/if}
+            <Dropdown size="small" variant="quiet" icon="moveTo" menuAlign="start" displayValue={t("moveMail")} label={t("moveMail")} selected=""
+              options={folders.filter((f) => f.id !== folder?.id).map((f) => ({ value: String(f.id), name: folderName(f.name) }))}
+              disabled={busy} change={(v) => { destination = v; void act(() => transfer("move")); }}/>
+            <Button size="small" variant="plain" icon="security" iconOnCompact showDesktopIcon label={t(folder?.name === "Spam" ? "notSpam" : "reportSpam")} disabled={busy} onclick={() => act(() => fileMessage("classification"))}>{t(folder?.name === "Spam" ? "notSpam" : "reportSpam")}</Button>
+            <Button size="small" variant="plain" icon="mailbox" iconOnCompact showDesktopIcon label={t(selected.flags & 1 ? "markUnread" : "markRead")} disabled={busy} onclick={() => act(() => flag(selected!, "read", !(selected!.flags & 1)))}>{t(selected.flags & 1 ? "markUnread" : "markRead")}</Button>
+            <Dropdown size="small" variant="quiet" menuAlign="end" label={t("moreMenu")} selected=""
+              options={moreOptions} disabled={busy} change={runMore}>
+              {#snippet triggerContent()}<Icon name="more"/>{/snippet}
+            </Dropdown>
           </div>
           <header class="reader-head">
             <h2 class="subject">{selected.subject || t("noSubject")}</h2>
@@ -544,47 +579,6 @@
               imageView={showImages ? "/api/" + path + "/" + selected.uid + "/image-view" : undefined} />
             {:else if text !== null}<pre class="body">{text}</pre>{:else if !busy && !error}<p>{t("previewUnavailable")}</p>{/if}
           </div>
-          <div class="actions reader-more">
-            {#if folder?.name === "Drafts"}
-              <Button size="small" variant="plain" disabled={busy} onclick={() => act(copyImapDraft)}>{t("editDraftCopy")}</Button>
-            {/if}
-            <Button size="small" variant="plain" disabled={busy} onclick={() => act(() => reply(true))}>{t("replyAllMail")}</Button>
-            <Button size="small" variant="plain" disabled={busy || text === null} onclick={() => act(() => forward())}>{t("forwardText")}</Button>
-            {#if attachments.length}
-              <Button size="small" variant="plain" disabled={busy} onclick={() => act(() => forward(true))}>{t("forwardFiles")}</Button>
-            {/if}
-            <Button size="small" variant="plain" disabled={busy} onclick={() => act(() => flag(selected!, "read", !(selected!.flags & 1)))}>
-              {t(selected.flags & 1 ? "markUnread" : "markRead")}
-            </Button>
-            <Button size="small" variant="plain" disabled={busy} onclick={() => act(() => flag(selected!, "flagged", !(selected!.flags & 4)))}>
-              {t(selected.flags & 4 ? "unflag" : "flag")}
-            </Button>
-            <Button size="small" variant="plain" disabled={busy} onclick={() => act(() => fileMessage("classification"))}>
-              {t(folder?.name === "Spam" ? "notSpam" : "reportSpam")}
-            </Button>
-            {#if folder?.name !== "Archive"}
-              <Button size="small" variant="plain" disabled={busy} onclick={() => act(() => fileMessage("archive"))}>{t("archiveMessage")}</Button>
-            {/if}
-            <Dropdown
-              size="small"
-              options={[
-                { value: "", name: t("destination") },
-                ...folders
-                  .filter((f) => f.id !== folder?.id)
-                  .map((f) => ({
-                    value: String(f.id),
-                    name: folderName(f.name),
-                  })),
-              ]}
-              selected={destination}
-              label={t("destination")}
-              disabled={busy}
-              change={(v) => (destination = v)}
-            />
-            <Button size="small" variant="plain" disabled={busy || !destination} onclick={() => act(() => transfer("move"))}>{t("moveMail")}</Button>
-            <Button size="small" variant="plain" disabled={busy || !destination} onclick={() => act(() => transfer("copy"))}>{t("copyMail")}</Button>
-            <a href={"/api/" + path + "/" + selected.uid + "/original"} download="message.eml">{t("downloadMail")}</a>
-          </div>
         {/if}
       </section>
       {/snippet}
@@ -599,10 +593,6 @@
     align-items: center;
     flex-wrap: wrap;
     gap: var(--space-xs);
-  }
-  .reader-more {
-    padding-top: var(--space-md);
-    border-top: var(--size-border) solid var(--color-divider);
   }
   .more {
     display: flex;
