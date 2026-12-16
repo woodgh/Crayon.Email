@@ -43,7 +43,7 @@
   @media (max-width: 600px) {
     h2.switchable { display: none; }
     .folder-picker { display: block; }
-    .folder-picker :global(.DesignDropdownButton > button) { padding-inline: 0; border: 0; font: inherit; color: inherit; }
+    .folder-picker :global(.DesignDropdownButton > button) { padding-inline: var(--space-lg); border: 0; font: inherit; color: inherit; }
     .folder-title { min-width: 0; font-size: var(--text-title-size); font-weight: bold; --size-icon: var(--text-headline-size); }
   }
   h2 {
