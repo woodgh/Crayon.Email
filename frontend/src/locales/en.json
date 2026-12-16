@@ -1048,5 +1048,7 @@
   "oneClickActive": "Live. Customers see the approve button.",
   "oneClickWaiting": "Waiting for Cloudflare to enable it. The approve button appears on its own once it does.",
   "oneClickUnknown": "Could not reach Cloudflare yet. It will check again shortly.",
-  "oneClickNoKey": "Off: the signing key (CRAYON_DOMAIN_CONNECT_KEY_FILE) is not set."
+  "oneClickNoKey": "Off: the signing key (CRAYON_DOMAIN_CONNECT_KEY_FILE) is not set.",
+  "connectManual": "Add records yourself (show DNS records)",
+  "authorityOneClick": "{provider} manages DNS for this domain. Press the button below and approve in {provider} to connect."
 }

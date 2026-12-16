@@ -1048,5 +1048,7 @@
   "oneClickActive": "有効です。お客様の接続画面に承認ボタンが表示されます。",
   "oneClickWaiting": "Cloudflare の有効化待ちです。有効になると承認ボタンが自動で表示されます。",
   "oneClickUnknown": "まだ Cloudflare に確認できていません。しばらくして再確認します。",
-  "oneClickNoKey": "署名鍵 (CRAYON_DOMAIN_CONNECT_KEY_FILE) が未設定のためオフです。"
+  "oneClickNoKey": "署名鍵 (CRAYON_DOMAIN_CONNECT_KEY_FILE) が未設定のためオフです。",
+  "connectManual": "手動で追加(DNS レコードを表示)",
+  "authorityOneClick": "このドメインの DNS は {provider} が管理しています。下のボタンを押して {provider} で承認すると接続されます。"
 }

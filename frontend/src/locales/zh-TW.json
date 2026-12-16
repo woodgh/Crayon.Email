@@ -1048,5 +1048,7 @@
   "oneClickActive": "已啟用。客戶的連接頁面會顯示核准按鈕。",
   "oneClickWaiting": "正在等待 Cloudflare 啟用。啟用後核准按鈕會自動出現。",
   "oneClickUnknown": "暫時無法連線 Cloudflare,稍後會再次檢查。",
-  "oneClickNoKey": "未設定簽章金鑰 (CRAYON_DOMAIN_CONNECT_KEY_FILE),已關閉。"
+  "oneClickNoKey": "未設定簽章金鑰 (CRAYON_DOMAIN_CONNECT_KEY_FILE),已關閉。",
+  "connectManual": "手動新增(顯示 DNS 記錄)",
+  "authorityOneClick": "此網域的 DNS 由 {provider} 管理。按下方按鈕並在 {provider} 中核准即可連線。"
 }

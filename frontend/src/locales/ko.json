@@ -1048,5 +1048,7 @@
   "oneClickActive": "활성화됨. 고객 연결 화면에 승인 단추가 나옵니다.",
   "oneClickWaiting": "Cloudflare 활성화 대기 중. 켜지면 승인 단추가 저절로 나옵니다.",
   "oneClickUnknown": "Cloudflare에 아직 확인하지 못했습니다. 잠시 후 다시 확인합니다.",
-  "oneClickNoKey": "서명 키(CRAYON_DOMAIN_CONNECT_KEY_FILE)가 설정되지 않아 꺼져 있습니다."
+  "oneClickNoKey": "서명 키(CRAYON_DOMAIN_CONNECT_KEY_FILE)가 설정되지 않아 꺼져 있습니다.",
+  "connectManual": "직접 넣기 (DNS 레코드 보기)",
+  "authorityOneClick": "{provider}에서 이 도메인의 DNS를 관리합니다. 아래 단추를 누르고 {provider}에서 승인하면 연결됩니다."
 }

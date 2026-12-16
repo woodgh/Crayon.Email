@@ -47,13 +47,13 @@
 </script>
 
 <!-- 도메인 연결 내용: DNS 업체 안내 → 받기 두 줄(자동 확인) → 받기 확인 뒤 보내기. 등록 창과 개요의 연결 창이 함께 쓴다. -->
-<DnsAuthority {name} {t} bind:provider/>
-{#if provider && provider !== "Generic"}<p>{t((provider === "Gabia" || provider === "Porkbun" ? "dnsGuide" : "connectGuide") + provider)}</p>{/if}
-{#if provider === "Cloudflare" && approvalUrl}
-  <DesignMessage text={t("connectMxReplace")}/>
-  <Button onclick={() => window.location.assign(approvalUrl)}>{t("cfConnect")}</Button>
-{/if}
-<ManualConnection {domain} {t} bind:received/>
+<DnsAuthority {name} {t} oneClick={!!approvalUrl} bind:provider/>
+<!-- 원클릭 승인이 되면 단추 하나만 보이고, 레코드는 "직접 넣기" 안에 접힌다. -->
+{#if approvalUrl}
+  <p>{t("connectMxReplace")}</p>
+  <Button onclick={() => window.location.assign(approvalUrl)}>{t("connectDomain")}</Button>
+{:else if provider && provider !== "Generic"}<p>{t((provider === "Gabia" || provider === "Porkbun" ? "dnsGuide" : "connectGuide") + provider)}</p>{/if}
+{#key !!approvalUrl}<ManualConnection {domain} {t} folded={!!approvalUrl} bind:received/>{/key}
 {#if message === "cfReady"}<DesignMessage text={t(message)}/>{/if}
 {#if provider === "Cloudflare"}
   <details><summary>{t("advancedSettings")}</summary>

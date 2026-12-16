@@ -7,7 +7,9 @@
   import SketchCard from "../design/Widgets/SketchCard.svelte";
   import {overviewPolicyRows, recordResult, type Plan, type CheckedRecord, type RecordRow, type Policy} from "./setupGuide";
   import {verificationDelayMs} from "./verification-delay";
-  let {domain,t,received = $bindable(false)}: {domain:number; t:(key:string)=>string; received?:boolean} = $props();
+  let {domain,t,received = $bindable(false),folded = false}: {domain:number; t:(key:string)=>string; received?:boolean;
+    /** 원클릭 연결이 될 때: 레코드는 "직접 넣기" 안에 접고 상태만 보인다. 받기·보내기를 함께 확인한다. */
+    folded?:boolean} = $props();
   const endpoint = $derived("domains/" + domain + "/dns");
   let plan = $state<Plan>(), checks = $state<CheckedRecord[]>([]), ownership = $state("pending");
   let spf = $state<Policy>(), dmarc = $state<Policy>();
@@ -42,12 +44,19 @@
       if (active && (!received || (sending && !complete))) timer = setTimeout(verify,verificationDelayMs(++attempts));
     }
   }
-  onMount(() => {active = true; void verify(); return () => {active = false; clearTimeout(timer);};});
+  onMount(() => {active = true; sending = folded; void verify(); return () => {active = false; clearTimeout(timer);};});
 </script>
+{#if folded}
+  {#if received}<p class="ready" role="status">{t("receiveReady")}</p>{/if}
+  <details><summary>{t("connectManual")}</summary>
+    {#if plan}<WizardRecords rows={[...inbound, ...outbound]} checked={checks} {t}/>{/if}
+  </details>
+{:else}
 <h3>{t("connectReceive")}</h3>
 {#if plan}<WizardRecords rows={inbound} checked={checks} {t}/>{/if}
 {#if received}<p class="ready" role="status">{t("receiveReady")}</p>{/if}
-{#if received}
+{/if}
+{#if received && !folded}
   {#if sending}<h3>{t("connectSend")}</h3><WizardRecords rows={outbound} checked={checks} {t}/>
   {:else}
     <SketchCard tone="yellow">
@@ -64,5 +73,6 @@
 <style>
   h3, .later { margin: 0; font-family: var(--font-hand); font-size: var(--text-headline-size); line-height: var(--text-headline-line); }
   p { margin: 0; }
+  details { display: grid; gap: var(--space-md); }
   .ready { color: var(--color-crayon-green-ink); font-family: var(--font-hand); font-weight: var(--text-body-bold-weight); font-size: var(--text-title-size); }
 </style>
