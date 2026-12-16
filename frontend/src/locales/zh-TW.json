@@ -1,4 +1,7 @@
 {
+  "mailFoldersHeading": "郵件資料夾",
+  "editMailLabel": "編輯標籤",
+  "saveMailLabel": "儲存",
   "assignMailLabels": "設定標籤",
   "labelShade0": "藍色",
   "labelShade1": "青色",

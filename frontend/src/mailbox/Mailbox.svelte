@@ -1,5 +1,7 @@
 <script lang="ts">
   import DesignMessage from "../design/DesignMessage.svelte";
+  let labelEditor = $state<MessageLabels>();
+  import { matchesLabel, readLabels } from "./mail-labels";
   import MessageLabels from "./MessageLabels.svelte";
   import MailHeading from "./MailHeading.svelte";
   import "./outlook.css";
@@ -18,6 +20,7 @@
   import MailRow from "../design/Widgets/MailRow.svelte";
   import Button from "../design/DesignButton.svelte";
   let {
+    activeLabel,
     login,
     lang,
     t,
@@ -27,6 +30,7 @@
     initial,
     view = $bindable(),
   }: {
+    activeLabel: string;
     login: string;
     lang: string;
     t: (key: string) => string;
@@ -139,12 +143,18 @@
       pane = "list";
     }
     const base = "mail/folders/" + f.id + "/messages";
-    const cursor = more ? "?after=" + next : "";
-    const page = applied
-      ? await api<Page>(base + "/search" + cursor, "POST", applied)
-      : await api<Page>(base + cursor);
-    items = more ? [...items, ...page.items] : page.items;
-    next = page.next;
+    let cursor = more ? next : null;
+    const matches: Message[] = [];
+    do {
+      const suffix = cursor == null ? "" : "?after=" + cursor;
+      const page: Page = applied
+        ? await api<Page>(base + "/search" + suffix, "POST", applied)
+        : await api<Page>(base + suffix);
+      matches.push(...page.items.filter(item => matchesLabel(login, f.id, item.uid, activeLabel)));
+      cursor = page.next;
+    } while (activeLabel && !matches.length && cursor != null);
+    items = more ? [...items, ...matches] : matches;
+    next = cursor;
     if (!more && !applied && f.name === "Drafts") await loadDrafts();
   }
   async function refresh() {
@@ -225,6 +235,7 @@
   }
   /** 읽기 창 '더 보기' 목록: 자주 쓰지 않는 동작을 모은다. 복사는 고른 폴더로 바로 복사한다. */
   const moreOptions = $derived(selected ? [
+    { value: "labels", name: t("assignMailLabels") },
     { value: "flag", name: t(selected.flags & 4 ? "unflag" : "flag") },
     ...(attachments.length ? [{ value: "forwardFiles", name: t("forwardFiles") }] : []),
     ...(folder?.name === "Drafts" ? [{ value: "editDraft", name: t("editDraftCopy") }] : []),
@@ -234,7 +245,8 @@
   function runMore(value: string) {
     const message = selected;
     if (!message) return;
-    if (value === "flag") void act(() => flag(message, "flagged", !(message.flags & 4)));
+    if (value === "labels") labelEditor?.open();
+    else if (value === "flag") void act(() => flag(message, "flagged", !(message.flags & 4)));
     else if (value === "forwardFiles") void act(() => forward(true));
     else if (value === "editDraft") void act(copyImapDraft);
     else if (value.startsWith("copy:")) { destination = value.slice(5); void act(() => transfer("copy")); }
@@ -420,7 +432,7 @@
       {#snippet messageList()}
       <section class="list-pane" aria-live="polite" aria-label={folder ? folderName(folder.name) : t("mailbox")}>
         <div class="list-head">
-          <MailHeading icon={folderIcon(folder?.name)} title={folder ? folderName(folder.name) : t("mailbox")}
+          <MailHeading icon={folderIcon(folder?.name)} title={readLabels(login).find(label => label.id === activeLabel)?.name || (folder ? folderName(folder.name) : t("mailbox"))}
             navigation={{selected: String(folder?.id ?? ""), options: folders.map(f => ({value: String(f.id), name: folderName(f.name), icon: folderIcon(f.name)})), disabled: busy, change: id => { const f = folders.find(item => String(item.id) === id); if (f) void act(() => list(f)); }}}>
           <div class="head-tools">
             <Button variant="plain" size="small" icon="search" label={t("searchMail")} pressed={searchOpen} disabled={busy}
@@ -457,7 +469,7 @@
         {#if error}
           <div class="pane-error"><DesignMessage error text={t(error)}/><Button onclick={() => act(refresh)}>{t("retry")}</Button></div>
         {:else if !busy}
-          {#if folder?.name === "Drafts" && !applied && savedDrafts.length}
+          {#if folder?.name === "Drafts" && !applied && !activeLabel && savedDrafts.length}
             <ul class="messages">
               {#each savedDrafts as d (d.id)}
                 <li><MailRow icon="audit" primary={d.subject || t("noSubject")} secondary={t("folderDrafts")}
@@ -470,7 +482,7 @@
             <ul class="messages">
               {#each visibleItems as m (m.uid)}
                 {@const sender = m.from_name ?? m.from_address ?? t("unknownSender")}
-                <li class="message-with-label" class:selected={selected?.uid === m.uid}><MailRow
+                <li class:selected={selected?.uid === m.uid}><MailRow
                   icon={folderIcon(folder?.name)}
                   avatar={sender}
                   unread={!(m.flags & 1)}
@@ -481,12 +493,11 @@
                   onclick={() => act(() => openMessage(m))}>
                   {#if folder}<MessageLabels {login} {t} mailbox={folder.id} uid={m.uid}/>{/if}
                 </MailRow>
-                {#if folder}<MessageLabels {login} {t} mailbox={folder.id} uid={m.uid} editable listAction/>{/if}
                 </li>
               {/each}
             </ul>
             {#if next && folder}<div class="more"><Button variant="secondary" disabled={busy} onclick={() => act(() => list(folder!, true))}>{t("loadMore")}</Button></div>{/if}
-          {:else if !(folder?.name === "Drafts" && !applied && savedDrafts.length)}
+          {:else if !(folder?.name === "Drafts" && !applied && !activeLabel && savedDrafts.length)}
             <p class="folder-empty">{t(applied ? "noMailMatches" : "emptyFolder")}</p>
           {/if}
         {/if}
@@ -497,7 +508,7 @@
         {#if selected}
           <div class="reader-tools" role="toolbar" aria-label={t("message")}>
             <span class="mobile-back"><Button size="small" variant="plain" icon="chevronLeft" disabled={busy} onclick={() => { selected = null; pane = "list"; }}>{t("back")}</Button></span>
-            {#if folder}<MessageLabels {login} {t} mailbox={folder.id} uid={selected.uid} editable/>{/if}
+            {#if folder}<MessageLabels {login} {t} mailbox={folder.id} uid={selected.uid} bind:this={labelEditor} editable/>{/if}
             <Button size="small" variant="plain" icon="reply" iconOnCompact showDesktopIcon label={t("replyMail")} disabled={busy} onclick={() => act(() => reply(false))}>{t("replyMail")}</Button>
             <Button size="small" variant="plain" icon="replyAll" iconOnCompact showDesktopIcon label={t("replyAllMail")} disabled={busy} onclick={() => act(() => reply(true))}>{t("replyAllMail")}</Button>
             <Button size="small" variant="plain" icon="forward" iconOnCompact showDesktopIcon label={t("forwardText")} disabled={busy || text === null} onclick={() => act(() => forward())}>{t("forwardText")}</Button>

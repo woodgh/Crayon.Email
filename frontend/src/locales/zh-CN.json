@@ -1,4 +1,7 @@
 {
+  "mailFoldersHeading": "邮件文件夹",
+  "editMailLabel": "编辑标签",
+  "saveMailLabel": "保存",
   "assignMailLabels": "设置标签",
   "labelShade0": "蓝色",
   "labelShade1": "青色",

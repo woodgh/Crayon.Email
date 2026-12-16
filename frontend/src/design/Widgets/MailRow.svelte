@@ -60,7 +60,7 @@
     min-height: var(--size-hit-touch);
     padding: var(--space-xs) var(--space-sm);
     border: 0;
-    border-radius: var(--radius-sm);
+    border-radius: 0;
     background: transparent;
     color: var(--color-text);
     font: inherit;

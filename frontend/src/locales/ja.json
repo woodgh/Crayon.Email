@@ -1,4 +1,7 @@
 {
+  "mailFoldersHeading": "メールフォルダー",
+  "editMailLabel": "ラベルを編集",
+  "saveMailLabel": "保存",
   "assignMailLabels": "ラベルを設定",
   "labelShade0": "ブルー",
   "labelShade1": "ティール",

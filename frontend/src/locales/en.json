@@ -1,4 +1,7 @@
 {
+  "mailFoldersHeading": "Mail folders",
+  "editMailLabel": "Edit label",
+  "saveMailLabel": "Save",
   "assignMailLabels": "Assign labels",
   "labelShade0": "Blue",
   "labelShade1": "Teal",

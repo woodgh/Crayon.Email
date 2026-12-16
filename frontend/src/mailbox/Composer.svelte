@@ -201,6 +201,18 @@
 <svelte:window onbeforeunload={unload} onkeydown={shortcut} />
 <section class="compose document">
   <MailHeading icon="compose" title={t("newMail")}>
+    <div class="actions">
+      <Button icon="send" disabled={busy || !(content.to.trim() || content.cc.trim() || content.bcc.trim())} onclick={() => finish(true)}>{t("sendMail")}</Button>
+      <Button variant="plain" disabled={busy} onclick={discard}>{t("discardDraft")}</Button>
+    </div>
+  </MailHeading>
+  <div class="meta-rows">
+    <div class="meta-row"><span aria-hidden="true">{t("fromMail")}</span><SenderPicker variant="quiet" bind:value={content.from} disabled={busy} {t}/></div>
+    <div class="meta-row"><span aria-hidden="true">{t("toMail")}</span><Field label={t("toMail")} hideLabel bind:value={content.to} disabled={busy} required={false}/></div>
+    <div class="meta-row"><span aria-hidden="true">{t("ccMail")}</span><Field label={t("ccMail")} hideLabel bind:value={content.cc} disabled={busy} required={false}/></div>
+    <div class="meta-row"><span aria-hidden="true">{t("bccMail")}</span><Field label={t("bccMail")} hideLabel bind:value={content.bcc} disabled={busy} required={false}/></div>
+  </div>
+  <div class="subject"><Field label={t("subjectMail")} placeholder={t("subjectMail")} hideLabel bind:value={content.subject} disabled={busy} required={false}/></div>
     <Dropdown
       variant="quiet"
       size="small"
@@ -213,14 +225,6 @@
       change={(value) => (content.plain_text = value === "plain")}
       disabled={busy}
     />
-  </MailHeading>
-  <div class="meta-rows">
-    <div class="meta-row"><span aria-hidden="true">{t("fromMail")}</span><SenderPicker variant="quiet" bind:value={content.from} disabled={busy} {t}/></div>
-    <div class="meta-row"><span aria-hidden="true">{t("toMail")}</span><Field label={t("toMail")} hideLabel bind:value={content.to} disabled={busy} required={false}/></div>
-    <div class="meta-row"><span aria-hidden="true">{t("ccMail")}</span><Field label={t("ccMail")} hideLabel bind:value={content.cc} disabled={busy} required={false}/></div>
-    <div class="meta-row"><span aria-hidden="true">{t("bccMail")}</span><Field label={t("bccMail")} hideLabel bind:value={content.bcc} disabled={busy} required={false}/></div>
-  </div>
-  <div class="subject"><Field label={t("subjectMail")} placeholder={t("subjectMail")} hideLabel bind:value={content.subject} disabled={busy} required={false}/></div>
   {#if content.plain_text}
     <TextArea
       label={t("plainBody")}
@@ -258,9 +262,7 @@
       {#if !busy && !dirty && !saving && !error}
         <a href={"/api/mail/drafts/" + draft.id + "/original?revision=" + revision} download="draft.eml">{t("downloadDraft")}</a>
       {/if}
-      <Button variant="plain" disabled={busy} onclick={discard}>{t("discardDraft")}</Button>
       <Button variant="secondary" disabled={busy} onclick={() => finish(false)}>{t("saveClose")}</Button>
-      <Button icon="send" disabled={busy || !(content.to.trim() || content.cc.trim() || content.bcc.trim())} onclick={() => finish(true)}>{t("sendMail")}</Button>
     </div>
   </div>
   {#if error}

@@ -8,6 +8,10 @@
 
 <script lang="ts">
   import DesignMessage from "../design/DesignMessage.svelte";
+  let labelEditor = $state<MessageLabels>();
+  import Dropdown from "../design/DesignDropdownButton.svelte";
+  import Icon from "../design/DesignIcon.svelte";
+  import { matchesLabel, readLabels } from "./mail-labels";
   import MessageLabels from "./MessageLabels.svelte";
   import MailHeading from "./MailHeading.svelte";
   import "./outlook.css";
@@ -20,7 +24,7 @@
   import MailRow from "../design/Widgets/MailRow.svelte";
   import { formatBytes } from "../services/format";
   import Button from "../design/DesignButton.svelte";
-  let {login,t,lang,initial,readOnly=false,initialDomain="",view=$bindable()}:{login:string;t:(key:string)=>string;lang:string;
+  let {login,activeLabel,t,lang,initial,readOnly=false,initialDomain="",view=$bindable()}:{login:string;activeLabel:string;t:(key:string)=>string;lang:string;
     /** 처음 열 때 거를 도메인 id(빈 값은 전체). */
     initialDomain?:string; readOnly?:boolean;
     /** 처음 열 때 보일 화면: "compose"(새 메일) 또는 폴더 이름. */
@@ -116,9 +120,20 @@
       if(folder==="Outbox")return;
       const query=new URLSearchParams({folder,offset:String(offset)});
       if(domain)query.set("domain",domain);
-      const page=await api<{items:Entry[];more:boolean;page_size:number}>("admin/mailbox?"+query);
-      if(version !== loadVersion)return;
-      entries=page.items;more=page.more;pageSize=page.page_size;
+      const matches: Entry[] = [];
+      let cursor = activeLabel ? 0 : offset;
+      do {
+        query.set("offset",String(cursor));
+        const page=await api<{items:Entry[];more:boolean;page_size:number}>("admin/mailbox?"+query);
+        if(version !== loadVersion)return;
+        pageSize=page.page_size;
+        if(!activeLabel){ entries=page.items; more=page.more; return; }
+        matches.push(...page.items.filter(item => matchesLabel(login,item.mailbox,item.uid,activeLabel)));
+        cursor += page.items.length;
+        if(!page.more || !page.items.length)break;
+      } while(matches.length <= offset + pageSize);
+      entries=matches.slice(offset,offset+pageSize);
+      more=matches.length>offset+pageSize;
     } catch(e){if(version === loadVersion)error=e instanceof ApiError?e.code:"network"}
     finally{if(version === loadVersion)busy=false}
   }
@@ -157,7 +172,7 @@
       {#snippet messageList()}
       <section class="list-pane" aria-live="polite" aria-label={t("folder"+folder)}>
         <div class="list-head">
-          <MailHeading icon={adminFolders.find(item => item.id === folder)?.icon ?? "mailbox"} title={t("folder"+folder)}
+          <MailHeading icon={adminFolders.find(item => item.id === folder)?.icon ?? "mailbox"} title={readLabels(login).find(label => label.id === activeLabel)?.name || t("folder"+folder)}
             navigation={{selected: folder, options: adminFolders.map(item => ({value: item.id, name: t("folder" + item.id), icon: item.icon})), disabled: busy, change: open}}>
           <Button variant="plain" size="small" icon="refresh" label={t("refreshMail")} disabled={busy}
             onclick={()=>folder==="Outbox" ? outbox?.reload() : void load()}/>
@@ -174,13 +189,12 @@
           {:else}<ul class="messages">
             {#each entries as entry (entry.mailbox+"-"+entry.uid)}
               {@const active = selected?.mailbox === entry.mailbox && selected?.uid === entry.uid}
-              <li class="message-with-label" class:selected={active}><MailRow icon={folder==="Sent" ? "send" : folder==="Trash" ? "trash" : folder==="Spam" ? "security" : "mailbox"}
+              <li class:selected={active}><MailRow icon={folder==="Sent" ? "send" : folder==="Trash" ? "trash" : folder==="Spam" ? "security" : "mailbox"}
                 avatar={sender(entry)} primary={sender(entry)} secondary={entry.subject || t("noSubject")}
                 time={shortTime(entry.date)} datetime={new Date(entry.date*1000).toISOString()}
                 onclick={()=>{selectEntry(entry);void openBody()}}>
                   <MessageLabels {login} {t} mailbox={entry.mailbox} uid={entry.uid}/>
                 </MailRow>
-                <MessageLabels {login} {t} mailbox={entry.mailbox} uid={entry.uid} editable listAction/>
                 </li>
             {/each}
           </ul>{/if}
@@ -197,12 +211,16 @@
         {#if selected}
           <div class="reader-tools">
             <span class="mobile-back"><Button size="small" variant="plain" icon="chevronLeft" disabled={busy} onclick={()=>selectEntry(null)}>{t("back")}</Button></span>
-            <MessageLabels {login} {t} mailbox={selected.mailbox} uid={selected.uid} editable/>
+            <MessageLabels {login} {t} mailbox={selected.mailbox} uid={selected.uid} bind:this={labelEditor} editable/>
             {#if !readOnly}<div class="reader-actions">
               {#if folder==="Trash"}<Button size="small" variant="plain" icon="refresh" disabled={busy||bodyBusy} onclick={()=>messageAction("restore")}>{t("restoreMail")}</Button>
               {:else}<Button size="small" variant="plain" icon="reply" disabled={busy||bodyBusy} onclick={()=>messageAction("reply")}>{t("replyMail")}</Button>{/if}
               <Button size="small" variant="plain" icon="trash" destructive disabled={busy||bodyBusy} onclick={()=>messageAction("delete")}>{t("mailDelete")}</Button>
             </div>{/if}
+            <Dropdown size="small" variant="quiet" label={t("moreMenu")} selected=""
+              options={[{ value: "labels", name: t("assignMailLabels"), icon: "tag" }]} change={() => labelEditor?.open()}>
+              {#snippet triggerContent()}<Icon name="more"/>{/snippet}
+            </Dropdown>
           </div>
           <header class="reader-head">
             <h2 class="subject">{selected.subject || t("noSubject")}</h2>

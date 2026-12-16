@@ -47,7 +47,12 @@
   function cancel(){if(canLeave())close(false)}
 </script>
 <form class="document" onsubmit={e=>{e.preventDefault();void send()}}>
-  <MailHeading icon="compose" title={t("newMail")}/>
+  <MailHeading icon="compose" title={t("newMail")}>
+    <div class="actions">
+      <Button type="submit" icon="send" disabled={busy||!account||!to.trim()}>{t("sendMail")}</Button>
+      <Button variant="plain" disabled={busy} onclick={cancel}>{t("cancelEdit")}</Button>
+    </div>
+  </MailHeading>
   <div class="sender"><span>{t("fromMail")}</span>
     {#if accounts.length}<Dropdown variant="quiet" label={t("fromMail")} options={accounts.map(a=>({value:String(a.id),name:a.address}))} selected={account} change={v=>account=v} disabled={busy}/>
     {:else}<span>{t(busy?"loading":"sendersUnavailable")}</span>{/if}
@@ -56,18 +61,14 @@
   <div class="subject"><Field label={t("subjectMail")} placeholder={t("subjectMail")} hideLabel bind:value={subject} required={false} disabled={busy}/></div>
   <Editor initialQuote={reply?.quote} {t} bind:text={markdown} bind:html {uploadImage} disabled={busy}/>
   {#if error}<DesignMessage error text={t(error)}/>{/if}
-  <div class="actions">
-    <Button variant="plain" disabled={busy} onclick={cancel}>{t("cancelEdit")}</Button>
-    <Button type="submit" icon="send" disabled={busy||!account||!to.trim()}>{t("sendMail")}</Button>
-  </div>
 </form>
 <style>
-  .document{display:grid;gap:var(--space-md);min-width:0;padding:var(--space-xl);border-radius:var(--radius-lg);background:var(--color-surface-raised)}
+  .document{display:grid;gap:var(--space-md);min-width:0;padding:var(--space-xl);border-radius:var(--radius-lg);background:transparent}
   .sender,.recipient{display:grid;grid-template-columns:calc(var(--space-lg)*5) minmax(0,1fr);align-items:center;gap:var(--space-sm);border-bottom:var(--size-border) solid var(--color-divider);min-height:var(--size-hit-touch)}
   .sender>span,.recipient>span{color:var(--color-text-secondary)}
   .sender :global(.DesignDropdownButton){justify-self:start;max-width:100%}
   .recipient :global(.control),.subject :global(.control){border-color:transparent;background:transparent}
   .subject :global(input){font-size:var(--text-display-size);font-weight:var(--text-display-weight)}
-  .actions{display:flex;justify-content:flex-end;gap:var(--space-sm);border-top:var(--size-border) solid var(--color-divider);padding-top:var(--space-lg)}
+  .actions{display:flex;align-items:center;gap:var(--space-sm);margin-inline-start:auto}
   @media(max-width:600px){.document{padding:var(--space-md)}}
 </style>

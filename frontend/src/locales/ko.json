@@ -1,4 +1,7 @@
 {
+  "mailFoldersHeading": "편지함",
+  "editMailLabel": "레이블 편집",
+  "saveMailLabel": "저장",
   "assignMailLabels": "레이블 지정",
   "labelShade0": "파랑",
   "labelShade1": "청록",

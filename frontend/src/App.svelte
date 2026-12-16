@@ -344,6 +344,7 @@
     scopeDomainsLoaded = false;
     scopeDomains = [];
     mailDomain = "";
+    activeLabel = "";
     mailInitial = undefined;
     mailView = undefined;
     folderId = undefined;
@@ -625,6 +626,7 @@
   ]);
   /** 메일함에서 지금 보이는 화면(새 메일 또는 폴더 이름)과, 메일함을 새로 열 때 보일 화면. */
   let mailView = $state<string>();
+  let activeLabel = $state("");
   let mailInitial = $state<string>();
   let adminMailbox = $state<ReturnType<typeof AdminMailbox>>();
   let userMailbox = $state<ReturnType<typeof Mailbox>>();
@@ -959,12 +961,9 @@
     />
   {/if}
 {/snippet}
-{#snippet newMailButton()}
-  <Button icon="compose" label={t("newMail")} disabled={busy || composing} onclick={() => openRail("mailbox:compose")}>{t("newMail")}</Button>
-{/snippet}
 <div class="shell" class:bare={!roles} class:framed={!!roles}>
   {#if roles}
-    {@const initial = (roles.login.split("@")[0][0] ?? "?").toUpperCase()}
+    {@const accountName = roles.login.split("@")[0]}
     <header class="app-header">
       <div class="app-brand">
         <CrayonMark name="crayon.email"/>
@@ -976,14 +975,15 @@
         </form>
       {/if}
       <div class="app-tools">
-        <button type="button" class="avatar" title={roles.login} aria-label={t("namedAccount").replace("{name}", () => roles!.login.split("@")[0])}
-          disabled={busy || composing} onclick={() => openAccountSetting("accountSecurityMenu")}>{initial}</button>
+        <button type="button" class="account-trigger" title={roles.login}
+          disabled={busy || composing} onclick={() => openAccountSetting("accountSecurityMenu")}>{t("namedAccount").replace("{name}", () => accountName)}</button>
       </div>
     </header>
     <SideBar
-      items={sidebarItems.filter((item) => item.id !== "mailbox:compose")}
+      scope={managesDomains ? domainScope : undefined}
+      itemsHeading={t("mailFoldersHeading")}
+      items={roles.client_mail_only ? sidebarItems.filter(item => item.id !== "mailbox:compose") : sidebarItems}
       actions={[]}
-      top={canMail && !roles.client_mail_only && sidebarItems.some((item) => item.id === "mailbox:compose") ? newMailButton : undefined}
       current={settingsMode ? null : railCurrent}
       label={t("mainMenu")}
       actionsLabel={t("accountMenu")}
@@ -995,7 +995,11 @@
     >
       {#snippet afterItems()}
         {#if roles && sidebarItems.some(item => item.id === "mailbox:Trash")}
-          {#key roles.login}<MailLabels login={roles.login} {t}/>{/key}
+          {#key roles.login}<MailLabels login={roles.login} {t} selected={activeLabel} disabled={busy || composing || mailView === "compose"} choose={name => {
+            mailInitial = screen === "mailbox" && mailView && mailView !== "Outbox" ? mailView : "Inbox";
+            activeLabel = activeLabel === name ? "" : name;
+            if (screen !== "mailbox") void openPersonalMailbox(mailInitial);
+          }}/>{/key}
         {/if}
       {/snippet}
     </SideBar>
@@ -1236,12 +1240,12 @@
       {:else if screen==="audit" && roles && auditPage}
         <AuditLog initial={auditPage} domains={scopeDomains} {lang} {t} {act} {busy}/>
       {:else if screen==="mailbox" && roles && domainMail}
-        <AdminMailbox login={roles.login} readOnly={!roles?.server_admin} bind:this={adminMailbox} {t} {lang} initial={mailInitial} initialDomain={mailDomain} bind:view={mailView}/>
+        {#key activeLabel}<AdminMailbox {activeLabel} login={roles.login} readOnly={!roles?.server_admin} bind:this={adminMailbox} {t} {lang} initial={mailInitial} initialDomain={mailDomain} bind:view={mailView}/>{/key}
       {:else if screen==="mailbox" && roles?.client_mail_only}
         <PageTitle icon="mailbox" title={t("mailbox")}/>
         <p>{t("clientMailOnly")}</p>
       {:else if screen==="mailbox" && roles?.has_mailbox}
-        <Mailbox login={roles.login} bind:this={userMailbox} {lang} {t} bind:folderId initial={mailInitial} bind:view={mailView} edit={v=>composing=v} expired={()=>{roles=null;go("login")}} />
+        {#key activeLabel}<Mailbox {activeLabel} login={roles.login} bind:this={userMailbox} {lang} {t} bind:folderId initial={mailInitial} bind:view={mailView} edit={v=>composing=v} expired={()=>{roles=null;go("login")}} />{/key}
       {:else if screen==="mailbox" && roles && !roles.has_mailbox}
         <PageTitle icon="mailbox" title={mailView === "compose" ? t("newMail") : mailView ? t("folder" + mailView) : t("folderInbox")}/>
         <div class="personal-mailbox">
@@ -1314,7 +1318,6 @@
     <Dialog bind:this={settingsDialog} compact wide large headingIcon="settings" label={t("settingsMenu")} doneLabel={t("closeMenu")} ondismiss={dismissSettings}>
       <div class="account-settings app-settings">
         <nav aria-label={t("settingsMenu")}>
-          {#if managesDomains}<div class="settings-scope">{@render domainScope()}</div>{/if}
           <span class="settings-group">{t("mySettings")}</span>
           <NavList dense items={personalSettings} current={settingsCurrent} label={t("mySettings")} disabled={busy} select={selectSetting}/>
           {#if manageSettings.length}
@@ -1366,9 +1369,9 @@
   .app-brand { flex: 1 1 0; display: flex; align-items: center; gap: var(--space-sm); min-width: 0; }
   .app-brand :global(.CrayonMark) { font-size: var(--text-body-bold-size); line-height: var(--text-body-bold-line); }
   .top-search { flex: 1 1 auto; max-width: calc(var(--space-xxxl) * 11); }
-  .app-tools { flex: 1 1 0; display: flex; justify-content: flex-end; align-items: center; gap: var(--space-xs); }
-  .avatar { width: var(--space-xxl); height: var(--space-xxl); display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--radius-full); background: var(--color-selected); color: var(--color-on-selected); font: inherit; font-size: var(--text-caption-size); font-weight: var(--text-body-bold-weight); cursor: pointer; }
-  .avatar:disabled { opacity: var(--state-disabled); cursor: default; }
+  .app-tools { min-width: 0; flex: 1 1 0; display: flex; justify-content: flex-end; align-items: center; gap: var(--space-xs); }
+  .account-trigger { max-width: 100%; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: var(--control-height); padding: 0 var(--space-md); border: 0; border-radius: var(--radius-full); background: transparent; color: var(--color-text); font: inherit; font-size: var(--text-caption-size); font-weight: var(--text-body-bold-weight); cursor: pointer; }
+  .account-trigger:disabled { opacity: var(--state-disabled); cursor: default; }
   .shell.framed > :global(.SideBar) { background: var(--color-background); border-inline-end: var(--size-border) solid var(--color-divider); }
   .shell.framed > :global(.SideBar.compact) { top: 0; }
   @media (max-width: 600px) {
@@ -1388,8 +1391,6 @@
   .app-settings { grid-template-columns: 13rem minmax(0, 1fr); }
   .app-settings nav { align-content: start; gap: var(--space-xxs, 2px); }
   .settings-group { padding: var(--space-md) var(--space-sm) var(--space-xs); color: var(--color-text-secondary); font-size: var(--text-caption-size); line-height: var(--text-caption-line); font-weight: var(--text-body-bold-weight); }
-  .settings-scope { min-width: 0; padding-bottom: var(--space-xs); }
-  .settings-scope :global(.DesignDropdownButton), .settings-scope :global(.DesignButton) { width: 100%; min-width: 0; max-width: 100%; }
   .app-settings-pane { padding: 0; }
   .app-settings-pane :global(main.single) { min-height: 0; padding: 0; }
   .app-settings-pane :global(main.single article) { width: 100%; max-width: none; padding: 0; }

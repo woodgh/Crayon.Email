@@ -7,6 +7,7 @@
   let {
     brand,
     leading = [],
+    itemsHeading,
     items,
     actions,
     current,
@@ -17,7 +18,6 @@
     disabled = false,
     open = $bindable(true),
     scope,
-    top,
     afterItems,
     select,
   }: {
@@ -25,6 +25,7 @@
     brand?: string;
     /** 범위 선택(scope)보다 위에 두는 메뉴(대시보드 등). */
     leading?: Item[];
+    itemsHeading?: string;
     /** 화면 이동 메뉴. */
     items: Item[];
     /** 아래 줄에 두는 계정·설정 동작. */
@@ -40,8 +41,6 @@
     open?: boolean;
     /** 메뉴 위에 놓는 범위 선택(도메인 등). */
     scope?: Snippet;
-    /** 메뉴 맨 위에 놓는 큰 동작 단추(새 메일 등). */
-    top?: Snippet;
     afterItems?: Snippet;
     select: (id: string) => void;
   } = $props();
@@ -103,10 +102,10 @@
         onclick={() => (open = false)}
       />
     </div>{/if}
-    {#if top}<div class="top">{@render top()}</div>{/if}
     {#if leading.length}<NavList dense items={leading} {current} {label} {disabled} select={choose} />{/if}
     {#if scope}<div class="scope">{@render scope()}</div>{/if}
     <div class="main">
+      {#if itemsHeading && items.length}<strong class="items-heading">{itemsHeading}</strong>{/if}
       <NavList dense {items} {current} {label} {disabled} select={choose} />
       {@render afterItems?.()}
     </div>
@@ -134,7 +133,7 @@
     flex-direction: column;
     flex: 1;
     gap: var(--space-sm);
-    padding: var(--space-sm);
+    padding: var(--space-sm) var(--space-lg);
     overflow-y: auto;
     overscroll-behavior: contain;
   }
@@ -165,15 +164,13 @@
     line-height: var(--text-body-bold-line);
     font-weight: var(--text-body-bold-weight);
   }
-  .top {
-    padding-block-end: var(--space-sm);
-  }
-  .top :global(.DesignButton) {
+  .scope :global(.DesignDropdownButton),
+  .scope :global(.DesignButton) {
+    min-width: 0;
+    max-width: 100%;
     width: 100%;
   }
-  .scope > :global(.DesignButton) {
-    width: 100%;
-  }
+  .items-heading { display: block; margin-block-end: var(--space-xs); color: var(--color-text-secondary); }
   .main {
     flex: 1;
   }
