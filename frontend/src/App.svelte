@@ -968,7 +968,7 @@
       <div class="app-brand">
         <CrayonMark name={t("product")}/>
       </div>
-      {#if screen === "mailbox" && roles.has_mailbox && !domainMail}
+      {#if roles.server_admin && screen === "mailbox" && roles.has_mailbox && !domainMail}
         <form class="top-search" role="search" onsubmit={(event) => { event.preventDefault(); void userMailbox?.search(topQuery); }}>
           <Field label={t("searchMail")} hideLabel placeholder={t("searchMail")} leadingIcon="search" type="search"
             bind:value={topQuery} required={false} disabled={busy || composing}/>
