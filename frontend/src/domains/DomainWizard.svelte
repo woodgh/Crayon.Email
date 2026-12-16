@@ -11,7 +11,6 @@
   import ConnectSteps from "./ConnectSteps.svelte";
   import CrayonMark from "../design/Widgets/CrayonMark.svelte";
   import StepTrail from "../design/Widgets/StepTrail.svelte";
-  import DnsAuthority from "./DnsAuthority.svelte";
   import Field from "../design/DesignTextField.svelte";
   import Password from "../design/DesignPasswordField.svelte";
 
@@ -81,7 +80,6 @@
       {:else if step === 0}
         <DomainNameField label={t("domainName")} bind:value={name}/>
         {#if !serverAdmin}<DomainClaim domain={canonical} {t} bind:secret={claimSecret}/>{/if}
-        <DnsAuthority name={canonical} {t}/>
         <Field label={t("domainDescription")} bind:value={description} required={false}/>
       {:else}
         <Field label={t("localPart")} bind:value={local} disabled={busy} suffixText={"@" + canonical}/>
