@@ -68,7 +68,7 @@
   import Dropdown from "./design/DesignDropdownButton.svelte";
   import { api, ApiError } from "./services/api";
   import { chooseLocale, translate } from "./services/language";
-  import { loadTheme, selectTheme, themes } from "./services/theme";
+  import { loadTheme, pinTheme, selectTheme, themes } from "./services/theme";
   let theme = $state(loadTheme());
   let composing=$state(false);
   let sidebarOpen = $state(true);
@@ -152,6 +152,8 @@
     selected = $state<Domain | null>(null),
     next = $state<number | null>(null);
   const t = (key: string) => translate(resources, lang, key);
+  // 랜딩과 정책 문서는 늘 밝은 화면으로 보여 준다.
+  $effect(() => { pinTheme(screen === "landing" || screen === "legal" ? "light" : null); });
   $effect(() => {
     document.documentElement.lang = lang;
     document.title = t("product");
@@ -1153,7 +1155,6 @@
         <Landing {t} login={() => openLandingAction("login")} signup={() => openLandingAction("signup")}>
           {#snippet headerPreferences()}
             {@render languageMenu("quiet")}
-            {@render themeMenu("quiet")}
           {/snippet}
         </Landing>
       {:else if screen === "login"}

@@ -209,7 +209,6 @@ export const en: LegalSet = {
       {
         heading: "Incoming mail and forwarding",
         items: [
-          "Incoming mail is checked for spam, and mail judged to be spam is not forwarded.",
           "Mail is forwarded only to addresses you approved through a confirmation message.",
         ],
       },

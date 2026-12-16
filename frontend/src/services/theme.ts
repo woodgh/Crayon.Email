@@ -19,11 +19,25 @@ function updateFavicon() {
 
 systemAppearance.addEventListener("change", updateFavicon);
 
-function apply(theme: Theme): Theme {
+let chosen: Theme = "dark";
+let pinned: Theme | null = null;
+
+function show(theme: Theme) {
   if (theme === "system") delete document.documentElement.dataset.theme;
   else document.documentElement.dataset.theme = theme;
   updateFavicon();
+}
+
+function apply(theme: Theme): Theme {
+  chosen = theme;
+  show(pinned ?? theme);
   return theme;
+}
+
+// 랜딩처럼 테마를 고를 수 없는 화면은 사용자 선택과 상관없이 정한 테마로 보여 준다. null이면 사용자 선택으로 돌아간다.
+export function pinTheme(theme: Theme | null) {
+  pinned = theme;
+  show(theme ?? chosen);
 }
 
 export function loadTheme(): Theme {

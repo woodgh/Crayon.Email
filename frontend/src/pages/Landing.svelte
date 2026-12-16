@@ -35,15 +35,15 @@
     { label: "landingPlanAds", values: ["landingPlanAdsShown", "landingPlanAdsNone"] },
   ];
   const specs = [
-    { tag: "landingSpecReceiveTag", title: "MX → mail.crayon.email", text: "landingSpecReceiveText" },
-    { tag: "landingSpecSendTag", title: "landingSpecSendTitle", text: "RSA + Ed25519 · SPF · DMARC" },
-    { tag: "landingSpecAppsTag", title: "IMAP 993 · SMTP 465", text: "landingSpecAppsText" },
+    { tag: "landingSpecReceiveTag", title: "landingSpecReceiveTitle", text: "landingSpecReceiveText" },
+    { tag: "landingSpecPrivateTag", title: "landingSpecPrivateTitle", text: "landingSpecPrivateText" },
+    { tag: "landingSpecAppsTag", title: "landingSpecAppsTitle", text: "landingSpecAppsText" },
   ];
   const records = [
-    { kind: "NS", label: "landingMockNs", done: true },
-    { kind: "MX", label: "@ → mail.crayon.email", done: true },
-    { kind: "TXT", label: "landingMockOwner", done: true },
-    { kind: "DKIM", label: "landingMockDkim", done: false },
+    { label: "landingMockNs", done: true },
+    { label: "landingMockMx", done: true },
+    { label: "landingMockOwner", done: true },
+    { label: "landingMockDkim", done: false },
   ];
   const log = [
     { time: "00:00", key: "landingLog1", tone: "" },
@@ -59,12 +59,12 @@
     {
       tag: "landingPathAutoTag", name: "landingPathAutoName", who: "landingPathAutoWho", recommended: true,
       steps: ["landingPathStepRegister", "landingPathAutoStep2", "landingPathAutoStep3"],
-      code: [], note: "landingPathAutoNote",
+      note: "landingPathAutoNote",
     },
     {
       tag: "landingPathManualTag", name: "landingPathManualName", who: "landingPathManualWho", recommended: false,
       steps: ["landingPathStepRegister", "landingPathManualStep2", "landingPathManualStep3", "landingPathManualSend"],
-      code: ["MX   @               10 mail.crayon.email.", "TXT  _crayon-verify  crayon-verification=…"], note: "",
+      note: "landingPathManualNote",
     },
   ];
   const route = [
@@ -72,7 +72,7 @@
     { tag: "product", title: "landingRelayTitle", text: "landingRelayText", relay: true },
     { tag: "landingToTag", title: "landingToTitle", text: "landingToText", relay: false },
   ];
-  // 키가 아닌 값(주소·규격)은 그대로 보여 준다.
+  // 키가 아닌 값(용량 등)은 그대로 보여 준다.
   const text = (value: string) => (value.startsWith("landing") || value === "product" ? t(value) : value);
   // 첫 화면 뒤 무늬. 글자로 그린 장식이라 스크린 리더는 건너뛴다.
   const glyphRows = Array.from({ length: 24 }, (_, row) =>
@@ -160,9 +160,6 @@
                 <li><span class="mono step-number" aria-hidden="true">{index + 1}</span><span>{t(step)}</span></li>
               {/each}
             </ol>
-            {#if path.code.length}
-              <pre class="mono code">{path.code.join("\n")}</pre>
-            {/if}
             {#if path.note}<span class="muted note-line">{t(path.note)}</span>{/if}
           </div>
         {/each}
@@ -177,10 +174,10 @@
         <div class="window-body" aria-hidden="true">
           <div class="records">
             <div class="records-head"><strong>{t("landingMockDomain")}</strong><span class="mono chip ok">{t("landingMockReady")}</span></div>
-            {#each records as record}
+            {#each records as record, index}
               <div class="record">
-                <span class="mono kind">{record.kind}</span>
-                <span class="record-label">{text(record.label)}</span>
+                <span class="mono kind">{String(index + 1).padStart(2, "0")}</span>
+                <span class="record-label">{t(record.label)}</span>
                 <span class="mono state" class:ok={record.done} class:pending={!record.done}>{t(record.done ? "landingMockDone" : "landingMockPending")}</span>
               </div>
             {/each}
@@ -446,10 +443,6 @@
   .step-number {
     flex: none; display: inline-grid; place-items: center; width: var(--space-xl); height: var(--space-xl);
     border: 1px solid var(--color-landing-muted); border-radius: var(--radius-full); font-size: var(--text-caption-size); color: var(--color-landing-muted);
-  }
-  .code {
-    margin: 0; padding: var(--space-lg); overflow-x: auto; border-radius: var(--radius-md);
-    background: var(--color-landing-code); color: var(--color-on-landing-code); font-size: var(--text-caption-size); line-height: 1.8;
   }
   .note-line, .route .muted { font-size: var(--text-body-size); line-height: 1.6; }
 
