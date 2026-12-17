@@ -727,6 +727,9 @@ impl LocalStore {
             if version < 80 && !tx.query_row("SELECT EXISTS(SELECT 1 FROM pragma_table_info('domains') WHERE name='pending')", [], |row| row.get::<_, bool>(0))? {
                 tx.execute_batch(include_str!("../../../migrations/0080_pending_domains.sql"))?;
             }
+            if version < 81 {
+                tx.execute_batch(include_str!("../../../migrations/0081_billing_customers.sql"))?;
+            }
             tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
             tx.commit()?;
         }

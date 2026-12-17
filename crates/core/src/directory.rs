@@ -90,7 +90,54 @@ pub(super) fn validate(after: Id, limit: u16) -> Result<()> {
     Ok(())
 }
 
+fn signup_proof(challenge: &SessionToken, code: &str) -> ([u8; 32], [u8; 32]) {
+    let verifier = SessionToken::from_bearer(format!("{}:{code}", challenge.bearer())).digest();
+    (challenge.digest(), verifier)
+}
+
+fn create_signup_tenant(db: &dyn super::Records, login: String, verifier: &str) -> Result<Id> {
+    let tenant = db.create_tenant(&login, verifier)?;
+    db.record_change(tenant, AdminChange::TenantCreated(login))?;
+    Ok(tenant)
+}
+
 impl<S: Store> MailCore<S> {
+    pub fn send_signup_code(&self, login: &str, challenge: &SessionToken, code: &str) -> Result<()> {
+        const SENDER: &str = "support@crayon.email";
+        let address = super::registration_email(login)?;
+        if self.setup_required()? { return Err(Error::Denied); }
+        let date = httpdate::fmt_http_date(std::time::SystemTime::now()).replace("GMT", "+0000");
+        let message = format!("From: Crayon Email <{SENDER}>\r\nTo: <{address}>\r\nDate: {date}\r\nSubject: Crayon Email verification code\r\nAuto-Submitted: auto-generated\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nCrayon Email 가입 인증 코드: {code}\r\nVerification code: {code} (valid for 10 minutes).\r\n");
+        let (challenge, verifier) = signup_proof(challenge, code);
+        let staged = self.0.stage(message.as_bytes())?;
+        self.0.publish(staged, move |db, original, bytes| {
+            db.save_signup_code(&address, &challenge, &verifier)?;
+            let owner = db.signup_mail_owner()?;
+            let (_, domain) = address.rsplit_once('@').ok_or(Error::Invalid)?;
+            if db.verified_signup_domain(domain)? {
+                let inbox = db.local_inbox(&address, super::InboxLookup::Recipient)?;
+                db.append(inbox, original, bytes)?;
+                return Ok(());
+            }
+            db.enqueue(owner, original, SENDER, &address)
+        })
+    }
+
+    pub fn complete_signup(&self, login: &str, password: &str, challenge: &SessionToken, code: &str) -> Result<Id> {
+        if code.len() != 6 || !code.bytes().all(|digit| digit.is_ascii_digit()) { return Err(Error::Authentication); }
+        let email = super::registration_email(login)?;
+        if password.chars().count() < SIGNUP_PASSWORD_MIN { return Err(Error::Invalid); }
+        let password = password.to_owned();
+        let (challenge, verifier) = signup_proof(challenge, code);
+        self.0.transaction(move |db| {
+            if db.setup_required()? { return Err(Error::Denied); }
+            // Commit failed attempts, but roll back consumption if tenant creation fails.
+            if !db.consume_signup_code(&email, &challenge, &verifier)? { return Ok(None); }
+            let hash = super::password_hash(&password)?;
+            create_signup_tenant(db, email, &hash).map(Some)
+        })?.ok_or(Error::Authentication)
+    }
+
     pub fn sign_up(&self, login: &str, password: &str) -> Result<Id> {
         self.sign_up_with_domain(login, password, None, false)
     }
@@ -199,6 +246,12 @@ impl<S: Store> MailCore<S> {
             let raw_local = login.split('@').next().unwrap_or("admin");
             let local = super::normalize_local(raw_local).unwrap_or_else(|_| "admin".to_owned());
             super::attach_mailbox(db, actor, domain, &local)
+        })
+    }
+    pub fn billing_customer(&self, token: &SessionToken) -> Result<(String, String)> {
+        self.authorized(token, |db, actor| {
+            require(!db.server_admin(actor)?)?;
+            Ok((db.billing_customer_id(actor)?, db.principal_login(actor)?))
         })
     }
     pub fn admin_roles(&self, token: &SessionToken) -> Result<AdminRoles> {

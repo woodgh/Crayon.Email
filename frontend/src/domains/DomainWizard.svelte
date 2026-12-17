@@ -16,6 +16,9 @@
   import Field from "../design/DesignTextField.svelte";
   import Password from "../design/DesignPasswordField.svelte";
 
+  import PasswordRule from "../design/Widgets/PasswordRule.svelte";
+
+  const minPasswordLength = 12;
   let { t, close, serverAdmin, initialLogin }: {
     serverAdmin: boolean;
     initialLogin?: string;
@@ -34,7 +37,7 @@
   const matchingLogin = $derived(!!initialLogin && initialLogin.split("@")[1] === canonical);
   const titles = $derived(matchingLogin ? ["domainStep", "connectStepTitle"] : ["domainStep", "accountStep", "connectStepTitle"]);
   const connectStep = $derived(titles.length - 1);
-  const incomplete = $derived(step === 0 ? !canonical : step === connectStep ? false : !local.trim() || !password);
+  const incomplete = $derived(step === 0 ? !canonical : step === connectStep ? false : !local.trim() || [...password].length < minPasswordLength);
 
   onMount(() => {
     if (initialLogin) name = initialLogin.split("@")[1] ?? "";
@@ -75,7 +78,7 @@
 <dialog class="wizard-dialog page" bind:this={dialog} aria-labelledby="wizard-heading"
   oncancel={event => { event.preventDefault(); if (!busy) close(created ?? undefined); }}>
   <header>
-    <CrayonMark />
+    <CrayonMark name="" />
     <StepTrail steps={titles.map(title => t(title))} current={step} label={t("domainStep")}/>
     <Button size="small" variant="plain" icon="close" label={t("closeMenu")} disabled={busy} onclick={() => close(created ?? undefined)}/>
   </header>
@@ -91,7 +94,9 @@
       {:else}
         <Field label={t("localPart")} bind:value={local} disabled={busy} suffixText={"@" + canonical}/>
         <Password label={t("password")} show={t("showPassword")} hide={t("hidePassword")}
-          bind:value={password} autocomplete="new-password" disabled={busy}/>
+          bind:value={password} autocomplete="new-password" disabled={busy}>
+          {#snippet hint()}<PasswordRule value={password} min={minPasswordLength} text={t("passwordHint")}/>{/snippet}
+        </Password>
       {/if}
     </form>
     {#if error}<DesignMessage error text={t(error)}/>{/if}

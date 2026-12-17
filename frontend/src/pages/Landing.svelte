@@ -64,7 +64,7 @@
 
   <header class="bar">
     <div class="inner header">
-      <CrayonMark size="large" />
+      <a class="brand-home" href="/" aria-label={t("legalBackHome")}><CrayonMark size="large" /></a>
       <nav class="links" aria-label={t("landingMenu")}>
         {#each sections as section}
           <Button variant="plain" onclick={() => scrollTo(section.id)}>{t(section.key)}</Button>
@@ -211,6 +211,7 @@
 </div>
 
 <style>
+  .brand-home { display: inline-flex; text-decoration: none; }
   .landing {
     --landing-width: calc(var(--breakpoint-wide) + var(--space-xxxl) * 6.4);
     --landing-gutter: var(--space-xxxl);

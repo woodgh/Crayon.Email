@@ -26,6 +26,7 @@ mod request;
 mod sessions;
 mod setup_access;
 mod signup;
+mod billing;
 mod sso;
 mod storage_target;
 mod storage_pilot;
@@ -518,7 +519,7 @@ pub async fn serve_configured<S: Store>(
             "/api/mail/apple-profile",
             get(client_settings::apple::<S>),
         )
-        .layer(axum::Extension(access))
+        .layer(axum::Extension(access.clone()))
         .layer(axum::Extension(cert.clone()))
         .merge(mailbox::routes::<S>().merge(drafts::routes::<S>()).route_layer(
             middleware::from_fn_with_state(core.clone(), personal_web_mail::<S>),
@@ -545,7 +546,8 @@ pub async fn serve_configured<S: Store>(
         .route(backups::VERIFY, axum::routing::post(backups::verify::<S>))
         .route(backups::PATH, axum::routing::put(backups::create::<S>))
         .merge(language::routes::<S>())
-        .merge(signup::routes::<S>())
+        .merge(billing::routes::<S>())
+        .merge(signup::routes::<S>().layer(axum::Extension(access)))
         .merge(sso::routes::<S>())
         .merge(storage_target::routes::<S>())
         .merge(media::routes::<S>())

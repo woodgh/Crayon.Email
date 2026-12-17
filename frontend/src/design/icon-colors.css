@@ -43,3 +43,21 @@
 .wizard-dialog > header .heading-label > [data-icon="settings"] {
   color: var(--color-text-secondary);
 }
+
+/* 설정 메뉴에서는 같은 그림을 쓰는 항목도 목적에 따라 색을 구분한다. */
+.app-settings > nav .item[href="#pref:accountSecurityMenu"] > .DesignIcon { color: var(--color-primary); }
+.app-settings > nav .item[href="#pref:security"] > .DesignIcon { color: var(--color-success); }
+.app-settings > nav .item[href="#pref:subscription"] > .DesignIcon { color: var(--color-brand-accent); }
+.app-settings > nav .item[href="#accounts"] > .DesignIcon { color: var(--color-pink-ink); }
+.app-settings > nav .item[href="#signOut"] > .DesignIcon { color: var(--color-danger); }
+.app-settings > nav .item[href="#overview"] > .DesignIcon { color: var(--color-crayon-yellow-ink); }
+.app-settings > nav .item[href="#forward"] > .DesignIcon { color: var(--color-leaf-ink); }
+.app-settings > nav .item[href="#connect"] > .DesignIcon { color: var(--color-plum-ink); }
+.app-settings > nav .item[href="#queue"] > .DesignIcon { color: var(--color-brand); }
+.app-settings > nav .item[href="#audit"] > .DesignIcon { color: var(--color-text-secondary); }
+.app-settings > nav .item[href="#domainOverview"] > .DesignIcon { color: var(--color-on-crayon-blue); }
+.app-settings > nav .item[href="#dns"] > .DesignIcon { color: var(--color-plum-ink); }
+.app-settings > nav .item[href="#users"] > .DesignIcon { color: var(--color-leaf-ink); }
+.app-settings > nav .item[href="#storage"] > .DesignIcon { color: var(--color-on-warning-soft); }
+.app-settings > nav .item[href="#applications"] > .DesignIcon { color: var(--color-brand-accent); }
+.app-settings > nav .item[href="#system"] > .DesignIcon { color: var(--color-crayon-green-ink); }

@@ -1,5 +1,4 @@
 <script lang="ts">
-  import Icon from "../DesignIcon.svelte";
   let { steps, current, label }: {
     /** 단계 이름(이미 번역된 글). */
     steps: string[];
@@ -10,12 +9,12 @@
   } = $props();
 </script>
 
-<!-- 여러 단계 흐름의 위치 표시: 끝난 단계는 체크, 지금 단계는 노란 크레용으로 칠한다. -->
+<!-- 여러 단계 흐름의 위치 표시: 끝난 단계는 녹색, 지금 단계는 노란 크레용으로 칠한다. -->
 <ol class="StepTrail" aria-label={label}>
   {#each steps as step, index}
-    <li class:done={index < current} class:current={index === current} aria-current={index === current ? "step" : undefined}>
-      <span class="number" aria-hidden="true">{#if index < current}<Icon name="check" />{:else}{index + 1}{/if}</span>
-      <span class="name">{step}</span>
+    <li aria-label={step} class:done={index < current} class:current={index === current} aria-current={index === current ? "step" : undefined}>
+      <span class="number" aria-hidden="true">{index + 1}</span>
+      {#if index === current}<span>{step}</span>{/if}
     </li>
   {/each}
 </ol>
@@ -23,9 +22,11 @@
 <style>
   .StepTrail {
     display: flex;
-    flex-wrap: wrap;
+    overflow-x: auto;
+    min-width: 0;
+    white-space: nowrap;
     align-items: center;
-    justify-content: center;
+    justify-content: safe center;
     gap: var(--space-sm) var(--space-lg);
     margin: 0;
     padding: 0;
@@ -36,7 +37,7 @@
     line-height: var(--text-title-line);
     color: var(--color-text-secondary);
   }
-  li { display: inline-flex; align-items: center; gap: var(--space-sm); }
+  li { flex: none; display: inline-flex; align-items: center; gap: var(--space-sm); }
   .number {
     display: inline-flex;
     align-items: center;
@@ -52,7 +53,6 @@
   .done { color: var(--color-crayon-green-ink); }
   .done .number { background: var(--color-crayon-green-soft); }
   @media (max-width: 600px) {
-    .name { display: none; }
-    li.current .name { display: inline; }
+    .StepTrail { gap: var(--space-sm); font-size: var(--text-body-size); }
   }
 </style>

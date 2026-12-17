@@ -7734,3 +7734,48 @@ fn a_proven_claim_releases_an_unverified_registration() {
     assert!(f.core.login("ceo@ducky.build", PASSWORD).is_err());
     f.core.check_local_recipient("owner@ducky.build").unwrap();
 }
+
+#[test]
+fn signup_verification_persists_and_commits_with_account() {
+    let f = setup(0, 0);
+    let email = "new@example.com";
+    let token = SessionToken::generate();
+    f.core.send_signup_code(email, &token, "001234").unwrap();
+    let db = Connection::open(f.dir.path().join("database/mailserver.db")).unwrap();
+    let queued: i64 = db.query_row(
+        "SELECT count(*) FROM delivery_queue WHERE recipient=? AND sender='support@crayon.email'",
+        [email], |row| row.get(0),
+    ).unwrap();
+    assert_eq!(queued, 1); // The local domain is registered but has no DNS ownership proof.
+    assert!(matches!(f.core.send_signup_code(email, &SessionToken::generate(), "654321"), Err(Error::SendingLimit)));
+    drop(f.core);
+    let core = MailCore::new(LocalStore::start(f.dir.path()).unwrap());
+    let finish = |code| core.complete_signup(email, PASSWORD, &token, code);
+    assert!(matches!(finish("999999"), Err(Error::Authentication)));
+    db.execute_batch("CREATE TRIGGER fail_signup BEFORE INSERT ON tenants BEGIN SELECT RAISE(ABORT,'rollback'); END;").unwrap();
+    assert!(finish("001234").is_err());
+    assert!(core.login(email, PASSWORD).is_err());
+    db.execute_batch("DROP TRIGGER fail_signup").unwrap();
+    finish("001234").unwrap();
+    core.login(email, PASSWORD).unwrap();
+    assert!(matches!(finish("001234"), Err(Error::Authentication)));
+}
+
+#[test]
+fn signup_verification_limits_attempts_and_replaces_expired_codes() {
+    let f = setup(0, 0);
+    let email = "new@example.net";
+    let old = SessionToken::generate();
+    f.core.send_signup_code(email, &old, "001234").unwrap();
+    for _ in 0..5 {
+        assert!(matches!(f.core.complete_signup(email, PASSWORD, &old, "999999"), Err(Error::Authentication)));
+    }
+    assert!(matches!(f.core.complete_signup(email, PASSWORD, &old, "001234"), Err(Error::Authentication)));
+    let db = Connection::open(f.dir.path().join("database/mailserver.db")).unwrap();
+    db.execute("UPDATE signup_codes SET issued=unixepoch()-600, remaining=5", []).unwrap();
+    assert!(matches!(f.core.complete_signup(email, PASSWORD, &old, "001234"), Err(Error::Authentication)));
+    let new = SessionToken::generate();
+    f.core.send_signup_code(email, &new, "567890").unwrap();
+    assert!(matches!(f.core.complete_signup(email, PASSWORD, &old, "001234"), Err(Error::Authentication)));
+    f.core.complete_signup(email, PASSWORD, &new, "567890").unwrap();
+}

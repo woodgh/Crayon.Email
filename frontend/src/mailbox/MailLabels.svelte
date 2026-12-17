@@ -3,6 +3,7 @@
   import { onDestroy } from "svelte";
   import Button from "../design/DesignButton.svelte";
   import Dialog from "../design/DesignDialog.svelte";
+  import SidebarGroupHeading from "../design/Widgets/SidebarGroupHeading.svelte";
   import Field from "../design/DesignTextField.svelte";
   import Icon from "../design/DesignIcon.svelte";
 
@@ -46,9 +47,7 @@
 </script>
 
 <section class:sidebar={!createOnly} aria-label={t("mailLabels")}>
-  <header><strong>{t(createOnly ? "addMailLabel" : "mailLabels")}</strong>
-    <Button variant="plain" size="small" icon="plus" label={t("addMailLabel")} onclick={() => openEditor()}/>
-  </header>
+  <SidebarGroupHeading title={t(createOnly ? "addMailLabel" : "mailLabels")} addLabel={t("addMailLabel")} add={() => openEditor()}/>
   {#if !createOnly && labels.length}
     <ul>{#each labels as label (label.id)}<li><button type="button" class="label-item" aria-pressed={selected === label.id} {disabled} onclick={event => select(event, label)} ondblclick={() => openEditor(label)} onkeydown={event => { if (event.key === "F2") { event.preventDefault(); openEditor(label); } }}><span class="tag" style:color={label.color}><Icon name="tag"/></span><span>{label.name}</span></button></li>{/each}</ul>
   {/if}
@@ -81,8 +80,7 @@
 <style>
   section { margin-block-start: var(--space-md); padding-inline: var(--space-sm); }
   section.sidebar { padding-inline: 0; }
-  header, li, footer { display: flex; align-items: center; gap: var(--space-sm); }
-  header { justify-content: space-between; color: var(--color-text-secondary); }
+  li, footer { display: flex; align-items: center; gap: var(--space-sm); }
   ul { list-style: none; margin: 0; padding: 0; }
   .label-item { display: flex; align-items: center; gap: var(--space-sm); width: 100%; padding: var(--space-xs) var(--space-sm); text-align: start; overflow-wrap: anywhere; border: 0; border-radius: var(--radius-sm); background: transparent; color: inherit; font: inherit; cursor: pointer; }
   .label-item:hover, .label-item[aria-pressed="true"] { background: var(--color-selected); color: var(--color-on-selected); }

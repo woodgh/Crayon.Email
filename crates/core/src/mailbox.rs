@@ -341,11 +341,34 @@ impl<S: Store> MailCore<S> {
         source: Id,
         uid: u32,
     ) -> Result<()> {
+        self.admin_move_special(session, source, uid, "Inbox", Some("Trash"))
+    }
+    pub fn admin_classify_message(
+        &self,
+        session: &SessionToken,
+        source: Id,
+        uid: u32,
+        spam: bool,
+    ) -> Result<()> {
+        if spam {
+            self.admin_move_special(session, source, uid, "Spam", None)
+        } else {
+            self.admin_move_special(session, source, uid, "Inbox", Some("Spam"))
+        }
+    }
+    fn admin_move_special(
+        &self,
+        session: &SessionToken,
+        source: Id,
+        uid: u32,
+        target: &'static str,
+        required_source: Option<&'static str>,
+    ) -> Result<()> {
         self.authorized(session, move |db, actor| {
             require(db.server_admin(actor)?)?;
             super::require_registered_mailbox(db, actor, source)?;
             let account = db.owned_account(db.mailbox_owner(source)?)?;
-            move_special(db, account, source, uid, "Inbox", Some("Trash"))
+            move_special(db, account, source, uid, target, required_source)
         })
     }
     pub fn trash_message(&self, session: &SessionToken, source: Id, uid: u32) -> Result<()> {

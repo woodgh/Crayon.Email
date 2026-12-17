@@ -14,6 +14,12 @@ static VERIFIERS: Semaphore = Semaphore::const_new(2);
 static FAILURES: LazyLock<Mutex<HashMap<IpAddr, (Instant, u8)>>> = LazyLock::new(Mutex::default);
 // Self-service sign-ups per address. Unlike sign-in attempts, a success still counts.
 static SIGNUPS: LazyLock<Mutex<HashMap<IpAddr, (Instant, u8)>>> = LazyLock::new(Mutex::default);
+static SIGNUP_MAIL: LazyLock<Mutex<HashMap<IpAddr, (Instant, u8)>>> = LazyLock::new(Mutex::default);
+
+pub fn allow_signup_mail(peer: IpAddr) -> bool {
+    reserve(&SIGNUP_MAIL, peer, Duration::from_secs(3600), 5)
+}
+
 const FAILURE_WINDOW: Duration = Duration::from_secs(300);
 const FAILURE_LIMIT: u8 = 10;
 const TABLE_CAPACITY: usize = 16384;

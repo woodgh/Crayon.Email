@@ -43,7 +43,7 @@
     <p>{t("connectMxReplace")}</p>
     <Button onclick={() => window.location.assign(approvalUrl)}>{t("connectDomain")}</Button>
   {/if}
-{:else if !hosted && provider && provider !== "Generic"}<p>{t((provider === "Gabia" || provider === "Porkbun" ? "dnsGuide" : "connectGuide") + provider)}</p>{/if}
+{:else if !hosted && provider && provider !== "Generic" && provider !== "Cloudflare"}<p>{t((provider === "Gabia" || provider === "Porkbun" ? "dnsGuide" : "connectGuide") + provider)}</p>{/if}
 {#key `${folded}:${hosted?.applied ?? false}`}<ManualConnection {domain} {t} {folded} extra={nameservers} bind:received/>{/key}
 
 <style>

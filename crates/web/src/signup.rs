@@ -15,16 +15,47 @@ use std::net::SocketAddr;
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Signup {
-    claim_secret: Option<String>,
-    domain: Option<String>,
     login: String,
     password: String,
+    #[serde(default)] challenge: String,
+    #[serde(default)] code: String,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct StartSignup { login: String }
+
+fn local_dev_signup(access: &super::SetupAccess) -> bool {
+    cfg!(debug_assertions) && !access.is_remote()
+}
+
+async fn start<S: Store>(
+    State(core): State<MailCore<S>>,
+    axum::Extension(access): axum::Extension<super::SetupAccess>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>, headers: HeaderMap, data: Payload<StartSignup>,
+) -> Api<Json<Value>> {
+    let email = payload(data)?.login;
+    if local_dev_signup(&access) { return Ok(Json(json!({"challenge": null}))); }
+    if !rmail_net::allow_signup_mail(super::request::client_ip(peer.ip(), &headers)?) {
+        return Err(ApiError(StatusCode::TOO_MANY_REQUESTS, "signup_throttled"));
+    }
+    work(move || {
+        let challenge = rmail_core::SessionToken::generate();
+        let nonce = rmail_core::SessionToken::generate().digest();
+        let value = u64::from_le_bytes(nonce[..8].try_into().expect("eight bytes"));
+        let code = format!("{:06}", value % 1_000_000);
+        core.send_signup_code(&email, &challenge, &code).map_err(|error| match error {
+            Error::SendingLimit => ApiError(StatusCode::TOO_MANY_REQUESTS, "signup_throttled"),
+            other => other.into(),
+        })?;
+        Ok(Json(json!({ "challenge": challenge.bearer() })))
+    }).await
 }
 pub fn routes<S: Store>() -> Router<MailCore<S>> {
     Router::new()
         .route("/api/domains/{domain}/mailbox-invites", post(issue_invite::<S>))
         .route("/api/mailbox-invites/domain", post(invite_domain::<S>))
         .route("/api/mailbox-invites/redeem", post(redeem_invite::<S>))
+        .route("/api/signup/code", post(start::<S>))
         .route("/api/signup", get(state::<S>).post(sign_up::<S>))
         .route("/api/system/storage/reset-users", post(reset_registered_data::<S>))
         .route("/api/system/users/details", get(details::<S>))
@@ -35,6 +66,7 @@ async fn state<S: Store>(State(core): State<MailCore<S>>) -> Api<Json<Value>> {
     work(move || Ok(Json(json!({ "open": !core.setup_required()? })))).await
 }
 async fn sign_up<S: Store>(
+    axum::Extension(access): axum::Extension<super::SetupAccess>,
     State(core): State<MailCore<S>>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
@@ -42,30 +74,25 @@ async fn sign_up<S: Store>(
 ) -> Api<(StatusCode, Json<Value>)> {
     let request = payload(data)?;
     let peer = super::request::client_ip(peer.ip(), &headers)?;
-    let domain = request.domain.as_deref().or_else(|| request.login.rsplit_once('@').map(|(_, domain)| domain))
-        .ok_or(ApiError(StatusCode::BAD_REQUEST, "invalid_domain"))?;
     if !rmail_net::reserve_signup(peer) { return Err(ApiError(StatusCode::TOO_MANY_REQUESTS, "signup_throttled")); }
-    // The domain is registered right away; without a claim it stays pending until its TXT verifies.
-    let proven = match request.claim_secret.as_deref().filter(|secret| !secret.is_empty()) {
-        Some(secret) => super::domain_claim::verify(domain, Some(secret)).await.is_ok(),
-        None => false,
-    };
     work(move || {
         let tenant = rmail_net::reserved_signup_attempt(|| {
-            core.sign_up_with_domain(&request.login, &request.password, request.domain.as_deref(), proven)
+            if local_dev_signup(&access) {
+                core.sign_up(&request.login, &request.password)
+            } else {
+                core.complete_signup(&request.login, &request.password, &rmail_core::SessionToken::from_bearer(request.challenge), &request.code)
+            }
         })
         .map_err(|error| match error {
             rmail_net::PasswordAttemptError::Throttled => {
                 ApiError(StatusCode::TOO_MANY_REQUESTS, "signup_throttled")
             }
+            rmail_net::PasswordAttemptError::Core(Error::Authentication) => ApiError(StatusCode::BAD_REQUEST, "signupCodeInvalid"),
             rmail_net::PasswordAttemptError::Core(Error::Denied) => {
                 ApiError(StatusCode::FORBIDDEN, "signup_closed")
             }
             rmail_net::PasswordAttemptError::Core(Error::Conflict) => {
                 ApiError(StatusCode::CONFLICT, "account_exists")
-            }
-            rmail_net::PasswordAttemptError::Core(Error::DomainClaimRequired) => {
-                ApiError(StatusCode::FORBIDDEN, "domainClaimTaken")
             }
             rmail_net::PasswordAttemptError::Core(other) => other.into(),
         })?;

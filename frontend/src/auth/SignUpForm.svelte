@@ -1,14 +1,14 @@
 <script lang="ts">
-  import DomainClaim from "../domains/DomainClaim.svelte";
-  let claimSecret = $state("");
-  /** 다른 사용자가 같은 도메인을 먼저 등록해 두고 아직 확인하지 않았을 때만 TXT로 가져오게 한다. */
-  let claimNeeded = $state(false);
-  import { api, ApiError } from "../services/api";
+  import { api } from "../services/api";
   import Button from "../design/DesignButton.svelte";
   import Field from "../design/DesignTextField.svelte";
   import Password from "../design/DesignPasswordField.svelte";
   import PasswordRule from "../design/Widgets/PasswordRule.svelte";
-  import DomainNameField from "../domains/DomainNameField.svelte";
+  /**
+   * 로그인 화면의 가입 양식: 이메일 · 비밀번호. 도메인에 속하지 않는 개인 계정을 만들고,
+   * 가입한 사람은 로그인한 뒤 자기 도메인을 추가해 관리한다.
+   * 만들면 done(로그인 이름, 비밀번호)을 불러 바로 로그인하게 한다.
+   */
   let { t, busy, act, done, back }: {
     t: (key: string) => string;
     busy: boolean;
@@ -18,22 +18,21 @@
     back: () => void;
   } = $props();
   const MIN = 12;
-  let domain = $state(""), local = $state(""),
+  let email = $state(""),
     password = $state("");
+  let challenge = $state(""), code = $state("");
+  async function sendCode() {
+    const result = await api<{ challenge: string | null }>("signup/code", "POST", { login: email.trim().toLowerCase() });
+    challenge = result.challenge ?? "";
+    code = "";
+  }
   async function submit() {
-    const suffix = domain.trim().toLowerCase().replace(/\.$/, "");
-    const name = local.trim().toLowerCase() + "@" + suffix;
-    try {
-      await api("signup", "POST", {
-        domain: suffix, login: name, password, claim_secret: claimNeeded ? claimSecret : undefined,
-      });
-    } catch (e) {
-      if (!(e instanceof ApiError) || e.code !== "domainClaimTaken") throw e;
-      // 처음에는 사정을 알리고, TXT를 넣은 뒤에도 안 되면 아직 반영되지 않았다고 알린다.
-      const reflected = !claimNeeded;
-      claimNeeded = true;
-      throw reflected ? e : new ApiError("domainClaimRequired", e.status);
+    const name = email.trim().toLowerCase();
+    if (!challenge) {
+      await sendCode();
+      if (challenge) return;
     }
+    await api("signup", "POST", { login: name, password, challenge, code });
     const secret = password;
     password = "";
     await done(name, secret);
@@ -41,15 +40,18 @@
 </script>
 
 <form onsubmit={(e) => { e.preventDefault(); void act(submit); }}>
-  <DomainNameField label={t("domainName")} bind:value={domain}/>
-  {#if claimNeeded}<DomainClaim {domain} {t} bind:secret={claimSecret}/>{/if}
-  <Field label={t("localPart")} bind:value={local} suffixText={"@" + domain.trim().replace(/\.$/, "")} disabled={busy}/>
+  <Field label={t("contactEmail")} bind:value={email} type="email" autocomplete="email" disabled={busy || !!challenge}/>
+  {#if challenge}
+    <Field label={t("signupCodeLabel")} hint={t("signupCodeHint")} bind:value={code} inputmode="numeric" autocomplete="one-time-code" disabled={busy}/>
+  {:else}
   <Password label={t("password")} show={t("showPassword")} hide={t("hidePassword")} bind:value={password}
     autocomplete="new-password" disabled={busy}>
     {#snippet hint()}<PasswordRule value={password} min={MIN} text={t("passwordHint")}/>{/snippet}
   </Password>
+  {/if}
   <Button type="submit" size="large" width="fill"
-    disabled={busy || !domain.trim() || !local.trim() || local.includes("@") || [...password].length < MIN}>{t(busy ? "loading" : "signUp")}</Button>
+    disabled={busy || !email.trim() || [...password].length < MIN || (!!challenge && !/^\d{6}$/.test(code))}>{t(busy ? "loading" : "signUp")}</Button>
+  {#if challenge}<Button disabled={busy} onclick={() => act(sendCode)}>{t("forwardSendCode")}</Button>{/if}
   <a class="back-link" href={busy ? undefined : "/"} aria-disabled={busy}
     onclick={event => { event.preventDefault(); if (!busy) back(); }}>{t("backToSignIn")}</a>
 </form>

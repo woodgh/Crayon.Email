@@ -85,7 +85,7 @@
   let pendingMatches: Entry[] = [];
   let sourceMore = true;
   let appending = $state(false);
-  async function messageAction(action:"delete"|"reply"|"restore"){
+  async function messageAction(action:"delete"|"reply"|"restore"|"classification"){
     if(!selected || busy)return;
     const permanent=folder==="Trash";
     if(action==="delete" && permanent && !window.confirm(t("confirmPermanentDelete")))return;
@@ -99,6 +99,7 @@
         startCompose();
       }else{
         if(action==="restore")await api(path+"/restore","POST",{});
+        else if(action==="classification")await api(path+"/classification","POST",{spam:folder!=="Spam"});
         else await api(path+"/remove","POST",{permanent});
         await load();
       }
@@ -223,6 +224,7 @@
             {#if !readOnly}<div class="reader-actions">
               {#if folder==="Trash"}<Button size="small" variant="plain" icon="refresh" disabled={busy||bodyBusy} onclick={()=>messageAction("restore")}>{t("restoreMail")}</Button>
               {:else}<Button size="small" variant="plain" icon="reply" disabled={busy||bodyBusy} onclick={()=>messageAction("reply")}>{t("replyMail")}</Button>{/if}
+              <Button size="small" variant="plain" icon="security" disabled={busy||bodyBusy} onclick={()=>messageAction("classification")}>{t(folder==="Spam"?"notSpam":"reportSpam")}</Button>
               <Button size="small" variant="plain" icon="trash" destructive disabled={busy||bodyBusy} onclick={()=>messageAction("delete")}>{t("mailDelete")}</Button>
             </div>{/if}
             <Dropdown size="small" variant="quiet" label={t("moreMenu")} selected=""

@@ -4,6 +4,7 @@ import imaplib
 import json
 import os
 from pathlib import Path
+import re
 import secrets
 import smtplib
 import ssl
@@ -156,8 +157,16 @@ try:
     if previous:
         assert inside("sha256sum", "/usr/local/bin/mailserver").split()[0] != previous_binary, "Expected a different executable after upgrade"
     pending_address = "inbox@unclaimed.example"
-    api("POST", "signup", 201, {"login": pending_address, "domain": "unclaimed.example",
-                                "password": secrets.token_urlsafe(32)})
+    signup = {"login": pending_address, "password": secrets.token_urlsafe(32)}
+    api("POST", "signup", 400, signup)
+    challenge, _ = api("POST", "signup/code", 200, {"login": pending_address})
+    # Read the queued verification mail from the disposable project's mail spool.
+    verification = inside("grep", "-rh", "^Verification code: ", "data/messages")
+    match = re.search(r"^Verification code: ([0-9]{6}) ", verification, re.MULTILINE)
+    assert match, "Expected a six-digit signup code in the test mail spool"
+    api("POST", "signup", 201, dict(signup, challenge=challenge["challenge"], code=match[1]))
+    _, tenant_cookie = api("POST", "session", 204, signup)
+    api("POST", "domains", 201, {"name": "unclaimed.example"}, tenant_cookie)
     with smtplib.SMTP("127.0.0.1", port(2525), timeout=10) as smtp:
         assert smtp.ehlo()[0] == 250
         assert smtp.mail("sender@example.net")[0] == 250

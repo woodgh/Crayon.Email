@@ -531,6 +531,7 @@
             {#if folder?.name !== "Archive"}
               <Button size="small" variant="plain" icon="archive" iconOnCompact showDesktopIcon label={t("archiveMessage")} disabled={busy} onclick={() => act(() => fileMessage("archive"))}>{t("archiveAction")}</Button>
             {/if}
+            <Button size="small" variant="plain" icon="security" iconOnCompact showDesktopIcon label={t(folder?.name === "Spam" ? "notSpam" : "reportSpam")} disabled={busy} onclick={() => act(() => fileMessage("classification"))}>{t(folder?.name === "Spam" ? "notSpam" : "reportSpam")}</Button>
             {#if folder?.name !== "Trash"}
               <Button size="small" variant="plain" icon="trash" iconOnCompact showDesktopIcon label={t("mailDelete")} destructive disabled={busy} onclick={() => act(() => fileMessage("trash"))}>{t("mailDelete")}</Button>
             {:else}
@@ -539,7 +540,6 @@
             <Dropdown size="small" variant="quiet" icon="moveTo" menuAlign="start" displayValue={t("moveMail")} label={t("moveMail")} selected=""
               options={folders.filter((f) => f.id !== folder?.id).map((f) => ({ value: String(f.id), name: folderName(f.name) }))}
               disabled={busy} change={(v) => { destination = v; void act(() => transfer("move")); }}/>
-            <Button size="small" variant="plain" icon="security" iconOnCompact showDesktopIcon label={t(folder?.name === "Spam" ? "notSpam" : "reportSpam")} disabled={busy} onclick={() => act(() => fileMessage("classification"))}>{t(folder?.name === "Spam" ? "notSpam" : "reportSpam")}</Button>
             <Button size="small" variant="plain" icon="mailbox" iconOnCompact showDesktopIcon label={t(selected.flags & 1 ? "markUnread" : "markRead")} disabled={busy} onclick={() => act(() => flag(selected!, "read", !(selected!.flags & 1)))}>{t(selected.flags & 1 ? "markUnread" : "markRead")}</Button>
             <Dropdown size="small" variant="quiet" menuAlign="end" label={t("moreMenu")} selected=""
               options={moreOptions} disabled={busy} change={runMore}>

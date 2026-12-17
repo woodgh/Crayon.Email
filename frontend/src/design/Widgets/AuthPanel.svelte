@@ -34,7 +34,7 @@
 
 <!-- 로그인 전 화면 틀: 가운데에 로고와 제품 이름, 그 아래 제목·안내·입력을 담은 카드 하나. -->
 <div class="AuthPanel">
-  {#if brand}<div class="brand"><CrayonMark name={brand} size="large" /></div>{/if}
+  {#if brand}<a class="brand" href="/"><CrayonMark name={brand} size="large" /></a>{/if}
   <SketchCard tone="white">
     <div class="heading">
       <h1>{#if icon}<HeadingLabel {icon} text={title}/>{:else}{title}{/if}</h1>
@@ -54,6 +54,8 @@
     margin: 0 auto;
   }
   .brand {
+    justify-self: center;
+    text-decoration: none;
     display: flex;
     align-items: center;
     justify-content: center;

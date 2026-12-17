@@ -837,6 +837,43 @@ impl Records for Db<'_> {
             .db()?;
         Ok(())
     }
+    fn save_signup_code(&self, email: &str, challenge: &[u8], verifier: &[u8]) -> Result<()> {
+        self.0.execute("DELETE FROM signup_codes WHERE issued <= unixepoch()-600", []).db()?;
+        let saved = self.0.execute(
+            "INSERT INTO signup_codes(email,challenge,verifier,issued,remaining)
+             SELECT ?1,?2,?3,unixepoch(),5 WHERE (SELECT count(*) FROM signup_codes)<4096
+             ON CONFLICT(email) DO UPDATE SET challenge=excluded.challenge, verifier=excluded.verifier,
+             issued=excluded.issued, remaining=5 WHERE signup_codes.issued<=unixepoch()-60",
+            params![email, challenge, verifier],
+        ).db()?;
+        if saved == 0 { return Err(Error::SendingLimit); }
+        Ok(())
+    }
+
+    fn consume_signup_code(&self, email: &str, challenge: &[u8], verifier: &[u8]) -> Result<bool> {
+        let matched = self.0.execute(
+            "DELETE FROM signup_codes WHERE email=? AND challenge=? AND verifier=?
+             AND issued>unixepoch()-600 AND remaining>0", params![email, challenge, verifier],
+        ).db()?;
+        if matched == 1 { return Ok(true); }
+        self.0.execute(
+            "UPDATE signup_codes SET remaining=remaining-1 WHERE email=? AND challenge=?
+             AND issued>unixepoch()-600 AND remaining>0", params![email, challenge],
+        ).db()?;
+        Ok(false)
+    }
+
+    fn verified_signup_domain(&self, domain: &str) -> Result<bool> {
+        let id: Option<Id> = self.0.query_row("SELECT id FROM domains WHERE name=?", [domain], |r| r.get(0)).optional().db()?;
+        match id {
+            Some(id) => Ok(self.forwarding_ownership(id)?.permitted),
+            None => Ok(false),
+        }
+    }
+
+    fn signup_mail_owner(&self) -> Result<Id> {
+        self.0.query_row("SELECT id FROM principals WHERE server_admin=1 ORDER BY id LIMIT 1", [], |row| row.get(0)).db()
+    }
     fn server_admin(&self, p: Id) -> Result<bool> {
         self.0
             .query_row("SELECT server_admin FROM principals WHERE id=?", [p], |r| {
@@ -1206,6 +1243,10 @@ impl Records for Db<'_> {
                 .db()?;
         }
         Ok(id)
+    }
+    fn billing_customer_id(&self, principal: Id) -> Result<String> {
+        self.0.execute("INSERT INTO billing_customers(principal) VALUES (?) ON CONFLICT(principal) DO NOTHING", [principal]).db()?;
+        self.0.query_row("SELECT external_id FROM billing_customers WHERE principal=?", [principal], |row| row.get(0)).db()
     }
     fn principal_login(&self, principal: Id) -> Result<String> {
         self.0

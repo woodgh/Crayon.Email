@@ -41,7 +41,7 @@
     open?: boolean;
     /** 메뉴 위에 놓는 범위 선택(도메인 등). */
     scope?: Snippet;
-    afterItems?: Snippet;
+    afterItems?: Snippet<[(id: string) => void]>;
     select: (id: string) => void;
   } = $props();
   let width = $state<number>();
@@ -107,7 +107,7 @@
     <div class="main">
       {#if itemsHeading && items.length}<strong class="items-heading">{itemsHeading}</strong>{/if}
       <NavList dense {items} {current} {label} {disabled} select={choose} />
-      {@render afterItems?.()}
+      {@render afterItems?.(choose)}
     </div>
     {#if actions.length}<div class="foot">
         <NavList dense items={actions} {current} label={actionsLabel} {disabled} kind="button" select={choose} />

@@ -271,6 +271,10 @@ pub trait Records: MailboxRecords + DraftRecords + SpamRecords + DestinationReco
     ) -> Result<()>;
     fn principal(&self, digest: &[u8]) -> Result<Id>;
     fn revoke(&self, digest: &[u8]) -> Result<()>;
+    fn save_signup_code(&self, email: &str, challenge: &[u8], verifier: &[u8]) -> Result<()>;
+    fn consume_signup_code(&self, email: &str, challenge: &[u8], verifier: &[u8]) -> Result<bool>;
+    fn verified_signup_domain(&self, domain: &str) -> Result<bool>;
+    fn signup_mail_owner(&self) -> Result<Id>;
     fn server_admin(&self, principal: Id) -> Result<bool>;
     fn domain_admin(&self, principal: Id, domain: Id) -> Result<bool>;
     fn grant(&self, actor: Id, principal: Id, domain: Id) -> Result<()>;
@@ -321,6 +325,7 @@ pub trait Records: MailboxRecords + DraftRecords + SpamRecords + DestinationReco
     fn account(&self, domain: Id, local: &str, verifier: &str, quota: i64) -> Result<Id>;
     fn local_address_exists(&self, domain: Id, local: &str) -> Result<bool>;
     fn attach_personal_account(&self, principal: Id, domain: Id, local: &str) -> Result<Id>;
+    fn billing_customer_id(&self, principal: Id) -> Result<String>;
     fn principal_login(&self, principal: Id) -> Result<String>;
     fn record_web_mail_creator(&self, account: Id, actor: Id) -> Result<()>;
     fn created_web_mail(&self, account: Id, actor: Id) -> Result<bool>;

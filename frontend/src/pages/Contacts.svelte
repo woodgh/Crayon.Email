@@ -6,7 +6,8 @@
   import Dropdown from "../design/DesignDropdownButton.svelte";
   import Dialog from "../design/DesignDialog.svelte";
 
-  import { contactBook, type Contact } from "./contactBook";
+  import Icon from "../design/DesignIcon.svelte";
+  import { contactBook, contactIcons, type ContactIcon, type Contact } from "./contactBook";
 
   let { t, scope, activeGroup, contacts, loadFailed, saved }: {
     t: (key: string) => string; scope: string; activeGroup: string; contacts: Contact[];
@@ -19,12 +20,16 @@
   let dialog: Dialog;
   let email = $state(""), name = $state(""), description = $state("");
   let mode = $state<"group" | "email">("email");
+  let icon = $state<ContactIcon>("contacts");
+  const iconLabels = { contacts: "contacts", accounts: "contactGroup", mailbox: "mailbox", tag: "mailLabels", domains: "domains", security: "securityMenu", compose: "compose", settings: "settingsMenu",
+    home: "iconHome", briefcase: "iconBriefcase", star: "iconStar", heart: "iconHeart", calendar: "iconCalendar", book: "iconBook", music: "iconMusic", camera: "iconCamera" } as const;
   let editingId = $state<number>();
   let groupId = $state("");
   const groups = $derived(contacts.filter(contact => contact.kind === "group"));
   export function openAdd(kind: "group" | "email" = "email") {
     editingId = undefined;
     mode = kind;
+    icon = kind === "group" ? "accounts" : "contacts";
     groupId = activeGroup;
     email = name = description = "";
     dialog.open();
@@ -32,6 +37,7 @@
   export function openEdit(contact: Contact) {
     editingId = contact.id;
     mode = contact.kind ?? "email";
+    icon = contact.icon ?? (mode === "group" ? "accounts" : "contacts");
     email = contact.email;
     name = contact.name;
     description = contact.description;
@@ -43,7 +49,7 @@
     if (saving) return;
     saving = true;
     try {
-      const rows = await contactBook(scope, { id: editingId, email: email.trim(), name: name.trim(), description: description.trim(), ...(mode === "group" ? { kind: "group", groupId: editingId !== undefined ? groupId : crypto.randomUUID() } : { groupId }) });
+      const rows = await contactBook(scope, { id: editingId, icon, email: email.trim(), name: name.trim(), description: description.trim(), ...(mode === "group" ? { kind: "group", groupId: editingId !== undefined ? groupId : crypto.randomUUID() } : { groupId }) });
       saved(scope, rows);
       failed = false;
       input = query = "";
@@ -70,7 +76,7 @@
     <thead><tr><th scope="col">{t("contactName")}</th><th scope="col">{t("contactGroup")}</th><th scope="col">{t("contactEmail")}</th></tr></thead>
     <tbody>
       {#each rows as contact}
-        <tr><td class="name-cell"><button type="button" onclick={() => openEdit(contact)}>{contact.name}</button></td><td>{groups.find(group => group.groupId === contact.groupId)?.name ?? "—"}</td><td>{contact.email}</td></tr>
+        <tr><td class="name-cell"><button type="button" onclick={() => openEdit(contact)}><Icon name={contact.icon ?? "contacts"}/>{contact.name}</button></td><td>{groups.find(group => group.groupId === contact.groupId)?.name ?? "—"}</td><td>{contact.email}</td></tr>
       {:else}
         <tr><td colspan="3" class="empty"><span role="status">{t(query ? "contactNoResults" : "contactsEmpty")}</span></td></tr>
       {/each}
@@ -78,16 +84,23 @@
   </table>
 </div>
 
+{#snippet iconPicker()}
+  <Dropdown iconGrid variant="quiet" size="small" menuAlign="start" label={t("contactChooseIcon")} selected={icon}
+    options={contactIcons.map(value => ({ value, icon: value, name: t(iconLabels[value]) }))}
+    change={value => { const choice = contactIcons.find(item => item === value); if (choice) icon = choice; }}>
+    {#snippet triggerContent()}<Icon name={icon}/>{/snippet}
+  </Dropdown>
+{/snippet}
 <Dialog compact bind:this={dialog} label={t(editingId !== undefined ? (mode === "group" ? "renameContactGroup" : "editContact") : mode === "group" ? "addContactGroup" : "addContactEmail")} doneLabel={t("closeMenu")}>
   <form class="editor" onsubmit={save}>
     {#if mode === "email"}
-      <Field type="email" label={t("contactEmail")} bind:value={email}/>
+      <Field type="email" label={t("contactEmail")} bind:value={email} prefix={iconPicker}/>
       {#if groups.length}
         <Dropdown label={t("contactGroup")} selected={groupId} change={value => groupId = value}
           options={[{value: "", name: t("noContactGroup")}, ...groups.map(group => ({ value: group.groupId!, name: group.name }))]}/>
       {/if}
     {/if}
-    <Field label={t("contactName")} bind:value={name}/>
+    <Field label={t("contactName")} bind:value={name} prefix={mode === "group" ? iconPicker : undefined}/>
     <Field label={t("domainDescription")} required={false} bind:value={description}/>
     {#if failed || loadFailed}<DesignMessage error text={t("contactStorageError")}/>{/if}
     <div class="actions">
@@ -101,7 +114,7 @@
   .editor { grid-template-columns: 1fr; gap: var(--space-md); }
   .actions { display: flex; justify-content: flex-end; gap: var(--space-sm); }
   td.name-cell { padding: 0; }
-  .name-cell button { width: 100%; padding: var(--space-sm) var(--space-md); border: 0; background: transparent; color: inherit; font: inherit; text-align: start; overflow-wrap: anywhere; cursor: pointer; }
+  .name-cell button { display: flex; align-items: center; gap: var(--space-sm); width: 100%; padding: var(--space-sm) var(--space-md); border: 0; background: transparent; color: inherit; font: inherit; text-align: start; overflow-wrap: anywhere; cursor: pointer; }
   .name-cell button:hover { text-decoration: underline; }
   form { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-sm); }
   .frame { margin-top: var(--space-md); border: var(--size-border) solid var(--color-divider); border-radius: var(--radius-lg); overflow: hidden; }

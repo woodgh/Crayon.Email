@@ -40,6 +40,10 @@ pub fn routes<S: Store>() -> Router<MailCore<S>> {
             "/api/admin/mailbox/{folder}/{uid}/restore",
             axum::routing::post(admin_restore::<S>),
         )
+        .route(
+            "/api/admin/mailbox/{folder}/{uid}/classification",
+            axum::routing::post(admin_classify::<S>),
+        )
         .route("/api/admin/mailbox", get(admin_mailbox::<S>))
         .route("/api/domains", get(domains::<S>).post(domain::<S>))
         .route(
@@ -156,6 +160,20 @@ async fn admin_restore<S: Store>(
     let admin = token(&headers)?;
     work(move || {
         core.admin_restore_message(&admin, folder, uid)?;
+        Ok(StatusCode::NO_CONTENT)
+    })
+    .await
+}
+async fn admin_classify<S: Store>(
+    State(core): State<MailCore<S>>,
+    Path((folder, uid)): Path<(rmail_core::Id, u32)>,
+    headers: HeaderMap,
+    data: Payload<super::mailbox::Classification>,
+) -> Api<StatusCode> {
+    let admin = token(&headers)?;
+    let spam = payload(data)?.spam;
+    work(move || {
+        core.admin_classify_message(&admin, folder, uid, spam)?;
         Ok(StatusCode::NO_CONTENT)
     })
     .await

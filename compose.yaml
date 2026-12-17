@@ -1,6 +1,9 @@
 services:
   mailserver:
     build: .
+    environment:
+      POLAR_ACCESS_TOKEN: ${POLAR_ACCESS_TOKEN:-}
+      POLAR_PRODUCT_ID: ${POLAR_PRODUCT_ID:-}
     restart: unless-stopped
     stop_grace_period: 60s
     read_only: true

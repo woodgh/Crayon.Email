@@ -9,7 +9,7 @@
 <!-- 앱 아이콘(탭 아이콘과 같은 크레용 그림)과 이름. 그림은 꾸밈이라 읽지 않는다. -->
 <span class="CrayonMark {size}">
   <img class="crayon" src="/assets/crayon-180.png" alt="" aria-hidden="true">
-  <span class="name">{name}</span>
+  {#if name}<span class="name">{name}</span>{/if}
 </span>
 
 <style>
@@ -38,4 +38,7 @@
     :global(:root:not([data-theme="light"])) .crayon { filter: invert(1); }
   }
   .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  @media (max-width: 600px) {
+    .crayon { display: none; }
+  }
 </style>

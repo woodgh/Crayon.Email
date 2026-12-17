@@ -1,4 +1,7 @@
-export type Contact = { id?: number; email: string; name: string; description: string; kind?: "group"; groupId?: string };
+export const contactIcons = ["contacts", "accounts", "mailbox", "tag", "domains", "security", "compose", "settings",
+  "home", "briefcase", "star", "heart", "calendar", "book", "music", "camera"] as const;
+export type ContactIcon = typeof contactIcons[number];
+export type Contact = { id?: number; icon?: ContactIcon; email: string; name: string; description: string; kind?: "group"; groupId?: string };
 
 export async function contactBook(scope: string, contact?: Contact): Promise<Contact[]> {
   const db = await new Promise<IDBDatabase>((resolve, reject) => {

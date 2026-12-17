@@ -26,7 +26,7 @@
 {#if provider}
   <SketchCard tone="blue">
     {#if provider !== "Generic"}<strong class="provider">{provider}</strong>{/if}
-    <p>{provider === "Generic" ? t("dnsGuideGeneric") : t(note || (oneClick ? "authorityOneClick" : "authorityHelp")).replaceAll("{provider}",provider)}</p>
+    <p>{note || oneClick ? t(note || "authorityOneClick").replaceAll("{provider}",provider === "Generic" ? t("dnsProvider") : provider) : t("manualDnsInstruction")}</p>
   </SketchCard>
 {/if}
 

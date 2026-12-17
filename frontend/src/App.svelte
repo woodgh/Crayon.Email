@@ -3,6 +3,7 @@
   import { MediaQuery } from "svelte/reactivity";
   import DesignMessageHost from "./design/DesignMessageHost.svelte";
   import DesignMessage from "./design/DesignMessage.svelte";
+  import Subscription from "./pages/Subscription.svelte";
   import Landing from "./pages/Landing.svelte";
   import LegalPage from "./pages/LegalPage.svelte";
   import { legalDocFromPath, type LegalDocId } from "./pages/legal";
@@ -25,6 +26,7 @@
   import {setPageTitle} from "./design/Widgets/pageTitle";
   import PasswordRule from "./design/Widgets/PasswordRule.svelte";
   import SignUpForm from "./auth/SignUpForm.svelte";
+  import SidebarGroupHeading from "./design/Widgets/SidebarGroupHeading.svelte";
   import SsoSettings from "./pages/SsoSettings.svelte";
   import SsoButtons from "./auth/SsoButtons.svelte";
   import NavList from "./design/DesignNavList.svelte";
@@ -58,6 +60,7 @@
   import AccountPassword from "./pages/AccountPassword.svelte";
   import AccountSecurity from "./pages/AccountSecurity.svelte";
   import Limits, {type LimitsView,type Usage} from "./pages/Limits.svelte";
+  import EmptyMailbox from "./mailbox/EmptyMailbox.svelte";
   import AdminMailbox, { adminFolders } from "./mailbox/AdminMailbox.svelte";
   import Mailbox from "./mailbox/Mailbox.svelte";
   import { onMount, tick } from "svelte";
@@ -303,7 +306,6 @@
           selected = domains.find(domain => domain.id === page.domainId) ?? domains[0] ?? null;
         }
       }
-      if (!selected) return false;
       go("contacts");
       return true;
     }
@@ -377,6 +379,7 @@
     if (page && await restorePage(page)) return;
     if (forwardCode && roles?.has_mailbox) screen = "forward";
     else if ((roles?.server_admin || (roles?.tenant && !roles.has_mailbox)) && selected) { mailDomain = String(selected.id); screen = "mailbox"; }
+    else if (scopeDomainsLoaded && !scopeDomains.length) screen = "mailbox";
     else if (roles?.server_admin) screen = "overview";
     else if (roles?.has_mailbox) screen = "mailbox";
     else if (roles?.domain_admin || roles?.tenant) screen = "overview";
@@ -570,13 +573,14 @@
   const domainMail = $derived(!!(roles?.server_admin || (roles?.tenant && !roles?.has_mailbox)));
   const scopeValue = $derived(screen === "mailbox" && domainMail ? mailDomain : selected ? String(selected.id) : "");
   const needsDomain = $derived(managesDomains && !scopeValue);
+  const emptyMailbox = $derived(!!roles && !roles.has_mailbox && (!domainMail || !scopeDomains.length));
   const mailboxNeedsDomain = $derived(needsDomain && (domainMail ? scopeDomains.length === 0 : !roles?.has_mailbox));
-  const contactScope = $derived(roles && selected ? JSON.stringify([roles.login, selected.id]) : "");
+  const contactScope = $derived(roles ? JSON.stringify([roles.login, selected?.id ?? null]) : "");
   let contactRows = $state<Contact[]>([]);
   let contactLoadFailed = $state(false);
   let activeGroup = $state("");
   const contactTree = $derived(contactRows.filter(row => row.kind === "group").map(row => ({
-    id: "contacts:" + row.groupId, icon: "accounts" as IconName, text: row.name,
+    id: "contacts:" + row.groupId, icon: row.icon ?? "accounts" as IconName, text: row.name,
     rename: async () => {
       openRail("contacts:" + row.groupId);
       await tick();
@@ -622,8 +626,8 @@
             : id === "system" ? "overviewSystem"
             : id,
         ),
-        disabledHint: (needsDomain || (id === "contacts" && !selected)) ? t("selectDomainHint") : undefined,
-        disabled: id === "contacts" ? !selected : id === "mailbox" ? mailboxNeedsDomain : id === "forward" ? !roles?.has_mailbox : needsDomain && (id === "domainOverview" || id === "accounts" || id === "dns" || id === "connect"),
+        disabledHint: needsDomain && id !== "contacts" ? t("selectDomainHint") : undefined,
+        disabled: id === "mailbox" ? mailboxNeedsDomain : id === "forward" ? !roles?.has_mailbox : needsDomain && (id === "domainOverview" || id === "accounts" || id === "dns" || id === "connect"),
         children: id === "more" ? moreItems : id === "mailbox" && (domainMail || !roles?.client_mail_only) && !mailboxNeedsDomain && (domainMail || roles?.has_mailbox) ? mailTree : id === "contacts" && contactTree.length ? [{ id: "contacts:", icon: "contacts" as IconName, text: t("allContacts") }, ...contactTree] : undefined,
       })),
   );
@@ -631,8 +635,8 @@
     id,
     icon: (id === "spam" ? "rules" : id) as IconName,
     text: t(id === "spam" ? "spamMenu" : id === "queue" ? "mailQueue" : id === "audit" ? "auditLogMenu" : id === "mailbox" ? "webMailbox" : id),
-    disabled: id === "contacts" ? !selected : id === "mailbox" && mailboxNeedsDomain,
-    disabledHint: id === "contacts" && !selected ? t("selectDomainHint") : undefined,
+    disabled: id === "mailbox" && mailboxNeedsDomain,
+    disabledHint: id === "mailbox" && mailboxNeedsDomain ? t("selectDomainHint") : undefined,
   })));
   /** 사이드바 '메일함' 아래 줄. 서버 관리자는 전체 계정 아웃룩 메일함 폴더, 일반 사용자는 본인 메일함 기본 폴더를 보여 준다. */
   const mailTree = $derived([
@@ -664,9 +668,10 @@
   );
   const railCurrent = $derived(
     screen === "forward" ? "forward"
+      : emptyMailbox && screen === "mailbox" ? "mailbox:" + (mailView ?? "Inbox")
       : customer && screen === "mailbox" ? "mailbox"
       : customer && screen === "domainDetail" ? "connect"
-      : screen === "contacts" && contactTree.length ? "contacts:" + activeGroup : screen === "mailbox" ? (mailTree.some((m) => m.id === "mailbox:" + mailView) ? "mailbox:" + mailView : "mailbox")
+      : screen === "contacts" ? "contacts:" + activeGroup : screen === "mailbox" ? (mailTree.some((m) => m.id === "mailbox:" + mailView) ? "mailbox:" + mailView : "mailbox")
       : screen === "accounts" || screen === "allAccounts" || screen === "account" ? "accounts"
       : screen === "domainDetail" ? "domainOverview"
       : screen === "limits" && (!limitsView || limitsView.domain) ? "limits"
@@ -690,19 +695,17 @@
     else if (id === "spam") void act(openSpam);
     else if (id === "queue") void act(loadQueue);
     else if (id === "audit") void act(loadAudit);
-    else if (id === "contacts") { if (selected) go("contacts"); }
+    else if (id === "contacts") { go("contacts"); }
     else if (id === "backups") go(id);
     else if ((id === "users" || id === "storage" || id === "applications" || id === "system") && roles?.server_admin) go(id);
     else void act(() => loadDomains());
   }
-  /** 관리자 개인 메일함을 고른 도메인에 만든다. 메일함 화면의 단추로만 부른다(말없이 만들지 않는다). */
-  async function createPersonalMailbox() {
-    if (!selected) return;
-    await api("mail/mailbox", "POST", { domain: selected.id });
-    roles = await api("session");
-    await openPersonalMailbox(mailView);
-  }
   async function openPersonalMailbox(initial?: string) {
+    if (emptyMailbox) {
+      mailView = initial ?? "Inbox";
+      go("mailbox");
+      return;
+    }
     if (domainMail) {
       if (screen === "mailbox") adminMailbox?.open(initial ?? "Inbox");
       else {
@@ -722,11 +725,10 @@
   }
   function openRail(id: string) {
     if (id === "contacts" || id.startsWith("contacts:")) {
-      if (selected) { activeGroup = id.slice("contacts:".length); go("contacts"); }
+      activeGroup = id.slice("contacts:".length); go("contacts");
       return;
     }
     if (id.startsWith("mailbox:")) {
-      if (mailboxNeedsDomain) return;
       const view = id.slice("mailbox:".length);
       void act(() => openPersonalMailbox(view));
       return;
@@ -752,7 +754,6 @@
       return;
     }
     if (id === "mailbox") {
-      if (mailboxNeedsDomain) return;
       void act(() => openPersonalMailbox(undefined));
       return;
     }
@@ -809,27 +810,23 @@
   // 로그인한 뒤의 모든 기능 화면은 같은 너비를 써서 화면을 옮겨도 제목 자리가 움직이지 않는다.
   const wide = $derived(!!roles && !setupSteps);
   // 넓은 배치로 짠 화면만 내용이 그 너비를 다 쓴다. 나머지 화면은 같은 자리에서 좁은 폭으로 놓인다.
-  type AccountSetting = "general" | "security" | "accountSecurityMenu" | "subscription";
+  type AccountSetting = "security" | "accountSecurityMenu" | "subscription";
   const accountItems: {value: AccountSetting; icon: IconName; key: string}[] = [
-    {value: "general", icon: "settings", key: "generalSettings"},
-    {value: "security", icon: "security", key: "securityMenu"},
     {value: "accountSecurityMenu", icon: "accounts", key: "accountSecurityMenu"},
+    {value: "security", icon: "security", key: "securityMenu"},
     {value: "subscription", icon: "limits", key: "subscriptionMenu"},
   ];
   const accountOptions = $derived(accountItems
     .filter(item => item.value !== "subscription" || (roles && !roles.server_admin))
     .map(item => ({...item, name: t(item.key)})));
-  let accountSetting = $state<AccountSetting>("general");
-  /** 메일함을 열 수 있는가. 메일함만 본 화면에 두고, 나머지 화면은 모두 가운데 설정 창에서 연다. */
-  const canMail = $derived(!!roles && (roles.has_mailbox || (domainMail && !mailboxNeedsDomain)));
+  let accountSetting = $state<AccountSetting>("accountSecurityMenu");
   const settingsMode = $derived(!!roles && !setupSteps && !["mailbox", "contacts", "loading", "failed", "landing", "legal", "login", "signup", "invite", "setup"].includes(screen));
   /** 편지함 목록 다음에 주소록을 표시한다. */
   const sidebarItems = $derived.by(() => {
-    const contacts = settingsLinks.filter(item => item.id === "contacts");
-    if (!canMail) return contacts;
+    if (!roles) return [];
     const entry = navItems.find((item) => item.id === "mailbox");
     const folders = entry?.children ?? (roles?.client_mail_only ? [{ id: "mailbox", icon: "mailbox" as IconName, text: t("mailbox") }] : mailTree);
-    return [...folders, ...contacts];
+    return emptyMailbox ? folders.map(item => ({...item, disabled: item.id === "mailbox:compose"})) : folders;
   });
   /** 관리 메뉴. '더 보기' 묶음은 펼쳐서 한 줄씩 두고, 메일함은 본 화면에 있으므로 뺀다. */
   const settingsLinks = $derived(navItems
@@ -858,14 +855,13 @@
   }
   function openSettings() {
     if (managesDomains) go("overview");
-    else openAccountSetting("general");
+    else openAccountSetting("accountSecurityMenu");
   }
-  /** 설정 창을 닫으면 메일함으로 돌아간다. 메일함을 열 수 없으면 창을 그대로 둔다. */
+  /** 설정 창을 닫으면 메일함 또는 메일함의 빈 화면으로 돌아간다. */
   function dismissSettings() {
     settingsNavOpen = false;
     if (!settingsMode) return;
-    if (canMail) openRail("mailbox");
-    else void tick().then(() => settingsDialog?.open());
+    void openPersonalMailbox();
   }
   function selectSidebar(id: string) {
     if (id === "settings") openSettings();
@@ -887,25 +883,21 @@
 {#snippet passwordRule()}<PasswordRule value={password} text={t("passwordHint")}/>{/snippet}
 {#snippet accountPreference(setting: "language" | "appearance")}
   {@const label = t(setting === "appearance" ? "changeAppearance" : "changeLanguage")}
-  <dt>{label}</dt>
-  <dd>
+  <Card borderless icon={setting === "appearance" ? "appearance" : "domains"} title={t(setting)}>
     {#if setting === "appearance"}
       {@render themeMenu("field", label)}
     {:else}
       {@render languageMenu("field", undefined, "end", label)}
     {/if}
-  </dd>
+  </Card>
 {/snippet}
 {#snippet accountControls(setting: AccountSetting)}
-  {#if setting === "general"}
-    <dl class="preference-settings">
-      {@render accountPreference("language")}
-      {@render accountPreference("appearance")}
-    </dl>
-  {:else if setting === "accountSecurityMenu" && roles}
-    <Card borderless>
-      <Field label={t("currentEmail")} value={roles.login} type="email" readOnly required={false}/>
+  {#if setting === "accountSecurityMenu" && roles}
+    <Card borderless icon="mailbox" title={t("currentEmail")}>
+      <Field hideLabel label={t("currentEmail")} value={roles.login} type="email" readOnly required={false}/>
     </Card>
+    {@render accountPreference("language")}
+    {@render accountPreference("appearance")}
     <AccountPassword {t} {busy} {act} signedOut={afterPasswordChange}/>
     {#if roles && !roles.server_admin}
       <Card borderless icon="trash" title={t("withdrawAccount")}>
@@ -913,7 +905,7 @@
       </Card>
     {/if}
   {:else if setting === "subscription" && roles && !roles.server_admin}
-    <dl class="preference-settings"><dt>{t("userSubscription")}</dt><dd>{t("userSubscriptionUnknown")}</dd></dl>
+    <Subscription {t}/>
   {:else if setting === "security" && roles}
     <AccountSecurity mailbox={roles.has_mailbox} {lang} {t} {busy} {act} signOut={()=>act(logout)}/>
   {/if}
@@ -943,7 +935,7 @@
 {/snippet}
 {#snippet domainScope()}
   {#if addsDomains && scopeDomainsLoaded && !scopeDomains.length && !selected}
-    <Button variant="secondary" fieldStyle width="fill" icon="plus" disabled={busy || composing} onclick={() => (wizard = true)}>{t("addDomain")}</Button>
+    <Button variant="plain" fieldStyle width="fill" icon="plus" disabled={busy || composing} onclick={() => (wizard = true)}>{t("addDomain")}</Button>
   {:else if scopeDomains.length}
     <DomainDropdown
       variant="quiet"
@@ -958,7 +950,7 @@
           if (screen === "mailbox" && domainMail && !adminMailbox?.filter("")) return;
           selected = null;
           mailDomain = "";
-          if (sectionScreens.domains.includes(screen) || screen === "contacts") go("overview");
+          if (sectionScreens.domains.includes(screen)) go("overview");
           return;
         }
         const found = scopeDomains.find((d) => String(d.id) === value);
@@ -968,7 +960,6 @@
         }
         if (screen === "queue" || screen === "contacts") {
           selected = found ?? null;
-          if (screen === "contacts" && !selected) go("overview");
           return;
         }
         if (screen === "senderRules" && found) {
@@ -1034,7 +1025,20 @@
       bind:open={sidebarOpen}
       select={selectSidebar}
     >
-      {#snippet afterItems()}
+      {#snippet afterItems(choose)}
+        {#if settingsLinks.some(item => item.id === "contacts")}
+          <section class="contact-sidebar" aria-label={t("contacts")}>
+            <SidebarGroupHeading title={t("contacts")} addLabel={t("addContactGroup")}
+              disabled={busy || composing} add={async () => {
+                choose("contacts:");
+                await tick();
+                contactsPage?.openAdd("group");
+              }}/>
+            <NavList dense items={[{ id: "contacts:", icon: "contacts", text: t("allContacts") }, ...contactTree]}
+              current={screen === "contacts" ? railCurrent : null} label={t("contacts")}
+              disabled={busy || composing} select={choose}/>
+          </section>
+        {/if}
         {#if roles && sidebarItems.some(item => item.id === "mailbox:Trash")}
           {#key roles.login}<MailLabels login={roles.login} {t} selected={activeLabel} disabled={busy || composing || mailView === "compose"} choose={name => {
             mailInitial = screen === "mailbox" && mailView && mailView !== "Outbox" ? mailView : "Inbox";
@@ -1262,9 +1266,7 @@
         <Aliases domain={selected} initial={aliasDirectory} {t} {act} {busy} back={backToDomain}/>
       {:else if (screen==="appearance" || screen==="language") && roles}
         <PageTitle icon="settings" title={t(screen)}/>
-        <Card icon="settings" title={t(screen)}>
-          <dl class="preference-settings">{@render accountPreference(screen)}</dl>
-        </Card>
+        {@render accountPreference(screen)}
       {:else if screen==="security" && roles}
         <PageTitle icon="security" title={t("securityMenu")}/>
         {@render accountControls("security")}
@@ -1285,21 +1287,15 @@
         <SystemStatus {t} {lang} expired={()=>{roles=null;go("login")}}/>
       {:else if screen==="audit" && roles && auditPage}
         <AuditLog initial={auditPage} domains={scopeDomains} {lang} {t} {act} {busy}/>
-      {:else if screen==="mailbox" && roles && domainMail}
+      {:else if screen==="mailbox" && emptyMailbox && !roles?.client_mail_only}
+        <EmptyMailbox {t} folders={mailTree} view={mailView} change={value => { mailView = value; }}/>
+      {:else if screen==="mailbox" && roles && domainMail && !mailboxNeedsDomain}
         {#key activeLabel}<AdminMailbox {activeLabel} login={roles.login} readOnly={!roles?.server_admin} bind:this={adminMailbox} {t} {lang} initial={mailInitial} initialDomain={mailDomain} bind:view={mailView}/>{/key}
       {:else if screen==="mailbox" && roles?.client_mail_only}
         <PageTitle icon="mailbox" title={t("mailbox")}/>
         <p>{t("clientMailOnly")}</p>
       {:else if screen==="mailbox" && roles?.has_mailbox}
         {#key activeLabel}<Mailbox {activeLabel} login={roles.login} bind:this={userMailbox} {lang} {t} bind:folderId initial={mailInitial} bind:view={mailView} edit={v=>composing=v} expired={()=>{roles=null;go("login")}} />{/key}
-      {:else if screen==="mailbox" && roles && !roles.has_mailbox}
-        <PageTitle icon="mailbox" title={mailView === "compose" ? t("newMail") : mailView ? t("folder" + mailView) : t("folderInbox")}/>
-        <div class="personal-mailbox">
-          <p>{t("personalMailboxHelp")}</p>
-          {#if (roles.server_admin || roles.domain_admin) && selected}<div><Button disabled={busy} onclick={() => act(createPersonalMailbox)}>{t("personalMailboxCreate").replace("{address}", "admin@" + selected.name)}</Button></div>
-          {:else if managesDomains}<p class="hint">{t("personalMailboxPickDomain")}</p>
-          {:else}<p>{t("noPersonalMailbox")}</p>{/if}
-        </div>
       {:else if screen==="preferences" && roles}
         {@render accountControls(accountSetting)}
       {:else if screen==="forward" && roles}
@@ -1309,7 +1305,7 @@
         {#if selected && !roles.server_admin}{#key selected.id}<ReceiveBanner domain={selected.id} {t}/>{/key}{/if}
         <Overview {t} {lang} expired={()=>{roles=null;go("login")}}/>
         <AdSenseFrame label={t("advertisement")}/>
-      {:else if screen==="contacts" && roles && selected}
+      {:else if screen==="contacts" && roles}
         <PageTitle icon="contacts" title={contactTree.find(item => item.id === "contacts:" + activeGroup)?.text ?? t("contacts")}/>
         {#key JSON.stringify([contactScope, activeGroup])}<Contacts bind:this={contactsPage} {t} scope={contactScope} {activeGroup} contacts={contactRows} loadFailed={contactLoadFailed} saved={(scope, rows) => { if (scope === contactScope) { contactRows = rows; contactLoadFailed = false; } }}/>{/key}
       {:else if screen==="backups" && roles}
@@ -1416,6 +1412,7 @@
 {/if}
 
 <style>
+  .contact-sidebar { margin-block-start: var(--space-md); }
   /* 위 막대: 왼쪽 앱 이름, 가운데 메일 검색, 오른쪽 설정과 계정. 사이드바와 본문 위를 가로지른다. */
   .shell.framed { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   .app-header { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--space-lg); min-height: calc(var(--space-xxxl) + var(--space-xs)); padding: 0 var(--space-md); padding-top: env(safe-area-inset-top, 0px); background: var(--color-panel); border-bottom: var(--size-border) solid var(--color-divider); }
@@ -1440,6 +1437,13 @@
   .settings-group { padding: var(--space-xs) var(--space-sm); color: var(--color-text-secondary); font-size: var(--text-caption-size); font-weight: var(--text-body-bold-weight); }
   .settings-group:not(:first-child) { margin-top: var(--space-md); }
   .app-settings-pane { min-width: 0; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+  .app-settings-pane :global(.DesignCard),
+  .app-settings-pane :global(.SketchCard > .frame) {
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .app-settings-pane :global(.DesignCard) { background: transparent; }
   .app-settings-pane :global(main.single) { min-height: 0; padding: 0; }
   .app-settings-pane :global(main.single article) { width: 100%; max-width: none; padding: 0; }
   @media (max-width: 600px) {
@@ -1447,15 +1451,6 @@
     .app-settings:has(> nav) { grid-template-rows: auto minmax(0, auto) minmax(0, 1fr); }
     .app-settings > nav { max-height: 35dvh; border-inline-end: 0; border-bottom: var(--size-border) solid var(--color-divider); padding: 0 0 var(--space-sm); }
   }
-  .preference-settings {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    align-items: baseline;
-    gap: var(--space-md);
-    margin: 0;
-  }
-  .preference-settings dd { margin: 0; }
-  .preference-settings dd :global(.DesignDropdownButton) { min-width: 0; }
   /* 랜딩은 띠가 화면 가로 끝까지 닿고, 안쪽 폭은 Landing이 정한다. */
   :global(.scroll) > main.single.landing-page { padding: 0; }
   main.single.landing-page article { width: 100%; max-width: none; padding: 0; }

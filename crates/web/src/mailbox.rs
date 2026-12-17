@@ -478,8 +478,8 @@ async fn forward<S: Store>(
 
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Classification {
-    spam: bool,
+pub(super) struct Classification {
+    pub(super) spam: bool,
 }
 async fn classify<S: Store>(
     State(core): State<MailCore<S>>,

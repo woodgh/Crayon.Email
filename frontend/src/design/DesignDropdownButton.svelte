@@ -7,6 +7,7 @@
   let {
     options,
     optionIcon,
+    iconGrid = false,
     triggerContent,
     compactIcon,
     icon,
@@ -21,6 +22,7 @@
     menuAlign = "end",
   }: {
     triggerContent?: Snippet;
+    iconGrid?: boolean;
     optionIcon?: Snippet<[{value:string;name:string}]>;
     options: { value: string; name: string; icon?: IconName; dividerAfter?: boolean }[];
     compactIcon?: IconName;
@@ -80,6 +82,7 @@
   {#if open}<DesignMenu
       {options}
       {optionIcon}
+      {iconGrid}
       {selected}
       {size}
       align={menuAlign}
