@@ -1314,7 +1314,7 @@
       {:else if screen==="mailbox" && emptyMailbox && !roles?.client_mail_only}
         <EmptyMailbox {t} folders={mailTree} view={mailView} change={value => { mailView = value; }}/>
       {:else if screen==="mailbox" && roles && domainMail && !mailboxNeedsDomain}
-        {#key activeLabel}<AdminMailbox {activeLabel} login={roles.login} readOnly={!roles?.server_admin} bind:this={adminMailbox} {t} {lang} initial={mailInitial} initialDomain={mailDomain} bind:view={mailView}/>{/key}
+        {#key activeLabel}<AdminMailbox {activeLabel} login={roles.login} bind:this={adminMailbox} {t} {lang} initial={mailInitial} initialDomain={mailDomain} bind:view={mailView}/>{/key}
       {:else if screen==="mailbox" && roles?.client_mail_only}
         <PageTitle icon="mailbox" title={t("mailbox")}/>
         <p>{t("clientMailOnly")}</p>

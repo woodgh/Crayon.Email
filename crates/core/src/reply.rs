@@ -128,7 +128,6 @@ impl<S: Store> MailCore<S> {
         uid: u32,
     ) -> Result<(Vec<String>, String)> {
         let id = self.authorized(session, move |db, actor| {
-            super::require(db.server_admin(actor)?)?;
             super::require_registered_mailbox(db, actor, folder)?;
             db.original(folder, uid)
         })?;

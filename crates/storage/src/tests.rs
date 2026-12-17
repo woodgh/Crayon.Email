@@ -7033,6 +7033,13 @@ fn tenant_reads_messages_only_in_its_own_domain() {
     addresses.sort();
     assert_eq!(addresses, ["ops@second.example", "support@visitor.example", "team@visitor.example"]);
     assert!(matches!(f.core.admin_message_preview(&tenant, f.mailbox, 1), Err(Error::Denied)));
+    assert!(matches!(f.core.admin_remove_message(&tenant, f.mailbox, 1, false), Err(Error::Denied)));
+    f.core.admin_classify_message(&tenant, inbox.id, 1, true).unwrap();
+    let spam = f.core.admin_mail_entries(&tenant, Some(second), "Spam".into(), 0).unwrap();
+    assert_eq!(spam.len(), 1);
+    f.core.admin_remove_message(&tenant, spam[0].mailbox, spam[0].uid, false).unwrap();
+    let trash = f.core.admin_mail_entries(&tenant, Some(second), "Trash".into(), 0).unwrap();
+    f.core.admin_restore_message(&tenant, trash[0].mailbox, trash[0].uid).unwrap();
     let sender = f.core.domain_accounts(&tenant, domain, 0, 10).unwrap().items[0].id;
     let send = |account| f.core.admin_send_markdown(&tenant, account,
         "team@visitor.example".into(), "Domain compose".into(), "Test".into(), None);

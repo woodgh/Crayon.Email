@@ -27,9 +27,9 @@
   import MailRow from "../design/Widgets/MailRow.svelte";
   import { formatBytes } from "../services/format";
   import Button from "../design/DesignButton.svelte";
-  let {login,activeLabel,t,lang,initial,readOnly=false,initialDomain="",view=$bindable()}:{login:string;activeLabel:string;t:(key:string)=>string;lang:string;
+  let {login,activeLabel,t,lang,initial,initialDomain="",view=$bindable()}:{login:string;activeLabel:string;t:(key:string)=>string;lang:string;
     /** 처음 열 때 거를 도메인 id(빈 값은 전체). */
-    initialDomain?:string; readOnly?:boolean;
+    initialDomain?:string;
     /** 처음 열 때 보일 화면: "compose"(새 메일) 또는 폴더 이름. */
     initial?:string;
     /** 지금 보이는 화면("compose" 또는 폴더 이름). 바깥 메뉴의 현재 표시에 쓴다. */
@@ -218,15 +218,15 @@
       {#snippet reader()}
       <section class="reading-pane" aria-label={t("message")}>
         {#if selected}
-          <div class="reader-tools">
+          <div class="reader-tools" role="toolbar" aria-label={t("message")}>
             <span class="mobile-back"><Button size="small" variant="plain" icon="chevronLeft" disabled={busy} onclick={()=>selectEntry(null)}>{t("back")}</Button></span>
             <MessageLabels {login} {t} mailbox={selected.mailbox} uid={selected.uid} bind:this={labelEditor} editable/>
-            {#if !readOnly}<div class="reader-actions">
-              {#if folder==="Trash"}<Button size="small" variant="plain" icon="refresh" disabled={busy||bodyBusy} onclick={()=>messageAction("restore")}>{t("restoreMail")}</Button>
-              {:else}<Button size="small" variant="plain" icon="reply" disabled={busy||bodyBusy} onclick={()=>messageAction("reply")}>{t("replyMail")}</Button>{/if}
-              <Button size="small" variant="plain" icon="security" disabled={busy||bodyBusy} onclick={()=>messageAction("classification")}>{t(folder==="Spam"?"notSpam":"reportSpam")}</Button>
-              <Button size="small" variant="plain" icon="trash" destructive disabled={busy||bodyBusy} onclick={()=>messageAction("delete")}>{t("mailDelete")}</Button>
-            </div>{/if}
+            <div class="reader-actions">
+              {#if folder==="Trash"}<Button size="small" variant="plain" icon="refresh" iconOnCompact showDesktopIcon label={t("restoreMail")} disabled={busy||bodyBusy} onclick={()=>messageAction("restore")}>{t("restoreMail")}</Button>
+              {:else}<Button size="small" variant="plain" icon="reply" iconOnCompact showDesktopIcon label={t("replyMail")} disabled={busy||bodyBusy} onclick={()=>messageAction("reply")}>{t("replyMail")}</Button>{/if}
+              <Button size="small" variant="plain" icon="security" iconOnCompact showDesktopIcon label={t(folder==="Spam"?"notSpam":"reportSpam")} disabled={busy||bodyBusy} onclick={()=>messageAction("classification")}>{t(folder==="Spam"?"notSpam":"reportSpam")}</Button>
+              <Button size="small" variant="plain" icon="trash" iconOnCompact showDesktopIcon label={t("mailDelete")} destructive disabled={busy||bodyBusy} onclick={()=>messageAction("delete")}>{t("mailDelete")}</Button>
+            </div>
             <Dropdown size="small" variant="quiet" label={t("moreMenu")} selected=""
               options={[{ value: "labels", name: t("assignMailLabels"), icon: "tag" }]} change={() => labelEditor?.open()}>
               {#snippet triggerContent()}<Icon name="more"/>{/snippet}
