@@ -19,6 +19,7 @@
   border-inline-end: var(--size-border) solid var(--color-divider);
 }
 .mailbox-page .reading-pane {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: var(--space-md);

@@ -59,7 +59,6 @@
   <div class="notice">
     <span class="pill mono">{t("landingNoticeTag")}</span>
     <span class="notice-text">{t("landingNotice")}</span>
-    <Button variant="plain" size="small" onclick={() => scrollTo("landing-forward")}>{t("landingNoticeLink")} →</Button>
   </div>
 
   <header class="bar">
@@ -203,7 +202,6 @@
           <a class="footer-link" href="mailto:support@crayon.email">support@crayon.email</a>
         </div>
       </div>
-      <span class="mono muted host">mail.crayon.email</span>
       <div class="wordmark" aria-hidden="true">crayon.email</div>
       <span class="muted copyright">Copyright © 2026 crayon.email</span>
     </div>
@@ -239,7 +237,6 @@
     border-bottom: 1px solid var(--color-landing-line);
     font-size: var(--text-body-size);
   }
-  .notice :global(.DesignButton.plain) { --button-text: var(--color-landing-accent); }
   .pill {
     padding: 0 var(--space-md); border: 1px solid var(--color-landing-accent); border-radius: var(--radius-full);
     color: var(--color-landing-accent); font-size: var(--text-caption-size); line-height: var(--text-caption-line);
@@ -351,7 +348,7 @@
   .column :global(.DesignButton.plain) { --button-padding-x: 0; min-width: 0; }
   .footer-link { color: var(--color-landing-ink); font-size: var(--text-body-size); line-height: var(--button-medium-height); text-decoration: none; }
   .footer-link:hover { color: var(--color-landing-accent); }
-  .host, .copyright { font-size: var(--text-caption-size); }
+  .copyright { font-size: var(--text-caption-size); }
   .wordmark {
     font-size: var(--text-landing-wordmark-size); line-height: var(--text-landing-wordmark-line); font-weight: var(--text-landing-wordmark-weight);
     letter-spacing: -0.05em; color: var(--color-landing-line); white-space: nowrap; overflow: hidden;
@@ -369,7 +366,7 @@
   @media (max-width: 600px) {
     .landing { --landing-gutter: var(--space-xl); --landing-band: calc(var(--space-xxxl) * 1.6); }
     .notice { justify-content: flex-start; }
-    .notice-text { display: none; }
+    .notice-text { flex: 1; }
     .header { gap: var(--space-sm); padding-block: var(--space-sm); }
     .hero-copy { padding-block: calc(var(--space-xxxl) * 1.8) calc(var(--space-xxxl) * 1.6); gap: var(--space-xl); }
     .glyph { font-size: var(--text-caption-size); line-height: var(--space-xl); }

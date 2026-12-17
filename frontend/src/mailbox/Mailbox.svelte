@@ -6,6 +6,7 @@
   import MessageLabels from "./MessageLabels.svelte";
   import MailHeading from "./MailHeading.svelte";
   import "./outlook.css";
+  import MailReaderLoading from "./MailReaderLoading.svelte";
   import MailSplit from "./MailSplit.svelte";
   import Icon from "../design/DesignIcon.svelte";
   import PageTitle from "../design/Widgets/PageTitle.svelte";
@@ -180,6 +181,7 @@
       folder.unread += enabled ? -1 : 1;
     m.flags = enabled ? m.flags | mask : m.flags & ~mask;
   }
+  let previewLoading = $state(false);
   async function openMessage(m: Message) {
     attachments = [];
     selected = m;
@@ -194,15 +196,20 @@
     formatted = false;
     text = null;
     pane = "preview";
-    const body = await api<{ recipients?: {to:string[];cc:string[]}; text: string | null; html: string | null; has_external_images: boolean; link_warnings: [string, string][]; dkim: DkimCheck[] | null; spf: SpfCheck | null; dmarc: DmarcCheck | null }>(path + "/" + m.uid);
-    recipients = body.recipients ?? null;
-    dkim = body.dkim;
-    spf = body.spf;
-    dmarc = body.dmarc;
-    text = body.text;
-    html = body.html;
-    hasImages = body.has_external_images;
-    linkWarnings = body.link_warnings;
+    previewLoading = true;
+    try {
+      const body = await api<{ recipients?: {to:string[];cc:string[]}; text: string | null; html: string | null; has_external_images: boolean; link_warnings: [string, string][]; dkim: DkimCheck[] | null; spf: SpfCheck | null; dmarc: DmarcCheck | null }>(path + "/" + m.uid);
+      recipients = body.recipients ?? null;
+      dkim = body.dkim;
+      spf = body.spf;
+      dmarc = body.dmarc;
+      text = body.text;
+      html = body.html;
+      hasImages = body.has_external_images;
+      linkWarnings = body.link_warnings;
+    } finally {
+      previewLoading = false;
+    }
     if (!(m.flags & 1)) await flag(m, "read", true);
     attachments = await api<Attachment[]>(path + "/" + m.uid + "/attachments");
   }
@@ -614,11 +621,13 @@
             </div>
           {/if}
           {#if formatted && html && hasImages && !showImages}<p class="meta">{t("externalImagePrivacy")}</p>{/if}
+          {#if previewLoading}<MailReaderLoading label={t("loading")}/>{:else}
           <div class="reader-body">
             {#if formatted && html}<MailBodyFrame title={t("formattedBody")} {html}
               imageView={showImages ? "/api/" + path + "/" + selected.uid + "/image-view" : undefined} />
             {:else if text !== null}<pre class="body">{text}</pre>{:else if !busy && !error}<p>{t("previewUnavailable")}</p>{/if}
           </div>
+          {/if}
         {/if}
       </section>
       {/snippet}

@@ -91,8 +91,8 @@
   {#if compact}<button class="scrim" type="button" tabindex="-1" aria-label={closeLabel} onclick={() => (open = false)}></button>{/if}
   <aside id="sidebar" class="SideBar" class:compact bind:offsetWidth={measured} style:--sidebar-width={width && !compact ? width + "px" : undefined}>
     <div class="sidebar-content">
-    {#if brand}<div class="head">
-      <span class="name"><CrayonMark name={brand} /></span>
+    {#if brand || compact}<div class="head" class:toggleOnly={!brand}>
+      {#if brand}<span class="name"><CrayonMark name={brand} /></span>{/if}
       <Button
         variant="plain"
         size="small"
@@ -150,6 +150,7 @@
     gap: var(--space-sm);
     min-height: var(--size-hit-touch);
   }
+  .head.toggleOnly { display: flex; justify-content: flex-start; }
   .head > :global(.DesignButton) {
     --size-icon: var(--size-icon-large);
   }

@@ -233,7 +233,7 @@ with server(remote=True, require_domain_proof=True) as (port, smtp, imaps, submi
     assert api(port, "GET", "health", [200])[1] == {"status":"ready"}
     api(port, "GET", "statistics/runtime", [401])
     assert api(port, "GET", "setup", [200])[1] == {"setup_required":True,"default_locale":"en"}
-    for tag in ["en","ko","ja","zh-CN","zh-TW"]:
+    for tag in ["en","ko","ja","zh-CN","zh-TW","de","fr","es","pt","ru","hi","th","vi"]:
         conn=http.client.HTTPSConnection("localhost",port,context=ctx,timeout=5)
         try:
             conn.request("GET",f"/locales/{tag}.json")

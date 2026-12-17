@@ -16,6 +16,7 @@
   import MessageLabels from "./MessageLabels.svelte";
   import MailHeading from "./MailHeading.svelte";
   import "./outlook.css";
+  import MailReaderLoading from "./MailReaderLoading.svelte";
   import MailSplit from "./MailSplit.svelte";
   import PageTitle from "../design/Widgets/PageTitle.svelte";
   import {onMount} from "svelte";
@@ -69,7 +70,7 @@
   let selected=$state<Entry|null>(null), body=$state<Preview|null>(null);
   let readError=$state("");
   function selectEntry(entry:Entry|null){
-    selected=entry;body=null;readError="";
+    selected=entry;body=null;readError="";bodyBusy=false;
   }
   let bodyBusy=$state(false);
   async function openBody(){
@@ -81,22 +82,28 @@
       if(selected?.mailbox===target.mailbox && selected?.uid===target.uid)body=result;
     }catch(e){
       if(selected?.mailbox===target.mailbox && selected?.uid===target.uid)readError=e instanceof ApiError?e.code:"network";
-    }finally{bodyBusy=false}
+    }finally{if(selected === target)bodyBusy=false}
   }
   let pendingMatches: Entry[] = [];
   let sourceMore = true;
   let appending = $state(false);
-  async function messageAction(action:"delete"|"reply"|"restore"|"classification"){
+  async function messageAction(action:"delete"|"reply"|"forward"|"restore"|"classification"){
     if(!selected || busy)return;
     const permanent=folder==="Trash";
     if(action==="delete" && permanent && !window.confirm(t("confirmPermanentDelete")))return;
     busy=true;readError="";
     const path="admin/mailbox/"+selected.mailbox+"/"+selected.uid;
     try{
-      if(action==="reply"){
-        const target=await api<{to:string[];subject:string}>(path+"/reply-target");
+      if(action==="reply" || action==="forward"){
+        const message = selected;
+        const subject = message.subject || t("noSubject");
+        const target = action === "reply"
+          ? await api<{to:string[];subject:string}>(path+"/reply-target")
+          : {to: [], subject: /^fwd:/i.test(subject) ? subject : "Fwd: " + subject};
         const preview=body??await api<Preview>(path+"/preview");
-        reply={from:selected.address,to:target.to.join(", "),subject:target.subject,quote:quotedText(preview)};
+        const quote = quotedText(preview);
+        reply={from:message.address,to:target.to.join(", "),subject:target.subject,
+          quote:action === "forward" ? [message.from_address || sender(message), new Date(message.date*1000).toLocaleString(lang), "", quote].join("\n") : quote};
         startCompose();
       }else{
         if(action==="restore")await api(path+"/restore","POST",{});
@@ -225,6 +232,7 @@
             <div class="reader-actions">
               {#if folder==="Trash"}<Button size="small" variant="plain" icon="refresh" iconOnCompact showDesktopIcon label={t("restoreMail")} disabled={busy||bodyBusy} onclick={()=>messageAction("restore")}>{t("restoreMail")}</Button>
               {:else}<Button size="small" variant="plain" icon="reply" iconOnCompact showDesktopIcon label={t("replyMail")} disabled={busy||bodyBusy} onclick={()=>messageAction("reply")}>{t("replyMail")}</Button>{/if}
+              <Button size="small" variant="plain" icon="forward" iconOnCompact showDesktopIcon label={t("forwardText")} disabled={busy || bodyBusy || !body} onclick={()=>messageAction("forward")}>{t("forwardText")}</Button>
               {#if folder === "Spam"}
                 <Button size="small" variant="plain" icon="security" iconOnCompact showDesktopIcon label={t("notSpam")} disabled={busy || bodyBusy} onclick={()=>messageAction("classification")}>{t("notSpam")}</Button>
               {:else}
@@ -254,7 +262,7 @@
               {:else}<pre>{body.text || t("mailBodyEmpty")}</pre>{/if}
             </div>
           {:else if bodyBusy}
-            <p class="folder-empty">{t("loading")}</p>
+            <MailReaderLoading label={t("loading")}/>
           {:else}
             <div class="pane-error"><DesignMessage error text={t(readError)}/><Button onclick={openBody}>{t("retry")}</Button></div>
           {/if}

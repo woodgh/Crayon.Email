@@ -1455,8 +1455,7 @@
   .top-search { flex: 1 1 auto; max-width: calc(var(--space-xxxl) * 11); }
   .app-tools { min-width: 0; flex: 1 1 0; display: flex; justify-content: flex-end; align-items: center; gap: var(--space-xs); }
   .shell.framed > :global(.SideBar) { background: var(--color-background); border-inline-end: var(--size-border) solid var(--color-divider); }
-  .shell.framed > :global(.SideBar.compact) { top: calc(var(--app-header-height) + env(safe-area-inset-top, 0px)); padding-top: var(--space-sm); }
-  .sidebar-toggle { position: relative; z-index: 21; flex: none; }
+  .sidebar-toggle { flex: none; }
   @media (max-width: 600px) {
     .shell.framed { grid-template-columns: minmax(0, 1fr); }
     .app-header { gap: var(--space-sm); padding-inline: var(--space-sm); }
