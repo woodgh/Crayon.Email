@@ -36,7 +36,7 @@
   "mailLabelSaveFailed": "ラベルを保存できませんでした。",
   "connectDomain": "ドメイン接続",
   "domainMailSend": "メールの送信",
-  "waitingForDomainOwnership": "ドメインの所有権を確認すると設定できます。",
+  "pendingMailPolicies": "既存のSPFにはCrayonのincludeを追加し、既存のDMARCポリシーは維持してください。ドメイン専用のDKIM値は所有権の確認後に表示されます。",
   "connectReceive": "メール受信",
   "connectSend": "送信も設定",
   "receiveReady": "受信用 DNS を確認しました。",

@@ -5,6 +5,7 @@
   import Card from "../design/DesignCard.svelte";
   import Button from "../design/DesignButton.svelte";
   import Message from "../design/DesignMessage.svelte";
+  import {pendingConnectionRecords} from "./setupGuide";
   import WizardRecords from "./WizardRecords.svelte";
   import ConnectSteps from "./ConnectSteps.svelte";
   let {selected, t, connected}: {selected: Domain|null; t:(key:string)=>string; connected:(d:Domain)=>Promise<void>} = $props();
@@ -28,16 +29,18 @@
 </script>
 
 {#each requests as request (request.name)}
+  {@const records = pendingConnectionRecords(request.name)}
   <Card borderless icon="dns" title={request.name} subtitle={t("domainClaimHelp")}>
-    <h3>{t("dnsOwnership")}</h3>
-    <WizardRecords {t} checked={[]} rows={[{
+    {#snippet actions()}
+      <Button variant="plain" size="small" icon="refresh" label={request.name + " · " + t("refreshDnsRecords") + " · " + t("dnsOwnership")} disabled={busy} onclick={() => verify(request.name)}/>
+    {/snippet}
+    <WizardRecords heading={t("dnsOwnership")} group="ownership" domain={request.name} {t} checked={[]} rows={[{
       kind: "TXT", fqdn: request.host, relative_name: "_crayon-claim",
       value: request.value, priority: null,
     }]}/>
-    <div><Button disabled={busy} onclick={()=>verify(request.name)}>{t("dnsOwnership")}</Button></div>
-    {#each ["connectReceive", "domainMailSend"] as heading}
-      <h3>{t(heading)}</h3><p>{t("waitingForDomainOwnership")}</p>
-    {/each}
+    <WizardRecords heading={t("connectReceive")} group="receive" domain={request.name} rows={records.receive} checked={[]} {t}/>
+    <WizardRecords heading={t("domainMailSend")} group="send" domain={request.name} rows={records.send} checked={[]} {t}/>
+    <p>{t("pendingMailPolicies")}</p>
   </Card>
 {/each}
 {#if selected}

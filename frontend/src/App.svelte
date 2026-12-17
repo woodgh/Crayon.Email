@@ -1368,7 +1368,7 @@
   </main>
   {/snippet}
   {#if settingsMode && roles}
-    <Dialog bind:this={settingsDialog} --dialog-max-width="48rem" compact wide large headingIcon="settings" label={t("settingsMenu")} doneLabel={t("closeMenu")} ondismiss={dismissSettings}>
+    <Dialog bind:this={settingsDialog} --dialog-max-width={screen === "connections" || settingsCurrent === "connect" ? "var(--breakpoint-wide)" : "48rem"} compact wide large headingIcon="settings" label={t("settingsMenu")} doneLabel={t("closeMenu")} ondismiss={dismissSettings}>
       <div class="app-settings">
         {#if mobileHeader.current}
           <Button variant="secondary" fieldStyle width="fill" icon={settingsNavOpen ? "chevronDown" : "chevronRight"}

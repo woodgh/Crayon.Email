@@ -36,7 +36,7 @@
   "mailLabelSaveFailed": "无法保存标签。",
   "connectDomain": "连接域名",
   "domainMailSend": "发送邮件",
-  "waitingForDomainOwnership": "验证域名所有权后即可设置。",
+  "pendingMailPolicies": "请将 Crayon 的 include 添加到已有的 SPF 记录，并保留现有 DMARC 策略。域名专用 DKIM 值将在所有权验证后显示。",
   "connectReceive": "接收邮件",
   "connectSend": "设置发件",
   "receiveReady": "收件 DNS 已验证。",

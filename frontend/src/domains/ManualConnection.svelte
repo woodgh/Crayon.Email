@@ -61,24 +61,20 @@
 </script>
 {#if folded}<ConnectChecklist items={[...extra, ...statusItems]} {t}/>{/if}
 <section>
-  <h3>{t("dnsOwnership")}</h3>
-  {#if plan?.ownership}<WizardRecords rows={[{...plan.ownership.record, status:ownership}]} checked={checks} {t}/>{/if}
+  <WizardRecords heading={t("dnsOwnership")} group="ownership" domain={plan?.domain} ttl={plan?.ttl_seconds} rows={plan?.ownership ? [{...plan.ownership.record, status:ownership}] : []} checked={checks} {t}/>
 </section>
 <section>
-  <h3>{t("connectReceive")}</h3>
-  {#if mx}<WizardRecords rows={[mx]} checked={checks} {t}/>{/if}
+  <WizardRecords heading={t("connectReceive")} group="receive" domain={plan?.domain} ttl={plan?.ttl_seconds} rows={mx ? [mx] : []} checked={checks} {t}/>
   {#if received}<p class="ready" role="status">{t("receiveReady")}</p>{/if}
 </section>
 <section>
-  <h3>{t("domainMailSend")}</h3>
-  {#if outbound.length}<WizardRecords rows={outbound} checked={checks} {t}/>{/if}
+  <WizardRecords heading={t("domainMailSend")} group="send" domain={plan?.domain} ttl={plan?.ttl_seconds} rows={outbound} checked={checks} {t}/>
 </section>
 {#if complete}<p role="status">{t("connectionReady")}</p>{/if}
 {#if error}<Message error text={t(error)}/>{/if}
 {#if !folded}<Button variant="plain" icon="refresh" disabled={checking} onclick={verify}>{t(checking ? "dns_verifying" : "refreshDnsRecords")}</Button>{/if}
 
 <style>
-  h3 { margin: 0; font-family: var(--font-hand); font-size: var(--text-headline-size); line-height: var(--text-headline-line); }
   p { margin: 0; }
   section { display: grid; gap: var(--space-md); }
   .ready { color: var(--color-crayon-green-ink); font-family: var(--font-hand); font-weight: var(--text-body-bold-weight); font-size: var(--text-title-size); }

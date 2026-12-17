@@ -3,10 +3,24 @@
   import {onDestroy} from "svelte";
   import Button from "../design/DesignButton.svelte";
   import Icon from "../design/DesignIcon.svelte";
-  import SketchCard from "../design/Widgets/SketchCard.svelte";
+  import Table from "../design/DesignTable.svelte";
   import {copyText} from "../services/clipboard";
   import {recordResult, type CheckedRecord, type RecordRow} from "./setupGuide";
-  let {rows, checked, t, include}: {include?:string|null; rows:(RecordRow & {status?:string; policy?:string; statusKey?:string})[]; checked:CheckedRecord[]; t:(key:string)=>string}=$props();
+  import {sectionZone} from "./sectionZone";
+  let {rows, checked, t, include, heading, domain = "", group, ttl}: {heading?:string; domain?:string; group?:string; ttl?:number; include?:string|null; rows:(RecordRow & {status?:string; policy?:string; statusKey?:string})[]; checked:CheckedRecord[]; t:(key:string)=>string}=$props();
+  const zone = $derived(heading && domain ? sectionZone(domain, rows, ttl) : "");
+  function download() {
+    if (!zone) return;
+    const link = document.createElement("a");
+    const url = URL.createObjectURL(new Blob([zone], {type:"text/plain;charset=utf-8"}));
+    link.href = url;
+    link.download = domain + "-" + group + ".zone";
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  const showPriority = $derived(rows.some(row => row.priority != null));
   let copied=$state(""), notice=$state(""), timer:ReturnType<typeof setTimeout>;
   async function copy(key:string, value:string){
     const result=await copyText(value);
@@ -20,54 +34,49 @@
   }
   onDestroy(()=>clearTimeout(timer));
 </script>
+{#if heading}
+  <header><h3>{heading}</h3><Button variant="plain" size="small" icon="download" label={heading + " · " + t("dnsExport")} disabled={!zone} onclick={download}/></header>
+{/if}
+{#if rows.length}
 {#if include}<p>{t("serviceSpfHelp")} <code>{include}</code></p>{/if}
 <p>{t("wizardCopyHelp")}</p>
-<ol class="records">
-  {#each rows as row}
-    {@const state=status(row)}
-    {@const done=state==="verified"||state==="published"}
-    <li>
-      <SketchCard tone={done ? "green" : "white"}>
-        <div class="head">
-          <span class="kind">{row.kind}{row.policy ? " · " + row.policy.toUpperCase() : ""}</span>
-          <span class="status" class:done>{#if done}<Icon name="check" />{/if}{t(row.statusKey ?? ("dns_"+state))}</span>
-        </div>
-        <dl>
-          {#each [["dnsRelative", row.relative_name || row.fqdn], ["dnsValue", row.value]] as [label, value], j}
-            {@const key=JSON.stringify([row.kind,row.fqdn,row.value,j])}
-            <dt>{t(label)}</dt>
-            <dd>{#if value}<span class="copy" class:copied={copied===key}><Button variant="plain" size="small" code width="fill" icon={copied===key?"check":"copy"} onclick={()=>copy(key,value)}>{value}</Button></span>{:else}—{/if}</dd>
+<Table fitRows>
+  <table aria-label={t("dnsRecords")}>
+    <thead><tr>
+      <th scope="col">{t("wizardStatus")}</th>
+      <th scope="col">{t("wizardType")}</th>
+      <th scope="col">{t("dnsRelative")}</th>
+      <th scope="col" class="value-heading">{t("dnsValue")}</th>
+      {#if showPriority}<th scope="col">{t("dnsPriority")}</th>{/if}
+    </tr></thead>
+    <tbody>
+      {#each rows as row}
+        {@const state = status(row)}
+        {@const done = state === "verified" || state === "published"}
+        <tr>
+          <td><span class:done>{#if done}<Icon name="check" />{/if}{t(row.statusKey ?? ("dns_" + state))}</span></td>
+          <td>{row.kind}{row.policy ? " · " + row.policy.toUpperCase() : ""}</td>
+          {#each [row.relative_name || row.fqdn, row.value] as value, column}
+            {@const key = JSON.stringify([row.kind, row.fqdn, row.value, column])}
+            <td class:record-value={column === 1} title={value || undefined}>{#if value}<Button variant="plain" size="small" code icon={copied === key ? "check" : "copy"} onclick={() => copy(key, value)}>{value}</Button>{:else}—{/if}</td>
           {/each}
-          {#if row.priority != null}<dt>{t("dnsPriority")}</dt><dd class="plain">{row.priority}</dd>{/if}
-        </dl>
-      </SketchCard>
-    </li>
-  {/each}
-</ol>
+          {#if showPriority}<td>{row.priority ?? "—"}</td>{/if}
+        </tr>
+      {/each}
+    </tbody>
+  </table>
+</Table>
 <DesignMessage text={notice ? t(notice) : ""}/>
+{/if}
 <style>
+  header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); }
+  h3 { margin: 0; font-family: var(--font-hand); font-size: var(--text-headline-size); line-height: var(--text-headline-line); }
   p { margin: 0; }
-  .records { display: grid; gap: var(--space-lg); margin: 0; padding: 0; list-style: none; }
-  .head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-sm); }
-  .kind { font-family: var(--font-hand); font-weight: var(--text-body-bold-weight); font-size: var(--text-headline-size); line-height: var(--text-headline-line); }
-  .status {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-xs);
-    padding: 0 var(--space-sm);
-    border: var(--size-rim) solid var(--color-border-strong);
-    border-radius: var(--hand-radius-control);
-    background: var(--color-crayon-yellow-soft);
-    font-family: var(--font-hand);
-    font-weight: var(--text-body-bold-weight);
-    font-size: var(--text-title-size);
-  }
-  .status.done { background: var(--color-crayon-green); }
-  dl { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--space-xs) var(--space-md); margin: 0; }
-  dt { color: var(--color-text-secondary); font-size: var(--text-caption-size); }
-  dd { margin: 0; min-width: 0; }
-  dd.plain { font-family: var(--font-family-mono); padding-inline: var(--space-sm); }
-  .copy { display: flex; min-width: 0; }
-  .copy :global(button) { cursor: copy; justify-content: flex-start; }
-  .copy.copied :global(svg) { color: var(--color-success); }
+  th, td { white-space: nowrap; padding: var(--space-xs) var(--space-sm); font-size: var(--text-caption-size); }
+  td :global(.DesignButton.code .label) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  th:not(.value-heading) { width: 1%; }
+  .record-value { min-inline-size: 16ch; max-inline-size: 0; }
+  .record-value :global(button) { max-inline-size: 100%; }
+  td :global(.DesignButton.code) { min-height: var(--size-icon); font-size: inherit; padding: 0; cursor: copy; }
+  .done { color: var(--color-success); }
 </style>

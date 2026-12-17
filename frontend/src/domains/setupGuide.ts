@@ -1,3 +1,4 @@
+import mailTemplate from "../../../domain-connect/crayon.email.mail.json" with { type: "json" };
 import type { MailTls } from "../services/mailTls";
 
 type Settings = {
@@ -278,4 +279,25 @@ export function setupGuide(
     for (const record of addresses) lines.push(record.value + " → " + plan.settings.hostname);
   }
   return lines.join("\n") + "\n";
+}
+
+/** Records with publishable values before the requester owns the domain. */
+export function pendingConnectionRecords(domain: string) {
+  const receive: RecordRow[] = [];
+  const send: (RecordRow & {policy: string})[] = [];
+  for (const record of mailTemplate.records) {
+    const row = {
+      fqdn: (record.host === "@" ? "" : record.host + ".") + domain + ".",
+      relative_name: record.host,
+      priority: record.priority ?? null,
+    };
+    if (record.type === "MX" && record.pointsTo) {
+      receive.push({...row, kind: "MX", value: record.pointsTo + "."});
+    } else if (record.type === "SPFM" && record.spfRules) {
+      send.push({...row, kind: "TXT", policy: "spf", value: "v=spf1 " + record.spfRules + " -all"});
+    } else if (record.groupId === "dmarc" && record.data) {
+      send.push({...row, kind: "TXT", policy: "dmarc", value: record.data});
+    }
+  }
+  return {receive, send};
 }

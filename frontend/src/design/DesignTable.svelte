@@ -1,9 +1,9 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
-  let { children }: { children: Snippet } = $props();
+  let { children, fitRows = false }: { children: Snippet; fitRows?: boolean } = $props();
 </script>
 
-<div class="design-table">{@render children()}</div>
+<div class="design-table" class:fitRows>{@render children()}</div>
 
 <style>
   .design-table {
@@ -14,6 +14,12 @@
     border-radius: var(--radius-md);
     background: var(--color-surface-raised);
     color: var(--color-text);
+  }
+  .design-table.fitRows {
+    block-size: auto;
+    min-block-size: max-content;
+    max-block-size: none;
+    overflow-y: hidden;
   }
   .design-table > :global(table) {
     width: 100%;
