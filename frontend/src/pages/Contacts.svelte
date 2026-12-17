@@ -94,7 +94,7 @@
 <Dialog compact bind:this={dialog} label={t(editingId !== undefined ? (mode === "group" ? "renameContactGroup" : "editContact") : mode === "group" ? "addContactGroup" : "addContactEmail")} doneLabel={t("closeMenu")}>
   <form class="editor" onsubmit={save}>
     {#if mode === "email"}
-      <Field type="email" label={t("contactEmail")} bind:value={email} prefix={iconPicker}/>
+      <Field type="email" label={t("contactEmail")} bind:value={email}/>
       {#if editingId !== undefined && groups.length}
         <Dropdown label={t("contactGroup")} selected={groupId} change={value => groupId = value}
           options={[{value: "", name: t("noContactGroup")}, ...groups.map(group => ({ value: group.groupId!, name: group.name }))]}/>
