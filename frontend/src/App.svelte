@@ -1437,7 +1437,7 @@
 {/if}
 
 <style>
-  .account-domain-picker { flex: 1 1 auto; min-width: 0; }
+  .account-domain-picker { flex: 0 1 auto; inline-size: fit-content; max-inline-size: min(100%, 24ch); min-width: 0; margin-inline-start: auto; }
   .account-domain-picker :global(.DesignDropdownButton.field) { min-width: 0; }
   .contact-sidebar { margin-block-start: var(--space-md); }
   /* 위 막대: 왼쪽 앱 이름, 가운데 메일 검색, 오른쪽 설정과 계정. 사이드바와 본문 위를 가로지른다. */

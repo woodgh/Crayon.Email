@@ -68,9 +68,9 @@
   .invite-link { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-family: var(--font-family-mono); }
 
   @media (max-width: 600px) {
-    .hero { flex-wrap: wrap; }
+    .hero { flex-wrap: wrap; justify-content: flex-end; }
   }
-  .account-actions { margin-inline-start: auto; }
+  .account-actions { flex: none; }
   .DomainHeader {
     display: grid;
     gap: var(--space-lg);
