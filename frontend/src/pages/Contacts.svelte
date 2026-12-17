@@ -7,7 +7,7 @@
   import Dialog from "../design/DesignDialog.svelte";
 
   import Icon from "../design/DesignIcon.svelte";
-  import { contactBook, contactIcons, type ContactIcon, type Contact } from "./contactBook";
+  import { contactBook, type ContactIcon, type Contact } from "./contactBook";
 
   let { t, scope, activeGroup, contacts, loadFailed, saved }: {
     t: (key: string) => string; scope: string; activeGroup: string; contacts: Contact[];
@@ -21,8 +21,6 @@
   let email = $state(""), name = $state(""), description = $state("");
   let mode = $state<"group" | "email">("email");
   let icon = $state<ContactIcon>("contacts");
-  const iconLabels = { contacts: "contacts", accounts: "contactGroup", mailbox: "mailbox", tag: "mailLabels", domains: "domains", security: "securityMenu", compose: "compose", settings: "settingsMenu",
-    home: "iconHome", briefcase: "iconBriefcase", star: "iconStar", heart: "iconHeart", calendar: "iconCalendar", book: "iconBook", music: "iconMusic", camera: "iconCamera" } as const;
   let editingId = $state<number>();
   let groupId = $state("");
   const groups = $derived(contacts.filter(contact => contact.kind === "group"));
@@ -84,23 +82,16 @@
   </table>
 </div>
 
-{#snippet iconPicker()}
-  <Dropdown iconGrid variant="quiet" size="small" menuAlign="start" label={t("contactChooseIcon")} selected={icon}
-    options={contactIcons.map(value => ({ value, icon: value, name: t(iconLabels[value]) }))}
-    change={value => { const choice = contactIcons.find(item => item === value); if (choice) icon = choice; }}>
-    {#snippet triggerContent()}<Icon name={icon}/>{/snippet}
-  </Dropdown>
-{/snippet}
 <Dialog compact bind:this={dialog} label={t(editingId !== undefined ? (mode === "group" ? "renameContactGroup" : "editContact") : mode === "group" ? "addContactGroup" : "addContactEmail")} doneLabel={t("closeMenu")}>
   <form class="editor" onsubmit={save}>
     {#if mode === "email"}
-      <Field type="email" label={t("contactEmail")} bind:value={email} prefix={iconPicker}/>
+      <Field type="email" label={t("contactEmail")} bind:value={email}/>
       {#if editingId !== undefined && groups.length}
         <Dropdown label={t("contactGroup")} selected={groupId} change={value => groupId = value}
           options={[{value: "", name: t("noContactGroup")}, ...groups.map(group => ({ value: group.groupId!, name: group.name }))]}/>
       {/if}
     {/if}
-    <Field label={t("contactName")} bind:value={name} prefix={mode === "group" ? iconPicker : undefined}/>
+    <Field label={t("contactName")} bind:value={name}/>
     <Field label={t("domainDescription")} required={false} bind:value={description}/>
     {#if failed || loadFailed}<DesignMessage error text={t("contactStorageError")}/>{/if}
     <div class="actions">
