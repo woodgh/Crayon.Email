@@ -101,13 +101,33 @@ fn create_signup_tenant(db: &dyn super::Records, login: String, verifier: &str) 
     Ok(tenant)
 }
 
+pub(super) const SIGNUP_SENDER: &str = "support@crayon.email";
+const SIGNUP_SUBJECT: &str = "Crayon Email verification code";
+
+fn signup_code_body(code: &str) -> String {
+    format!("Crayon Email 가입 인증 코드: {code}\r\nVerification code: {code} (valid for 10 minutes).\r\n")
+}
+
+/// Old signup originals lacked the local envelope line. Recognize only the exact
+/// generated format, bound to the envelope recipient, after original verification.
+pub(super) fn is_legacy_signup_tail(tail: &str, recipient: &str) -> bool {
+    let Some(rest) = tail.strip_prefix(&format!("To: <{recipient}>\r\nDate: ")) else { return false };
+    let Some((date, rest)) = rest.split_once("\r\n") else { return false };
+    if date.contains(['\r','\n']) || httpdate::parse_http_date(&date.replace("+0000", "GMT")).is_err() { return false; }
+    let headers = format!("Subject: {SIGNUP_SUBJECT}\r\nAuto-Submitted: auto-generated\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n");
+    let Some(body) = rest.strip_prefix(&headers) else { return false };
+    let Some(code) = body.strip_prefix("Crayon Email 가입 인증 코드: ").and_then(|v| v.get(..6)) else { return false };
+    code.bytes().all(|b| b.is_ascii_digit()) && body == signup_code_body(code)
+}
+
 impl<S: Store> MailCore<S> {
     pub fn send_signup_code(&self, login: &str, challenge: &SessionToken, code: &str) -> Result<()> {
-        const SENDER: &str = "support@crayon.email";
         let address = super::registration_email(login)?;
         if self.setup_required()? { return Err(Error::Denied); }
         let date = httpdate::fmt_http_date(std::time::SystemTime::now()).replace("GMT", "+0000");
-        let message = format!("From: Crayon Email <{SENDER}>\r\nTo: <{address}>\r\nDate: {date}\r\nSubject: Crayon Email verification code\r\nAuto-Submitted: auto-generated\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nCrayon Email 가입 인증 코드: {code}\r\nVerification code: {code} (valid for 10 minutes).\r\n");
+        let message_id = SessionToken::generate();
+        let body = signup_code_body(code);
+        let message = format!("Return-Path: <{SIGNUP_SENDER}>\r\nFrom: Crayon Email <{SIGNUP_SENDER}>\r\nTo: <{address}>\r\nDate: {date}\r\nMessage-ID: <{}@crayon.email>\r\nMIME-Version: 1.0\r\nSubject: {SIGNUP_SUBJECT}\r\nAuto-Submitted: auto-generated\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n{body}", message_id.bearer());
         let (challenge, verifier) = signup_proof(challenge, code);
         let staged = self.0.stage(message.as_bytes())?;
         self.0.publish(staged, move |db, original, bytes| {
@@ -119,7 +139,7 @@ impl<S: Store> MailCore<S> {
                 db.append(inbox, original, bytes)?;
                 return Ok(());
             }
-            db.enqueue(owner, original, SENDER, &address)
+            db.enqueue(owner, original, SIGNUP_SENDER, &address)
         })
     }
 

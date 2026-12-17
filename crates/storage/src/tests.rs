@@ -7746,6 +7746,11 @@ fn signup_verification_persists_and_commits_with_account() {
         "SELECT count(*) FROM delivery_queue WHERE recipient=? AND sender='support@crayon.email'",
         [email], |row| row.get(0),
     ).unwrap();
+    let job = f.core.claim_delivery().unwrap().unwrap();
+    let mut body = String::new();
+    std::io::Read::read_to_string(&mut f.core.delivery_body(&job).unwrap(), &mut body).unwrap();
+    assert!(body.lines().any(|line| line.starts_with("Message-ID: <") && line.ends_with("@crayon.email>")));
+    assert!(!body.contains(token.bearer()));
     assert_eq!(queued, 1); // The local domain is registered but has no DNS ownership proof.
     assert!(matches!(f.core.send_signup_code(email, &SessionToken::generate(), "654321"), Err(Error::SignupCodeCooldown)));
     drop(f.core);
@@ -7825,4 +7830,27 @@ fn only_admin_can_change_own_login_email() {
     assert!(f.core.login("root@operator.test", PASSWORD).is_err());
     let session = f.core.login("new@example.test", PASSWORD).unwrap();
     assert!(f.core.admin_roles(&session).unwrap().server_admin);
+}
+
+#[test]
+fn legacy_signup_queue_can_retry_without_rewriting_original() {
+    let f = setup(0, 0);
+    let sender = "support@crayon.email";
+    let to = "person@example.net";
+    let raw = format!("From: Crayon Email <{sender}>\r\nTo: <{to}>\r\nDate: Thu, 17 Dec 2026 06:00:00 +0000\r\nSubject: Crayon Email verification code\r\nAuto-Submitted: auto-generated\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nCrayon Email 가입 인증 코드: 123456\r\nVerification code: 123456 (valid for 10 minutes).\r\n");
+    let load = |file: &mut File| {
+        let mut text = String::new();
+        file.read_to_string(&mut text).unwrap();
+        text
+    };
+    use rmail_core::Store;
+    drop(f.core);
+    let store = LocalStore::start(f.dir.path()).unwrap();
+    let stage = store.stage(raw.as_bytes()).unwrap();
+    store.publish(stage, move |db, original, _| db.enqueue(db.signup_mail_owner()?, original, sender, to)).unwrap();
+    let core = MailCore::new(store);
+    let mut job = core.claim_delivery().unwrap().unwrap();
+    assert_eq!(load(&mut core.prepare_delivery(&job).unwrap().0), raw);
+    job.recipient = "other@example.net".into();
+    assert!(matches!(core.prepare_delivery(&job), Err(Error::Integrity)));
 }

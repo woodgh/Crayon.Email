@@ -708,16 +708,21 @@ impl<S: Store> MailCore<S> {
             .take(512)
             .read_until(b'\n', &mut first)
             .map_err(|_| Error::Storage)?;
-        if first
-            != format!(
-                "Return-Path: <{}>\r\n",
-                job.original_sender.as_ref().unwrap_or(&job.sender)
-            )
-            .as_bytes()
+        let sender = job.original_sender.as_ref().unwrap_or(&job.sender);
+        let offset = if first == format!("Return-Path: <{sender}>\r\n").as_bytes() {
+            reader.stream_position().map_err(|_| Error::Storage)?
+        } else if job.original_sender.is_none() && sender == directory::SIGNUP_SENDER
+            && first == format!("From: Crayon Email <{sender}>\r\n").as_bytes()
         {
+            let mut tail = Vec::new();
+            reader.by_ref().take(2049).read_to_end(&mut tail).map_err(|_| Error::Storage)?;
+            if tail.len() > 2048 || !std::str::from_utf8(&tail).is_ok_and(|s| directory::is_legacy_signup_tail(s, &job.recipient)) {
+                return Err(Error::Integrity);
+            }
+            0
+        } else {
             return Err(Error::Integrity);
-        }
-        let offset = reader.stream_position().map_err(|_| Error::Storage)?;
+        };
         let mut file = reader.into_inner();
         file.seek(SeekFrom::Start(offset))
             .map_err(|_| Error::Storage)?;
