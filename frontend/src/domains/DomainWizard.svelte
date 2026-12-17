@@ -136,8 +136,9 @@
     grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: center;
     gap: var(--space-lg);
-    padding: var(--space-lg) var(--space-xl);
-    border-bottom: var(--size-rim) dashed var(--color-border);
+    min-height: calc(var(--app-header-height) + env(safe-area-inset-top, 0px));
+    padding: env(safe-area-inset-top, 0px) var(--space-md) 0;
+    border-bottom: var(--size-border) solid var(--color-divider);
   }
   .page > footer {
     padding-block: var(--space-lg);

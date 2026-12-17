@@ -1,3 +1,4 @@
+:root { --app-header-height: calc(var(--space-xxxl) + var(--space-xs)); }
 :root { --control-height: var(--input-medium-height); }
 @media (any-pointer: coarse) {
   :root { --control-height: var(--size-hit-touch); }

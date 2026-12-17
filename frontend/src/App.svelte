@@ -1415,7 +1415,7 @@
   .contact-sidebar { margin-block-start: var(--space-md); }
   /* 위 막대: 왼쪽 앱 이름, 가운데 메일 검색, 오른쪽 설정과 계정. 사이드바와 본문 위를 가로지른다. */
   .shell.framed { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
-  .app-header { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--space-lg); min-height: calc(var(--space-xxxl) + var(--space-xs)); padding: 0 var(--space-md); padding-top: env(safe-area-inset-top, 0px); background: var(--color-panel); border-bottom: var(--size-border) solid var(--color-divider); }
+  .app-header { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--space-lg); min-height: calc(var(--app-header-height) + env(safe-area-inset-top, 0px)); padding: 0 var(--space-md); padding-top: env(safe-area-inset-top, 0px); background: var(--color-panel); border-bottom: var(--size-border) solid var(--color-divider); }
   .app-brand { flex: 1 1 0; display: flex; align-items: center; gap: var(--space-sm); min-width: 0; }
   .app-brand :global(.CrayonMark) { font-size: var(--text-body-bold-size); line-height: var(--text-body-bold-line); }
   .top-search { flex: 1 1 auto; max-width: calc(var(--space-xxxl) * 11); }
