@@ -570,7 +570,7 @@
   const domainMail = $derived(!!(roles?.server_admin || (roles?.tenant && !roles?.has_mailbox)));
   const scopeValue = $derived(screen === "mailbox" && domainMail ? mailDomain : selected ? String(selected.id) : "");
   const needsDomain = $derived(managesDomains && !scopeValue);
-  const mailboxNeedsDomain = $derived(needsDomain && (domainMail || !roles?.has_mailbox));
+  const mailboxNeedsDomain = $derived(needsDomain && (domainMail ? scopeDomains.length === 0 : !roles?.has_mailbox));
   const contactScope = $derived(roles && selected ? JSON.stringify([roles.login, selected.id]) : "");
   let contactRows = $state<Contact[]>([]);
   let contactLoadFailed = $state(false);
@@ -821,7 +821,7 @@
     .map(item => ({...item, name: t(item.key)})));
   let accountSetting = $state<AccountSetting>("general");
   /** 메일함을 열 수 있는가. 메일함만 본 화면에 두고, 나머지 화면은 모두 가운데 설정 창에서 연다. */
-  const canMail = $derived(!!roles && (roles.has_mailbox || (domainMail && (!managesDomains || !!selected))));
+  const canMail = $derived(!!roles && (roles.has_mailbox || (domainMail && !mailboxNeedsDomain)));
   const settingsMode = $derived(!!roles && !setupSteps && !["mailbox", "contacts", "loading", "failed", "landing", "legal", "login", "signup", "invite", "setup"].includes(screen));
   /** 편지함 목록 다음에 주소록을 표시한다. */
   const sidebarItems = $derived.by(() => {
