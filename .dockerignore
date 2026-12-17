@@ -18,3 +18,5 @@
 !frontend/tests/*.test.mjs
 !docker/
 !docker/build-server.sh
+!domain-connect/
+!domain-connect/crayon.email.mail.json
