@@ -5,6 +5,7 @@
   import Card from "../design/DesignCard.svelte";
   import Button from "../design/DesignButton.svelte";
   import Message from "../design/DesignMessage.svelte";
+  import WizardRecords from "./WizardRecords.svelte";
   import ConnectSteps from "./ConnectSteps.svelte";
   let {selected, t, connected}: {selected: Domain|null; t:(key:string)=>string; connected:(d:Domain)=>Promise<void>} = $props();
   type Claim = {name:string; host:string; value:string};
@@ -28,8 +29,10 @@
 
 {#each requests as request (request.name)}
   <Card borderless icon="dns" title={request.name} subtitle={t("domainClaimHelp")}>
-    <code>{request.host}</code>
-    <code>{request.value}</code>
+    <WizardRecords {t} checked={[]} rows={[{
+      kind: "TXT", fqdn: request.host, relative_name: "_crayon-claim",
+      value: request.value, priority: null,
+    }]}/>
     <div><Button disabled={busy} onclick={()=>verify(request.name)}>{t("dnsOwnership")}</Button></div>
   </Card>
 {/each}
@@ -37,7 +40,3 @@
   {#key selected.id}<ConnectSteps name={selected.name} domain={selected.id} {t}/>{/key}
 {:else if loaded && !requests.length}<p>{t("selectDomainHint")}</p>{/if}
 {#if error}<Message error text={t(error)}/>{#if !loaded}<Button onclick={load}>{t("retry")}</Button>{/if}{/if}
-
-<style>
-  code { overflow-wrap: anywhere; user-select: all; }
-</style>
