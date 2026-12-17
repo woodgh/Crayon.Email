@@ -3,6 +3,7 @@
   let claimSecret = $state("");
   /** 다른 사용자가 같은 이름을 등록해 두고 아직 확인하지 않았을 때만 TXT로 가져오게 한다. */
   let claimNeeded = $state(false);
+  let claimDomain = $state("");
   import DesignMessage from "../design/DesignMessage.svelte";
   import "../design/wizard-dialog.css";
   import { onMount } from "svelte";
@@ -19,8 +20,9 @@
   import PasswordRule from "../design/Widgets/PasswordRule.svelte";
 
   const minPasswordLength = 12;
-  let { t, close, serverAdmin, initialLogin }: {
+  let { t, close, serverAdmin, initialLogin, login }: {
     serverAdmin: boolean;
+    login: string;
     initialLogin?: string;
     t: (key: string) => string;
     /** 창을 닫는다. 받기 연결을 마치고 닫으면 openMailbox가 true다. */
@@ -44,6 +46,22 @@
     dialog.showModal();
   });
 
+  function claimKey() {
+    return JSON.stringify(["crayon-domain-claim", login, canonical]);
+  }
+  function loadClaim() {
+    if (claimDomain === canonical && claimSecret) return;
+    claimDomain = canonical;
+    try { claimSecret = sessionStorage.getItem(claimKey()) ?? ""; }
+    catch { claimSecret = ""; }
+  }
+  function deferClaim() {
+    if (claimSecret && canonical === claimDomain) {
+      try { sessionStorage.setItem(claimKey(), claimSecret); } catch { /* Storage may be disabled. */ }
+    }
+    close(undefined, "mailbox");
+  }
+
   async function advance() {
     if (busy || incomplete) return;
     error = "";
@@ -52,18 +70,20 @@
       step++;
       return;
     }
+    loadClaim();
     busy = true;
     try {
       const { id } = await api<{id: number}>("domains", "POST", {
-        name: canonical, claim_secret: claimNeeded ? claimSecret : undefined, description: description.trim(),
+        name: canonical, claim_secret: claimSecret || undefined, description: description.trim(),
         dns: { hostname: "mail.crayon.email" },
         account: matchingLogin ? undefined : { local: local.trim(), password },
       });
       created = { id, name: canonical, active: true };
+      try { sessionStorage.removeItem(claimKey()); } catch { /* Storage may be disabled. */ }
       step = connectStep;
     } catch (e) {
       error = e instanceof ApiError ? e.code : "network";
-      if (error === "domainClaimTaken") {
+      if (error === "domainClaimTaken" || error === "domainClaimRequired") {
         // 처음에는 사정을 알리고, TXT를 넣은 뒤에도 안 되면 아직 반영되지 않았다고 알린다.
         if (claimNeeded) error = "domainClaimRequired";
         claimNeeded = true;
@@ -99,13 +119,16 @@
         </Password>
       {/if}
     </form>
-    {#if error}<DesignMessage error text={t(error)}/>{/if}
+    {#if error === "domainClaimTaken" || error === "domainClaimRequired"}
+      <p role="status">{t(error)}</p>
+    {:else if error}<DesignMessage error text={t(error)}/>{/if}
   </div>
   <footer>
     {#if created}
       {#if received}<Button variant="secondary" onclick={() => close(created!, "mailbox")}>{t("connectOpenMailbox")}</Button>{/if}
       <Button variant={received ? "primary" : "secondary"} onclick={advance}>{t(received ? "connectSetForward" : "connectLater")}</Button>
     {:else}
+      {#if claimNeeded}<Button variant="secondary" disabled={busy} onclick={deferClaim}>{t("connectLater")}</Button>{/if}
       <Button variant="secondary" disabled={busy || step === 0} onclick={() => { step--; error = ""; }}>{t("back")}</Button>
       <Button disabled={busy || incomplete} onclick={advance}>{t(step === connectStep - 1 ? "connectRegister" : "queueNextShort")}</Button>
     {/if}

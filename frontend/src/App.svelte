@@ -1389,9 +1389,12 @@
 </div>
 
 {#if wizard && addsDomains}
-  <DomainWizard serverAdmin={!!roles?.server_admin} {t} initialLogin={scopeDomainsLoaded && !scopeDomains.length && !roles?.has_mailbox ? roles?.login : undefined} close={(domain, next) => {
+  <DomainWizard login={roles?.login ?? ""} serverAdmin={!!roles?.server_admin} {t} initialLogin={scopeDomainsLoaded && !scopeDomains.length && !roles?.has_mailbox ? roles?.login : undefined} close={(domain, next) => {
       wizard = false;
-      if (!domain) return;
+      if (!domain) {
+        if (next === "mailbox") void openPersonalMailbox();
+        return;
+      }
       if (next) {
         selected = domain;
         mailDomain = String(domain.id);
