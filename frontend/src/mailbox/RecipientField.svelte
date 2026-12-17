@@ -1,11 +1,46 @@
 <script lang="ts">
-  let { label, value = $bindable(""), disabled = false }: {
-    label: string; value?: string; disabled?: boolean;
+  import { getContext } from "svelte";
+  import Dropdown from "../design/DesignDropdownButton.svelte";
+  import { recipientContacts, type Contact } from "../pages/contactBook";
+
+  const book = getContext<{ rows: () => Contact[]; refresh: () => Promise<void> }>(recipientContacts);
+  let loading = $state(false);
+  let loadError = $state(false);
+  async function changeMode(next: string) {
+    mode = next;
+    if (next === "email") return;
+    loading = true;
+    loadError = false;
+    try { await book.refresh(); }
+    catch { loadError = true; }
+    finally { loading = false; }
+  }
+  const contacts = $derived(book.rows() ?? []);
+  let mode = $state("email");
+  const people = $derived(contacts.filter(person => person.kind !== "group"));
+  const choices = $derived(mode === "group"
+    ? contacts.filter(group => group.kind === "group" && group.groupId && people.some(person => person.groupId === group.groupId))
+        .map(group => ({ value: group.groupId!, name: group.name + " (" + people.filter(person => person.groupId === group.groupId).length + ")" }))
+    : people.map(person => ({ value: person.email, name: person.name ? person.name + " · " + person.email : person.email })));
+  function selectRecipient(selection: string) {
+    const additions = mode === "group" ? people.filter(person => person.groupId === selection).map(person => person.email) : [selection];
+    const existing = [...chips];
+    const pending = tail.trim();
+    if (complete(pending)) existing.push(pending);
+    for (const address of additions) {
+      if (!existing.includes(address)) existing.push(address);
+    }
+    value = [...existing, ...(!complete(pending) && pending ? [pending] : [])].join(", ");
+    confirmed = !pending || complete(pending) ? value : null;
+  }
+
+  let { t, label, value = $bindable(""), disabled = false }: {
+    t: (key: string) => string; label: string; value?: string; disabled?: boolean;
   } = $props();
 
   let confirmed = $state<string | null>(null);
   let editing = $state(false);
-  let input: HTMLInputElement;
+  let input = $state<HTMLInputElement>();
 
   // Quoted local parts can contain commas and spaces.
   function split(text: string) {
@@ -43,7 +78,7 @@
     const pending = tail;
     value = [...remaining, pending].filter(Boolean).join(", ");
     confirmed = pending ? null : value;
-    input.focus();
+    input?.focus();
   }
   function keys(event: KeyboardEvent) {
     if (event.isComposing || event.keyCode === 229) return;
@@ -58,6 +93,14 @@
 </script>
 
 <div class="addresses">
+  <Dropdown variant="quiet" size="small" menuAlign="start" label={label + " · " + t("recipientSource")} selected={mode}
+    options={[{value:"email", name:t("contactEmail")}, {value:"contact", name:t("recipientContact")}, {value:"group", name:t("recipientGroup")}]}
+    disabled={disabled || loading} change={changeMode}/>
+  {#if mode !== "email"}
+    <Dropdown variant="quiet" size="small" menuAlign="start" label={label + " · " + t("recipientChoose")} selected=""
+      displayValue={loading ? t("loading") : loadError ? t("contactStorageError") : choices.length ? t("recipientChoose") : t("recipientEmpty")} options={choices}
+      disabled={disabled || loading || loadError || !choices.length} change={selectRecipient}/>
+  {/if}
   {#each chips as address, i}
     <button type="button" class="chip" {disabled} aria-label={address}
       onclick={() => remove(i)} onkeydown={event => {
@@ -66,11 +109,13 @@
         }
       }}><bdi>{address}</bdi><span aria-hidden="true">×</span></button>
   {/each}
+  {#if mode === "email" || tail}
   <input bind:this={input} aria-label={label} {disabled} value={tail} type="text"
     inputmode="email" autocapitalize="none" spellcheck="false"
     onfocus={() => { if (closed) confirmed = value; editing = true; }}
     onblur={() => { editing = false; }}
     oninput={event => update(event.currentTarget.value)} onkeydown={keys}/>
+  {/if}
 </div>
 
 <style>

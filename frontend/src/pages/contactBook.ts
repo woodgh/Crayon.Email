@@ -1,3 +1,4 @@
+export const recipientContacts = Symbol("recipientContacts");
 export const contactIcons = ["contacts", "accounts", "mailbox", "tag", "domains", "security", "compose", "settings",
   "home", "briefcase", "star", "heart", "calendar", "book", "music", "camera"] as const;
 export type ContactIcon = typeof contactIcons[number];

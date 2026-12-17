@@ -214,9 +214,9 @@
   </div>
   <div class="meta-rows">
     <div class="meta-row"><span aria-hidden="true">{t("fromMail")}</span><SenderPicker variant="quiet" bind:value={content.from} disabled={busy} {t}/></div>
-    <div class="meta-row"><span aria-hidden="true">{t("toMail")}</span><RecipientField label={t("toMail")} bind:value={content.to} disabled={busy}/></div>
-    <div class="meta-row"><span aria-hidden="true">{t("ccMail")}</span><RecipientField label={t("ccMail")} bind:value={content.cc} disabled={busy}/></div>
-    <div class="meta-row"><span aria-hidden="true">{t("bccMail")}</span><RecipientField label={t("bccMail")} bind:value={content.bcc} disabled={busy}/></div>
+    <div class="meta-row"><span aria-hidden="true">{t("toMail")}</span><RecipientField {t} label={t("toMail")} bind:value={content.to} disabled={busy}/></div>
+    <div class="meta-row"><span aria-hidden="true">{t("ccMail")}</span><RecipientField {t} label={t("ccMail")} bind:value={content.cc} disabled={busy}/></div>
+    <div class="meta-row"><span aria-hidden="true">{t("bccMail")}</span><RecipientField {t} label={t("bccMail")} bind:value={content.bcc} disabled={busy}/></div>
   </div>
   <div class="subject"><Field label={t("subjectMail")} placeholder={t("subjectMail")} hideLabel bind:value={content.subject} disabled={busy} required={false}/></div>
   {#if content.plain_text}

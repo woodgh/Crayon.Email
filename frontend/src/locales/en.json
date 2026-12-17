@@ -1,4 +1,9 @@
 {
+  "recipientSource": "Recipient source",
+  "recipientContact": "Contact",
+  "recipientGroup": "Contact group",
+  "recipientChoose": "Choose",
+  "recipientEmpty": "No entries available",
   "domainRequestSaved": "Domain request saved. Verify ownership in Settings → Connect domain.",
   "domainRegisteredForConnection": "{domain} is registered. Check the domain connection in Settings.",
   "iconHome": "Home",

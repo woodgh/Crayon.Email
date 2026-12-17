@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { setContext } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import DesignMessageHost from "./design/DesignMessageHost.svelte";
   import DesignMessage from "./design/DesignMessage.svelte";
@@ -13,7 +14,7 @@
   import ServiceDnsSettings from "./pages/ServiceDnsSettings.svelte";
   import DatabaseStorage from "./pages/DatabaseStorage.svelte";
   import MailBackup from "./pages/MailBackup.svelte";
-  import { contactBook, type Contact } from "./pages/contactBook";
+  import { contactBook, recipientContacts, type Contact } from "./pages/contactBook";
   import Contacts from "./pages/Contacts.svelte";
   import HeadingLabel from "./design/Widgets/HeadingLabel.svelte";
   import PageTitle from "./design/Widgets/PageTitle.svelte";
@@ -581,6 +582,14 @@
   const contactScope = $derived(roles ? JSON.stringify([roles.login, selected?.id ?? null]) : "");
   let contactRows = $state<Contact[]>([]);
   let contactLoadFailed = $state(false);
+  setContext(recipientContacts, {
+    rows: () => contactRows,
+    refresh: async () => {
+      const scope = contactScope;
+      const rows = scope ? await contactBook(scope) : [];
+      if (scope === contactScope) contactRows = rows;
+    },
+  });
   let activeGroup = $state("");
   const contactTree = $derived(contactRows.filter(row => row.kind === "group").map(row => ({
     id: "contacts:" + row.groupId, icon: row.icon ?? "accounts" as IconName, text: row.name,

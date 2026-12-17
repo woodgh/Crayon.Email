@@ -1,4 +1,9 @@
 {
+  "recipientSource": "输入方式",
+  "recipientContact": "联系人",
+  "recipientGroup": "联系人群组",
+  "recipientChoose": "选择",
+  "recipientEmpty": "无可选项",
   "domainRequestSaved": "已保存域名注册申请。请在设置的域名连接中验证所有权。",
   "domainRegisteredForConnection": "已注册 {domain}。请前往设置检查域名连接。",
   "iconHome": "家",

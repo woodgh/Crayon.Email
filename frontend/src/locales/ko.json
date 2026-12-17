@@ -1,4 +1,9 @@
 {
+  "recipientSource": "입력 방식",
+  "recipientContact": "연락처",
+  "recipientGroup": "연락처 그룹",
+  "recipientChoose": "선택",
+  "recipientEmpty": "선택할 항목 없음",
   "domainRequestSaved": "도메인 등록 요청을 저장했습니다. 설정의 도메인 연결에서 소유권을 확인하세요.",
   "domainRegisteredForConnection": "{domain} 등록이 완료되었습니다. 설정에서 도메인 연결을 확인하세요.",
   "iconHome": "집",

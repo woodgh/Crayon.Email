@@ -60,9 +60,9 @@
     {#if accounts.length}<Dropdown variant="quiet" label={t("fromMail")} options={accounts.map(a=>({value:String(a.id),name:a.address}))} selected={account} change={v=>account=v} disabled={busy}/>
     {:else}<span>{t(busy?"loading":"sendersUnavailable")}</span>{/if}
   </div>
-  <div class="recipient"><span aria-hidden="true">{t("toMail")}</span><RecipientField label={t("toMail")} bind:value={to} disabled={busy}/></div>
-  <div class="recipient"><span aria-hidden="true">{t("ccMail")}</span><RecipientField label={t("ccMail")} bind:value={cc} disabled={busy}/></div>
-  <div class="recipient"><span aria-hidden="true">{t("bccMail")}</span><RecipientField label={t("bccMail")} bind:value={bcc} disabled={busy}/></div>
+  <div class="recipient"><span aria-hidden="true">{t("toMail")}</span><RecipientField {t} label={t("toMail")} bind:value={to} disabled={busy}/></div>
+  <div class="recipient"><span aria-hidden="true">{t("ccMail")}</span><RecipientField {t} label={t("ccMail")} bind:value={cc} disabled={busy}/></div>
+  <div class="recipient"><span aria-hidden="true">{t("bccMail")}</span><RecipientField {t} label={t("bccMail")} bind:value={bcc} disabled={busy}/></div>
   <div class="subject"><Field label={t("subjectMail")} placeholder={t("subjectMail")} hideLabel bind:value={subject} required={false} disabled={busy}/></div>
   <Editor initialQuote={reply?.quote} {t} bind:text={markdown} bind:html {uploadImage} disabled={busy}/>
   {#if error}<DesignMessage error text={t(error)}/>{/if}
