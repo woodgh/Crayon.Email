@@ -117,10 +117,10 @@
   {@const path = cursors[resource]}
   {#if path.length > 1 || next !== null}
     <div class="more">
-      <Button variant="secondary" size="small" icon="chevronLeft" label={t("queuePrevious")} disabled={busy || path.length===1}
+      <Button variant="plain" size="small" icon="chevronLeft" label={t("queuePrevious")} disabled={busy || path.length===1}
         onclick={()=>act(()=>showPage(resource,path.slice(0,-1)))}/>
       <span aria-live="polite">{path.length.toLocaleString(lang)}</span>
-      <Button variant="secondary" size="small" icon="chevronRight" label={t("queueNext")} disabled={busy || next===null}
+      <Button variant="plain" size="small" icon="chevronRight" label={t("queueNext")} disabled={busy || next===null}
         onclick={()=>act(()=>showPage(resource,[...path,next]))}/>
     </div>
   {/if}
@@ -257,7 +257,7 @@
   .more {
     display:flex;
     align-items:center;
-    justify-content:flex-end;
+    justify-content:center;
     gap:var(--space-sm);
     padding: var(--space-md) var(--space-xl);
     border-top: var(--size-border) solid var(--color-divider);
