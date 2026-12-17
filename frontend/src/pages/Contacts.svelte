@@ -26,6 +26,21 @@
   let editingId = $state<number>();
   let groupId = $state("");
   const groups = $derived(contacts.filter(contact => contact.kind === "group"));
+  const groupOptions = $derived([{value: "", name: t("noContactGroup")}, ...groups.map(group => ({ value: group.groupId!, name: group.name }))]);
+  async function changeGroup(contact: Contact, value: string) {
+    if (saving || contact.id === undefined || value === (contact.groupId ?? "")) return;
+    saving = true;
+    const currentScope = scope;
+    try {
+      const updated = await contactBook(currentScope, { ...contact, groupId: value });
+      saved(currentScope, updated);
+      failed = false;
+    } catch {
+      failed = true;
+    } finally {
+      saving = false;
+    }
+  }
   export function openAdd(kind: "group" | "email" = "email") {
     editingId = undefined;
     mode = kind;
@@ -73,10 +88,14 @@
 <div class="frame">
   <table aria-label={t("contacts")}>
     <colgroup><col class="name-column"/><col class="group-column"/><col/></colgroup>
-    <thead><tr><th scope="col">{t("contactName")}</th><th scope="col">{t("contactGroup")}</th><th scope="col">{t("contactEmail")}</th></tr></thead>
+    <thead><tr><th scope="col">{t("contactName")}</th><th scope="col" class="group-cell">{t("contactGroup")}</th><th scope="col">{t("contactEmail")}</th></tr></thead>
     <tbody>
-      {#each rows as contact}
-        <tr><td class="name-cell"><button type="button" onclick={() => openEdit(contact)}><Icon name={contact.icon ?? "contacts"}/>{contact.name}</button></td><td>{groups.find(group => group.groupId === contact.groupId)?.name ?? "—"}</td><td>{contact.email}</td></tr>
+      {#each rows as contact (contact.id)}
+        <tr><td class="name-cell"><button type="button" onclick={() => openEdit(contact)}><Icon name={contact.icon ?? "contacts"}/>{contact.name}</button></td><td class="group-cell"><div class="group-picker">
+          <Dropdown variant="quiet" size="small" menuAlign="center" label={t("contactGroup") + " · " + contact.name}
+            options={groupOptions} selected={contact.groupId ?? ""} disabled={saving || loadFailed}
+            change={value => void changeGroup(contact, value)}/>
+        </div></td><td>{contact.email}</td></tr>
       {:else}
         <tr><td colspan="3" class="empty"><span role="status">{t(query ? "contactNoResults" : "contactsEmpty")}</span></td></tr>
       {/each}
@@ -97,7 +116,7 @@
       <Field type="email" label={t("contactEmail")} bind:value={email}/>
       {#if editingId !== undefined && groups.length}
         <Dropdown label={t("contactGroup")} selected={groupId} change={value => groupId = value}
-          options={[{value: "", name: t("noContactGroup")}, ...groups.map(group => ({ value: group.groupId!, name: group.name }))]}/>
+          options={groupOptions}/>
       {/if}
     {/if}
     <Field label={t("contactName")} bind:value={name} prefix={mode === "group" ? iconPicker : undefined}/>
@@ -117,11 +136,15 @@
   .name-cell button { display: flex; align-items: center; gap: var(--space-sm); width: 100%; padding: var(--space-sm) var(--space-md); border: 0; background: transparent; color: inherit; font: inherit; text-align: start; overflow-wrap: anywhere; cursor: pointer; }
   .name-cell button:hover { text-decoration: underline; }
   form { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-sm); }
-  .frame { margin-top: var(--space-md); border: var(--size-border) solid var(--color-divider); border-radius: var(--radius-lg); overflow: hidden; }
+  .frame { margin-top: var(--space-md); border: var(--size-border) solid var(--color-divider); border-radius: var(--radius-lg); }
   table { width: 100%; table-layout: fixed; border-collapse: collapse; }
   .name-column { width: 30%; }
   .group-column { width: 28%; }
-  thead { background: var(--color-surface); }
+  .group-cell { text-align: center; }
+  .group-picker { display: inline-block; max-width: 100%; }
+  th { background: var(--color-surface); }
+  th:first-child { border-start-start-radius: var(--radius-lg); }
+  th:last-child { border-start-end-radius: var(--radius-lg); }
   th, td { text-align: start; padding: var(--space-sm) var(--space-md); overflow-wrap: anywhere; }
   tbody tr { border-top: var(--size-border) solid var(--color-divider); }
   .empty { text-align: center; padding-block: var(--space-xxl); color: var(--color-text-secondary); }
