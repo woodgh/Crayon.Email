@@ -161,7 +161,9 @@ try:
     with smtplib.SMTP("127.0.0.1", port(2525), timeout=10) as smtp:
         assert smtp.ehlo()[0] == 250
         assert smtp.mail("sender@example.net")[0] == 250
-        assert smtp.rcpt(pending_address)[0] == 550
+        # Pending verification is temporary; the sender may retry after DNS is verified.
+        code, reply = smtp.rcpt(pending_address)
+        assert code == 451, (code, reply)
     container_id = compose("ps", "-q", "mailserver", capture=True).strip()
     health_test = json.loads(subprocess.check_output(
         ["docker", "inspect", "--format", "{{json .Config.Healthcheck.Test}}", container_id],

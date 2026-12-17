@@ -11,7 +11,7 @@ Compose 검사가 이전 가입 정책의 HTTP 403을 기대함.
 ## 수정
 | 파일 | 줄 | 내용 |
 |---|---|---|
-| tests/compose_smoke.py | 158–164 | 현재 이미지에서 가입 성공 및 미확인 주소의 SMTP 수신 거절 확인 |
+| tests/compose_smoke.py | 158–166 | 현재 이미지에서 가입 성공 및 미확인 주소의 SMTP 임시 거절(451) 확인 |
 
 ## 확인
-이전 실행의 실패 로그 및 Python 구문 확인. Linux 양 플랫폼 검사는 게시 워크플로에서 실행.
+미확인 도메인의 DomainUnverified 오류가 SMTP 451로 변환되는 경로 및 Python 구문 확인. Linux 양 플랫폼 검사는 게시 워크플로에서 실행.
