@@ -293,7 +293,7 @@
       await loadAccounts(selected);
       return true;
     }
-    if (target === "allAccounts" && managesDomains) { go(target); return true; }
+    if (target === "allAccounts" && managesDomains) { selected = null; mailDomain = ""; go(target); return true; }
     if (target === "queue") {
       selected = scopeDomains.find(domain => domain.id === page.domainId) ?? scopeDomains[0] ?? null;
       await loadQueue();
@@ -630,8 +630,8 @@
             : id === "system" ? "overviewSystem"
             : id,
         ),
-        disabledHint: needsDomain && id !== "contacts" && id !== "connect" ? t("selectDomainHint") : undefined,
-        disabled: id === "mailbox" ? mailboxNeedsDomain : id === "forward" ? !roles?.has_mailbox : needsDomain && (id === "domainOverview" || id === "accounts" || id === "dns"),
+        disabledHint: needsDomain && id !== "accounts" && id !== "contacts" && id !== "connect" ? t("selectDomainHint") : undefined,
+        disabled: id === "mailbox" ? mailboxNeedsDomain : id === "forward" ? !roles?.has_mailbox : needsDomain && (id === "domainOverview" || id === "dns"),
         children: id === "more" ? moreItems : id === "mailbox" && (domainMail || !roles?.client_mail_only) && !mailboxNeedsDomain && (domainMail || roles?.has_mailbox) ? mailTree : id === "contacts" && contactTree.length ? [{ id: "contacts:", icon: "contacts" as IconName, text: t("allContacts") }, ...contactTree] : undefined,
       })),
   );
@@ -754,6 +754,7 @@
     }
     if (id === "accounts" || id === "dns") {
       if (selected) openDomain(selected, id);
+      else if (id === "accounts") go("allAccounts");
       return;
     }
     if (id === "mailbox") {
@@ -967,7 +968,8 @@
           if (screen === "mailbox" && domainMail && !adminMailbox?.filter("")) return;
           selected = null;
           mailDomain = "";
-          if (sectionScreens.domains.includes(screen)) go("overview");
+          if (screen === "accounts" || screen === "account" || screen === "allAccounts") go("allAccounts");
+          else if (sectionScreens.domains.includes(screen)) go("overview");
           return;
         }
         const found = scopeDomains.find((d) => String(d.id) === value);
@@ -1081,6 +1083,9 @@
           <Button variant="secondary" size="small" icon="mailbox" iconOnCompact showDesktopIcon label={t("addContactEmail")} onclick={() => contactsPage?.openAdd()}>{t("addContactEmail")}</Button>
         </ButtonGroup>
       {/snippet}
+      {#if screen === "accounts" || screen === "account" || screen === "allAccounts"}
+        {@render domainScope()}
+      {/if}
       {#if selected && ((domainHeader && screen !== "limits") || screen === "queue" || screen === "contacts")}<DomainHeader {act} domain={selected} description={(selectedSummary ?? scopeDomains.find(domain => domain.id === selected?.id))?.description}
           action={screen === "contacts" ? addContactButton : undefined}
           createAccount={screen === "accounts" || screen === "account" ? () => go("account") : undefined}
