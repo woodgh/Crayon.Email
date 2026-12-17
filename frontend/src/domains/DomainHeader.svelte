@@ -6,16 +6,14 @@
   import DesignDialog from "../design/DesignDialog.svelte";
   import { api } from "../services/api";
   import { copyText } from "../services/clipboard";
-  import DomainFavicon from "./DomainFavicon.svelte";
   import type { Domain } from "../services/domain-directory";
-  let { domain, description, t, disabled = false, act, createAccount, action }: {
+  let { domain, t, disabled = false, act, createAccount, action }: {
     domain: Domain;
-    description?: string;
     t: (key: string) => string;
     disabled?: boolean;
     act: (fn: () => Promise<void>) => Promise<void>;
     action?: Snippet;
-    createAccount?: () => void;
+    createAccount: () => void;
   } = $props();
   let inviteDialog: DesignDialog;
   let inviteLink = $state("");
@@ -33,22 +31,13 @@
 
 <div class="DomainHeader">
   <div class="hero">
-    {#if !createAccount}
-      <span class="mark"><DomainFavicon name={domain.name} domainId={domain.id} large /></span>
-      <div class="title">
-        <strong>{domain.name}</strong>
-        <span>{description ?? ""}</span>
-      </div>
-    {/if}
     {@render action?.()}
-    {#if createAccount}
       <div class="account-actions">
         <ButtonGroup label={t("accounts")}>
           <Button icon="plus" variant="secondary" size="small" {disabled} onclick={createAccount}>{t("create")}</Button>
           <Button icon="link" variant="secondary" size="small" {disabled} onclick={() => act(invite)}>{t("invite")}</Button>
         </ButtonGroup>
       </div>
-    {/if}
   </div>
 </div>
 
@@ -93,28 +82,5 @@
     align-items: center;
     gap: var(--space-lg);
     min-width: 0;
-  }
-  .mark {
-    display: grid;
-    flex: none;
-    place-items: center;
-    width: var(--space-xxxl);
-    height: var(--space-xxxl);
-    overflow: hidden;
-    border-radius: var(--radius-lg);
-    color: var(--color-brand-accent);
-  }
-  .title {
-    flex: 1;
-    display: grid;
-    gap: var(--space-xs);
-    min-width: 0;
-  }
-  .title span {
-    min-block-size: var(--text-caption-line);
-    overflow-wrap: anywhere;
-    color: var(--color-text-secondary);
-    font-size: var(--text-caption-size);
-    line-height: var(--text-caption-line);
   }
 </style>

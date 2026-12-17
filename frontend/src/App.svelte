@@ -1082,10 +1082,10 @@
       {#if screen === "allAccounts"}
         {@render accountDomainPicker()}
       {/if}
-      {#if selected && ((domainHeader && screen !== "limits") || screen === "queue")}<DomainHeader {act} domain={selected} description={(selectedSummary ?? scopeDomains.find(domain => domain.id === selected?.id))?.description}
-          action={screen === "accounts" || screen === "account" ? accountDomainPicker : undefined}
-          createAccount={screen === "accounts" || screen === "account" ? () => go("account") : undefined}
-          {t} disabled={busy}/>{/if}
+      {#if selected && (screen === "accounts" || screen === "account")}
+        <DomainHeader {act} domain={selected} action={accountDomainPicker}
+          createAccount={() => go("account")} {t} disabled={busy}/>
+      {/if}
       {#snippet credentialForm()}
       <form
         onsubmit={(e) => {
