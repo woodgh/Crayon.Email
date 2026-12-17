@@ -257,7 +257,7 @@
   .more {
     display:flex;
     align-items:center;
-    justify-content:center;
+    justify-content:flex-end;
     gap:var(--space-sm);
     padding: var(--space-md) var(--space-xl);
     border-top: var(--size-border) solid var(--color-divider);
@@ -271,6 +271,8 @@
   .inline > :global(:first-child) {
     flex: 1 1 calc(var(--space-xxxl) * 4);
   }
+  .inline > :global(button), .row > :global(button) { margin-inline-start: auto; }
+  .actions { justify-content: flex-end; }
   .list {
     display: grid;
   }

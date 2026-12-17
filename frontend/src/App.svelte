@@ -65,7 +65,6 @@
   import AdminMailbox, { adminFolders } from "./mailbox/AdminMailbox.svelte";
   import Mailbox from "./mailbox/Mailbox.svelte";
   import { onMount, tick } from "svelte";
-  import ButtonGroup from "./design/DesignButtonGroup.svelte";
   import Button from "./design/DesignButton.svelte";
   import Field from "./design/DesignTextField.svelte";
   import Password from "./design/DesignPasswordField.svelte";
@@ -879,7 +878,7 @@
       go("preferences");
     }
   }
-  const full = $derived(domainHeader || ["mailbox", "contacts", "overview", "domains", "queue", "audit", "appearance", "language", "security", "serverRules", "senderRules", "users", "storage", "applications", "system"].includes(screen));
+  const full = $derived(screen === "preferences" || screen === "allAccounts" || domainHeader || ["mailbox", "contacts", "overview", "domains", "queue", "audit", "appearance", "language", "security", "serverRules", "senderRules", "users", "storage", "applications", "system"].includes(screen));
 </script>
 
 <DesignMessageHost {t}/>
@@ -951,12 +950,12 @@
     change={(v) => act(() => language(v))}
   />
 {/snippet}
-{#snippet domainScope()}
+{#snippet domainScope(variant: "quiet" | "field" = "quiet")}
   {#if addsDomains && scopeDomainsLoaded && !scopeDomains.length && !selected}
     <Button variant="plain" fieldStyle width="fill" icon="plus" disabled={busy || composing} onclick={() => (wizard = true)}>{t("addDomain")}</Button>
   {:else if scopeDomains.length}
     <DomainDropdown
-      variant="quiet"
+      {variant}
       options={[{ value: "", name: t("allDomains"), dividerAfter: true }, ...scopeDomains.map(d => ({ value: String(d.id), name: d.name }))]}
       displayValue={selected && String(selected.id) === scopeValue ? selected.name : undefined}
       selected={scopeValue}
@@ -1077,17 +1076,10 @@
   {#snippet page()}
   <main class="single" class:mail-page={screen === "mailbox" && !settingsMode} class:domains-page={screen === "domains"} class:landing-page={screen === "landing" || screen === "legal"} class:auth-page={screen === "login" || screen === "signup" || screen === "invite"}>
     <article aria-busy={busy} class:wide class:full>
-      {#snippet addContactButton()}
-        <ButtonGroup label={t("contacts")}>
-          <Button variant="secondary" size="small" icon="accounts" iconOnCompact showDesktopIcon label={t("addContactGroup")} onclick={() => contactsPage?.openAdd("group")}>{t("addContactGroup")}</Button>
-          <Button variant="secondary" size="small" icon="mailbox" iconOnCompact showDesktopIcon label={t("addContactEmail")} onclick={() => contactsPage?.openAdd()}>{t("addContactEmail")}</Button>
-        </ButtonGroup>
-      {/snippet}
       {#if screen === "accounts" || screen === "account" || screen === "allAccounts"}
-        {@render domainScope()}
+        {@render domainScope("field")}
       {/if}
-      {#if selected && ((domainHeader && screen !== "limits") || screen === "queue" || screen === "contacts")}<DomainHeader {act} domain={selected} description={(selectedSummary ?? scopeDomains.find(domain => domain.id === selected?.id))?.description}
-          action={screen === "contacts" ? addContactButton : undefined}
+      {#if selected && ((domainHeader && screen !== "limits") || screen === "queue")}<DomainHeader {act} domain={selected} description={(selectedSummary ?? scopeDomains.find(domain => domain.id === selected?.id))?.description}
           createAccount={screen === "accounts" || screen === "account" ? () => go("account") : undefined}
           {t} disabled={busy}/>{/if}
       {#snippet credentialForm()}
@@ -1335,7 +1327,6 @@
         <Overview {t} {lang} expired={()=>{roles=null;go("login")}}/>
       {:else if screen==="contacts" && roles}
         <PageTitle icon="contacts" title={contactTree.find(item => item.id === "contacts:" + activeGroup)?.text ?? t("contacts")}/>
-        {#if !selected}<div class="contact-actions">{@render addContactButton()}</div>{/if}
         {#key JSON.stringify([contactScope, activeGroup])}<Contacts bind:this={contactsPage} {t} scope={contactScope} {activeGroup} contacts={contactRows} loadFailed={contactLoadFailed} saved={(scope, rows) => { if (scope === contactScope) { contactRows = rows; contactLoadFailed = false; } }}/>{/key}
       {:else if screen==="backups" && roles}
         <PageTitle icon="backups" title={t("backups")}/>
@@ -1442,7 +1433,6 @@
 {/if}
 
 <style>
-  .contact-actions { display: flex; justify-content: flex-end; }
   .contact-sidebar { margin-block-start: var(--space-md); }
   /* 위 막대: 왼쪽 앱 이름, 가운데 메일 검색, 오른쪽 설정과 계정. 사이드바와 본문 위를 가로지른다. */
   .shell.framed { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
