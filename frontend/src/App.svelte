@@ -606,7 +606,7 @@
   const customer = $derived(!!roles?.tenant && !roles.server_admin);
   const moreIds = ["mailbox", "contacts", "spam", "queue", "audit"] as const;
   const navItems = $derived(
-    ((roles?.server_admin ? ["overview", "domainOverview", "accounts", "dns", "mailbox", "contacts", "spam", "queue", "audit", "users", "storage", "applications", "system"]
+    ((roles?.server_admin ? ["overview", "accounts", "dns", "mailbox", "contacts", "spam", "queue", "audit", "users", "storage", "applications", "system"]
       : customer ? ["overview", "forward", "connect", "accounts", "more"]
       : roles?.tenant || roles?.domain_admin ? ["overview", "domainOverview", "accounts", "mailbox", "contacts", "spam", "queue", "audit"]
       : roles ? ["overview", "mailbox", "contacts", "spam", "queue", "audit"] : []) as (Section | "domainOverview" | "accounts" | "dns" | "limits" | "mailbox" | "connect" | "more" | "forward")[])
