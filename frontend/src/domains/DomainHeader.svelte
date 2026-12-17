@@ -33,11 +33,13 @@
 
 <div class="DomainHeader">
   <div class="hero">
-    <span class="mark"><DomainFavicon name={domain.name} domainId={domain.id} large /></span>
-    <div class="title">
-      <strong>{domain.name}</strong>
-      <span>{description ?? ""}</span>
-    </div>
+    {#if !createAccount}
+      <span class="mark"><DomainFavicon name={domain.name} domainId={domain.id} large /></span>
+      <div class="title">
+        <strong>{domain.name}</strong>
+        <span>{description ?? ""}</span>
+      </div>
+    {/if}
     {@render action?.()}
     {#if createAccount}
       <div class="account-actions">
@@ -78,8 +80,8 @@
 
   @media (max-width: 600px) {
     .hero { flex-wrap: wrap; }
-    .account-actions { margin-inline-start: auto; }
   }
+  .account-actions { margin-inline-start: auto; }
   .DomainHeader {
     display: grid;
     gap: var(--space-lg);
