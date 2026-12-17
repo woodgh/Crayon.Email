@@ -1,5 +1,5 @@
 {
-  "domainRegisteredForConnection": "{domain} 已注册。您可以现在或稍后检查邮件连接。",
+  "domainRegisteredForConnection": "已注册 {domain}。请前往设置检查域名连接。",
   "iconHome": "家",
   "iconBriefcase": "公文包",
   "iconStar": "星形",

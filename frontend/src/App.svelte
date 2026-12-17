@@ -3,6 +3,7 @@
   import { MediaQuery } from "svelte/reactivity";
   import DesignMessageHost from "./design/DesignMessageHost.svelte";
   import DesignMessage from "./design/DesignMessage.svelte";
+  import { notify } from "./design/messages";
   import Subscription from "./pages/Subscription.svelte";
   import Landing from "./pages/Landing.svelte";
   import LegalPage from "./pages/LegalPage.svelte";
@@ -1389,27 +1390,22 @@
 </div>
 
 {#if wizard && addsDomains}
-  <DomainWizard ownedDomains={scopeDomains} login={roles?.login ?? ""} serverAdmin={!!roles?.server_admin} {t} initialLogin={scopeDomainsLoaded && !scopeDomains.length && !roles?.has_mailbox ? roles?.login : undefined} close={(domain, next) => {
+  <DomainWizard ownedDomains={scopeDomains} login={roles?.login ?? ""} serverAdmin={!!roles?.server_admin} {t} initialLogin={scopeDomainsLoaded && !scopeDomains.length && !roles?.has_mailbox ? roles?.login : undefined} close={(domain, destination) => {
       wizard = false;
       if (!domain) {
-        if (next === "mailbox") void openPersonalMailbox();
-        return;
-      }
-      if (next) {
-        selected = domain;
-        mailDomain = String(domain.id);
-        void act(async () => {
-          roles = await api("session");
-          // 받기가 연결되면 기본은 받은 메일을 쓰던 메일함으로 보낼 곳을 정하는 화면이다.
-          go(next === "forward" && roles?.has_mailbox ? "forward" : "mailbox");
-        });
+        if (destination === "mailbox") void openPersonalMailbox();
         return;
       }
       selected = domain;
-      if (screen === "mailbox" && domainMail) mailDomain = String(domain.id);
+      mailDomain = String(domain.id);
       void act(async () => {
         roles = await api("session");
-        await openDomainDetail(domain);
+        await loadDomains();
+        while (next !== null && !domains.some(item => item.id === domain.id)) await loadDomains(true);
+        selected = domains.find(item => item.id === domain.id) ?? domain;
+        mailInitial = "Inbox";
+        go("mailbox");
+        notify(t("domainRegisteredForConnection").replace("{domain}", domain.name), false);
       });
     }}/>
 {/if}

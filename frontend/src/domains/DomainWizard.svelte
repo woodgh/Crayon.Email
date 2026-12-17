@@ -11,7 +11,6 @@
   import type { Domain } from "../services/domain-directory";
   import Button from "../design/DesignButton.svelte";
   import DomainNameField from "./DomainNameField.svelte";
-  import ConnectSteps from "./ConnectSteps.svelte";
   import CrayonMark from "../design/Widgets/CrayonMark.svelte";
   import StepTrail from "../design/Widgets/StepTrail.svelte";
   import Field from "../design/DesignTextField.svelte";
@@ -26,21 +25,17 @@
     ownedDomains?: Domain[];
     initialLogin?: string;
     t: (key: string) => string;
-    /** 창을 닫는다. 받기 연결을 마치고 닫으면 openMailbox가 true다. */
-    /** next: 받기가 확인된 뒤 고른 다음 화면(받은 메일 전달 설정, 또는 웹메일). */
-    close: (domain?: Domain, next?: "forward" | "mailbox") => void;
+    close: (domain?: Domain, next?: "mailbox") => void;
   } = $props();
   let dialog: HTMLDialogElement;
   let step = $state(0), busy = $state(false), error = $state("");
   let name = $state(""), description = $state("");
   let local = $state(""), password = $state("");
-  /** 등록을 마친 도메인. 있으면 마지막 단계(메일 받기 연결)를 보여 준다. */
-  let created = $state<Domain | null>(null), received = $state(false);
   const canonical = $derived(name.trim().toLowerCase().replace(/\.$/, ""));
   const matchingLogin = $derived(!!initialLogin && initialLogin.split("@")[1] === canonical);
-  const titles = $derived(matchingLogin ? ["domainStep", "connectStepTitle"] : ["domainStep", "accountStep", "connectStepTitle"]);
-  const connectStep = $derived(titles.length - 1);
-  const incomplete = $derived(step === 0 ? !canonical : step === connectStep ? false : !local.trim() || [...password].length < minPasswordLength);
+  const titles = $derived(matchingLogin ? ["domainStep"] : ["domainStep", "accountStep"]);
+  const lastStep = $derived(titles.length - 1);
+  const incomplete = $derived(step === 0 ? !canonical : !local.trim() || [...password].length < minPasswordLength);
 
   onMount(() => {
     if (initialLogin) name = initialLogin.split("@")[1] ?? "";
@@ -66,14 +61,12 @@
   async function advance() {
     if (busy || incomplete) return;
     error = "";
-    if (created) { close(created, received ? "forward" : undefined); return; }
     const existing = ownedDomains.find(domain => domain.name === canonical);
     if (existing) {
-      created = existing;
-      step = connectStep;
+      close(existing);
       return;
     }
-    if (step < connectStep - 1) {
+    if (step < lastStep) {
       step++;
       return;
     }
@@ -85,9 +78,8 @@
         dns: { hostname: "mail.crayon.email" },
         account: matchingLogin ? undefined : { local: local.trim(), password },
       });
-      created = { id, name: canonical, active: true };
       try { sessionStorage.removeItem(claimKey()); } catch { /* Storage may be disabled. */ }
-      step = connectStep;
+      close({ id, name: canonical, active: true });
     } catch (e) {
       error = e instanceof ApiError ? e.code : "network";
       if (error === "domainClaimTaken" || error === "domainClaimRequired") {
@@ -103,19 +95,16 @@
 </script>
 
 <dialog class="wizard-dialog page" bind:this={dialog} aria-labelledby="wizard-heading"
-  oncancel={event => { event.preventDefault(); if (!busy) close(created ?? undefined); }}>
+  oncancel={event => { event.preventDefault(); if (!busy) close(); }}>
   <header>
     <CrayonMark name="" />
     <StepTrail steps={titles.map(title => t(title))} current={step} label={t("domainStep")}/>
-    <Button size="small" variant="plain" icon="close" label={t("closeMenu")} disabled={busy} onclick={() => close(created ?? undefined)}/>
+    <Button size="small" variant="plain" icon="close" label={t("closeMenu")} disabled={busy} onclick={() => close()}/>
   </header>
   <div class="wizard dialog-body">
     <h2 id="wizard-heading">{t(titles[step])}</h2>
     <form onsubmit={event => { event.preventDefault(); void advance(); }}>
-      {#if created}
-        <p role="status">{t("domainRegisteredForConnection").replace("{domain}", created.name)}</p>
-        <ConnectSteps name={created.name} domain={created.id} {t} bind:received/>
-      {:else if step === 0}
+      {#if step === 0}
         <DomainNameField label={t("domainName")} bind:value={name}/>
         {#if !serverAdmin && claimNeeded}<DomainClaim domain={canonical} {t} bind:secret={claimSecret}/>{/if}
         <Field label={t("domainDescription")} bind:value={description} required={false}/>
@@ -132,14 +121,9 @@
     {:else if error}<DesignMessage error text={t(error)}/>{/if}
   </div>
   <footer>
-    {#if created}
-      {#if received}<Button variant="secondary" onclick={() => close(created!, "mailbox")}>{t("connectOpenMailbox")}</Button>{/if}
-      <Button variant={received ? "primary" : "secondary"} onclick={advance}>{t(received ? "connectSetForward" : "connectLater")}</Button>
-    {:else}
       {#if claimNeeded}<Button variant="secondary" disabled={busy} onclick={deferClaim}>{t("connectLater")}</Button>{/if}
       <Button variant="secondary" disabled={busy || step === 0} onclick={() => { step--; error = ""; }}>{t("back")}</Button>
-      <Button disabled={busy || incomplete} onclick={advance}>{t(step === connectStep - 1 ? "connectRegister" : "queueNextShort")}</Button>
-    {/if}
+      <Button disabled={busy || incomplete} onclick={advance}>{t(step === lastStep ? "domainStep" : "queueNextShort")}</Button>
   </footer>
 </dialog>
 <style>

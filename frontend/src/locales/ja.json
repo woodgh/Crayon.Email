@@ -1,5 +1,5 @@
 {
-  "domainRegisteredForConnection": "{domain} は登録済みです。メール接続は今すぐ、または後で確認できます。",
+  "domainRegisteredForConnection": "{domain} を登録しました。設定でドメインの接続を確認してください。",
   "iconHome": "家",
   "iconBriefcase": "かばん",
   "iconStar": "星",
