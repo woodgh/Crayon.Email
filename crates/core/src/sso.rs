@@ -27,17 +27,18 @@ pub struct SsoProvider {
     pub client_id: String,
     pub client_secret: String,
 }
-/// Normalizes an issuer URL: `https://` only, no query or fragment, no trailing slash.
+fn provider_brand(issuer: &str) -> Option<&'static str> {
+    match issuer {
+        "https://accounts.google.com" => Some("google"),
+        "https://appleid.apple.com" => Some("apple"),
+        "https://github.com" => Some("github"),
+        _ => None,
+    }
+}
+
 pub fn normalize_issuer(issuer: &str) -> Result<String> {
     let issuer = issuer.trim().trim_end_matches('/');
-    let rest = issuer.strip_prefix("https://").ok_or(Error::Invalid)?;
-    if rest.is_empty()
-        || issuer.len() > 512
-        || issuer.contains(['?', '#', ' '])
-        || issuer.chars().any(char::is_control)
-    {
-        return Err(Error::Invalid);
-    }
+    provider_brand(issuer).ok_or(Error::Invalid)?;
     Ok(issuer.to_owned())
 }
 fn text(value: &str, max: usize) -> Result<String> {
@@ -55,15 +56,9 @@ impl<S: Store> MailCore<S> {
             Ok(db
                 .sso_providers()?
                 .into_iter()
-                .map(|p| SsoChoice {
-                    id: p.id,
-                    name: p.name,
-                    brand: match p.issuer.as_str() {
-                        "https://accounts.google.com" => Some("google"),
-                        "https://appleid.apple.com" => Some("apple"),
-                        "https://github.com" => Some("github"),
-                        _ => None,
-                    },
+                .filter_map(|p| {
+                    let brand = provider_brand(&p.issuer)?;
+                    Some(SsoChoice { id: p.id, name: p.name, brand: Some(brand) })
                 })
                 .collect())
         })
@@ -73,7 +68,7 @@ impl<S: Store> MailCore<S> {
         self.0.transaction(move |db| {
             db.sso_providers()?
                 .into_iter()
-                .find(|p| p.id == id)
+                .find(|p| p.id == id && provider_brand(&p.issuer).is_some())
                 .ok_or(Error::Missing)
         })
     }
@@ -83,6 +78,7 @@ impl<S: Store> MailCore<S> {
             Ok(db
                 .sso_providers()?
                 .into_iter()
+                .filter(|p| provider_brand(&p.issuer).is_some())
                 .map(|p| SsoProviderView {
                     id: p.id,
                     name: p.name,

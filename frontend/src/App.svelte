@@ -1280,7 +1280,6 @@
           <SsoSettings service="Google" {t} {busy} {act}/>
           <SsoSettings service="Apple" {t} {busy} {act}/>
           <SsoSettings service="GitHub" {t} {busy} {act}/>
-          <SsoSettings service="SSO" {t} {busy} {act}/>
         </div>
       {:else if screen==="system" && roles?.server_admin}
         <SystemStatus {t} {lang} expired={()=>{roles=null;go("login")}}/>
