@@ -16,7 +16,6 @@
   let menuOpen = $state(false);
 
   const sections = [
-    { id: "landing-connect", key: "landingNavConnect" },
     { id: "landing-forward", key: "landingNavForward" },
     { id: "landing-spec", key: "landingNavSpec" },
     { id: "landing-pricing", key: "landingNavPricing" },
@@ -38,34 +37,6 @@
     { tag: "landingSpecReceiveTag", title: "landingSpecReceiveTitle", text: "landingSpecReceiveText" },
     { tag: "landingSpecPrivateTag", title: "landingSpecPrivateTitle", text: "landingSpecPrivateText" },
     { tag: "landingSpecAppsTag", title: "landingSpecAppsTitle", text: "landingSpecAppsText" },
-  ];
-  const records = [
-    { label: "landingMockNs", done: true },
-    { label: "landingMockMx", done: true },
-    { label: "landingMockOwner", done: true },
-    { label: "landingMockDkim", done: false },
-  ];
-  const log = [
-    { time: "00:00", key: "landingLog1", tone: "" },
-    { time: "00:02", key: "landingLog2", tone: "" },
-    { time: "00:05", key: "landingLog3", tone: "" },
-    { time: "00:06", key: "landingLog4", tone: "info" },
-    { time: "00:06", key: "landingLog5", tone: "info" },
-    { time: "00:41", key: "landingLog6", tone: "ok" },
-    { time: "01:12", key: "landingLog7", tone: "ok" },
-  ];
-  // 연결 방법 두 가지. DNS 업체가 Domain Connect를 지원하면 자동, 아니면 직접 넣는다.
-  const paths = [
-    {
-      tag: "landingPathAutoTag", name: "landingPathAutoName", who: "landingPathAutoWho", recommended: true,
-      steps: ["landingPathStepRegister", "landingPathAutoStep2", "landingPathAutoStep3"],
-      note: "landingPathAutoNote",
-    },
-    {
-      tag: "landingPathManualTag", name: "landingPathManualName", who: "landingPathManualWho", recommended: false,
-      steps: ["landingPathStepRegister", "landingPathManualStep2", "landingPathManualStep3", "landingPathManualSend"],
-      note: "landingPathManualNote",
-    },
   ];
   const route = [
     { tag: "landingFromTag", title: "landingFromTitle", text: "landingFromText", relay: false },
@@ -123,9 +94,12 @@
       <p class="lead masked">{t("landingLead")}</p>
       <div class="actions masked">
         <Button variant="landingAccent" size="large" onclick={signup}>{t("landingStart")}</Button>
-        <Button variant="landingOutline" size="large" onclick={() => scrollTo("landing-connect")}>{t("landingSeeHow")}</Button>
       </div>
-      <img class="shot" src="/assets/landing-hero.png" width="2808" height="1552" alt={t("landingHeroShotAlt")} />
+      <picture>
+        <!-- Phones get a narrow mailbox capture; the wide one would shrink to unreadable size. -->
+        <source media="(max-width: 600px)" srcset="/assets/landing-hero-mobile.png" width="422" height="604" />
+        <img class="shot" src="/assets/landing-hero.png" width="2808" height="1552" alt={t("landingHeroShotAlt")} />
+      </picture>
     </div>
   </section>
 
@@ -137,61 +111,6 @@
         <span class="muted">{text(spec.text)}</span>
       </div>
     {/each}
-  </section>
-
-  <section id="landing-connect" class="band panel">
-    <div class="inner stack">
-      <div class="section-head">
-        <div class="heading">
-          <span class="mono fig">{t("landingFig1")}</span>
-          <h2>{t("landingConnectTitle1")}<br />{t("landingConnectTitle2")}</h2>
-        </div>
-        <p class="muted body">{t("landingConnectLead")}</p>
-      </div>
-
-      <div class="paths">
-        {#each paths as path}
-          <div class="path" class:recommended={path.recommended}>
-            <span class="mono label" class:accent={path.recommended}>{t(path.tag)}</span>
-            <strong>{t(path.name)}</strong>
-            <span class="muted who">{t(path.who)}</span>
-            <ol class="steps">
-              {#each path.steps as step, index}
-                <li><span class="mono step-number" aria-hidden="true">{index + 1}</span><span>{t(step)}</span></li>
-              {/each}
-            </ol>
-            {#if path.note}<span class="muted note-line">{t(path.note)}</span>{/if}
-          </div>
-        {/each}
-      </div>
-
-      <figure class="window" aria-label={t("landingMockLabel")}>
-        <div class="window-bar" aria-hidden="true">
-          <span class="dot"></span><span class="dot"></span><span class="dot"></span>
-          <span class="mono tab current">{t("landingMockTab")}</span>
-          <span class="mono tab">{t("folderInbox")}</span>
-        </div>
-        <div class="window-body" aria-hidden="true">
-          <div class="records">
-            <div class="records-head"><strong>{t("landingMockDomain")}</strong><span class="mono chip ok">{t("landingMockReady")}</span></div>
-            {#each records as record, index}
-              <div class="record">
-                <span class="mono kind">{String(index + 1).padStart(2, "0")}</span>
-                <span class="record-label">{t(record.label)}</span>
-                <span class="mono state" class:ok={record.done} class:pending={!record.done}>{t(record.done ? "landingMockDone" : "landingMockPending")}</span>
-              </div>
-            {/each}
-            <span class="fake-button">{t("landingMockApprove")}</span>
-          </div>
-          <div class="log mono">
-            {#each log as line}
-              <div><span class="time">{line.time}</span><span class={line.tone}>{t(line.key)}</span></div>
-            {/each}
-          </div>
-        </div>
-      </figure>
-
-    </div>
   </section>
 
   <div class="divider mono" aria-hidden="true">{"+ ".repeat(64)}</div>
@@ -207,7 +126,6 @@
           <li class:relay={step.relay}>
             <span class="mono label" class:accent={step.relay}>{t(step.tag)}</span>
             <strong>{t(step.title)}</strong>
-            <span class="muted">{t(step.text)}</span>
           </li>
         {/each}
       </ol>
@@ -221,7 +139,6 @@
           <span class="mono fig">{t("landingFig3")}</span>
           <h2>{t("landingPricingTitle1")}<br />{t("landingPricingTitle2")}</h2>
         </div>
-        <p class="muted body">{t("landingPricingLead")}</p>
       </div>
       <div class="compare-wrap">
         <table class="compare">
@@ -260,7 +177,6 @@
   <section class="band closing">
     <div class="inner closing-copy">
       <h2 class="closing-title">{t("landingClosingTitle")}</h2>
-      <p class="muted body">{t("landingClosingText")}</p>
       <Button variant="landingAccent" size="large" onclick={signup}>{t("landingStart")}</Button>
     </div>
   </section>
@@ -315,7 +231,6 @@
   .label { font-size: var(--text-caption-size); color: var(--color-landing-muted); }
   .label.accent, .fig { color: var(--color-landing-accent); }
   .fig { font-size: var(--text-body-size); }
-  .body { font-size: var(--text-callout-size); line-height: 1.65; max-width: 40ch; }
 
   .notice {
     display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--space-sm);
@@ -397,54 +312,6 @@
     font-weight: var(--text-landing-section-weight); letter-spacing: -0.02em;
   }
 
-  .window { margin: 0; border: 1px solid var(--color-landing-line); border-radius: var(--radius-xxxl); overflow: hidden; background: var(--color-landing-ground); }
-  .window-bar { display: flex; align-items: center; gap: var(--space-sm); padding: var(--space-md) var(--space-lg); border-bottom: 1px solid var(--color-landing-line); background: var(--color-landing-panel); }
-  .dot { width: var(--space-md); height: var(--space-md); border-radius: var(--radius-full); background: var(--color-landing-glyph); }
-  .tab { padding: var(--space-xs) var(--space-md); font-size: var(--text-caption-size); color: var(--color-landing-muted); border-radius: var(--radius-sm); }
-  .tab.current { margin-inline-start: var(--space-lg); color: var(--color-landing-ink); background: var(--color-landing-ground); border: 1px solid var(--color-landing-line); }
-  .window-body { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .records { display: grid; gap: var(--space-lg); align-content: start; padding: var(--space-xxl); border-inline-end: 1px solid var(--color-landing-line); }
-  .records-head { display: flex; justify-content: space-between; align-items: center; gap: var(--space-sm); font-size: var(--text-landing-lead-size); }
-  .record {
-    display: flex; align-items: center; gap: var(--space-lg); padding: var(--space-lg);
-    background: var(--color-landing-panel); border: 1px solid var(--color-landing-line); border-radius: var(--radius-md);
-    font-size: var(--text-body-size);
-  }
-  .kind { width: var(--space-xxxl); font-size: var(--text-caption-size); color: var(--color-landing-muted); }
-  .record-label { flex: 1; min-width: 0; }
-  .state { font-size: var(--text-caption-size); }
-  .state.ok { color: var(--color-landing-ok); }
-  .state.pending { color: var(--color-landing-accent); }
-  .chip {
-    padding: 0 var(--space-md); border: 1px solid var(--color-landing-muted); border-radius: var(--radius-full);
-    font-size: var(--text-caption-size); line-height: var(--text-caption-line); color: var(--color-landing-muted); white-space: nowrap;
-  }
-  .chip.ok { border-color: var(--color-landing-ok-soft); background: var(--color-landing-ok-soft); color: var(--color-landing-ok); }
-  .fake-button {
-    justify-self: start; padding: var(--space-md) var(--space-xl); border-radius: var(--radius-sm);
-    background: var(--color-landing-accent); color: var(--color-on-landing-accent); font-size: var(--text-body-size); font-weight: var(--text-body-bold-weight);
-  }
-  .log { padding: var(--space-xxl); background: var(--color-landing-code); color: var(--color-on-landing-code); font-size: var(--text-body-size); line-height: 2; }
-  .log div { display: flex; gap: var(--space-lg); }
-  .log .time { flex: none; color: var(--color-landing-code-muted); }
-  .log .info { color: var(--color-landing-code-info); }
-  .log .ok { color: var(--color-landing-code-ok); }
-
-  .paths { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-xl); }
-  .path {
-    display: grid; gap: var(--space-md); align-content: start; padding: var(--space-xxl);
-    border: 1px solid var(--color-landing-line); border-radius: var(--radius-xxxl); background: var(--color-landing-ground);
-  }
-  .path.recommended { border-color: var(--color-landing-accent); }
-  .path strong { font-size: var(--text-landing-card-size); line-height: var(--text-landing-card-line); }
-  .who { font-size: var(--text-body-size); }
-  .steps { display: grid; gap: var(--space-sm); margin: var(--space-sm) 0 0; padding: 0; list-style: none; font-size: var(--text-body-size); }
-  .steps li { display: flex; align-items: baseline; gap: var(--space-md); }
-  .step-number {
-    flex: none; display: inline-grid; place-items: center; width: var(--space-xl); height: var(--space-xl);
-    border: 1px solid var(--color-landing-muted); border-radius: var(--radius-full); font-size: var(--text-caption-size); color: var(--color-landing-muted);
-  }
-  .note-line, .route .muted { font-size: var(--text-body-size); line-height: 1.6; }
 
   .divider {
     padding-block: var(--space-md); border-top: 1px solid var(--color-landing-line); text-align: center;
@@ -493,8 +360,7 @@
     .links { display: none; }
     .wide-only { display: none; }
     .compact-only { display: inline-flex; }
-    .window-body, .paths, .route, .specs { grid-template-columns: minmax(0, 1fr); }
-    .records { border-inline-end: 0; border-bottom: 1px solid var(--color-landing-line); }
+    .route, .specs { grid-template-columns: minmax(0, 1fr); }
     .route li + li { border-inline-start: 0; border-top: 1px solid var(--color-landing-line); }
     .spec, .spec + .spec { padding: var(--space-xl) 0; border-inline-start: 0; }
     .spec + .spec { border-top: 1px solid var(--color-landing-line); }
@@ -515,15 +381,13 @@
     .closing-title { font-size: var(--text-landing-closing-compact-size); line-height: var(--text-landing-closing-compact-line); }
     .closing-copy :global(.DesignButton) { width: 100%; }
     .stack { gap: var(--space-xxl); }
-    .records, .log, .path, .route li { padding: var(--space-lg); }
+    .route li { padding: var(--space-lg); }
     .compare th, .compare td { padding: var(--space-md) var(--space-sm); font-size: var(--text-body-size); }
     .feature-col { width: 36%; }
     .compare .price { flex-direction: column; align-items: center; gap: 0; }
     .compare .price strong { font-size: var(--text-landing-card-size); line-height: var(--text-landing-card-line); }
     .compare tbody th { padding-inline-start: var(--space-lg); }
     .price strong { font-size: var(--text-landing-section-compact-size); line-height: var(--text-landing-section-compact-line); }
-    .record { gap: var(--space-md); padding: var(--space-md); }
-    .tab:not(.current) { display: none; }
     .columns { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .wordmark { font-size: var(--text-landing-wordmark-compact-size); line-height: var(--text-landing-wordmark-compact-line); }
   }

@@ -49,6 +49,34 @@ pub(super) fn valid_bucket(bucket: &str) -> bool {
 }
 
 impl Target {
+    fn credential(&self) -> &str {
+        match self {
+            Target::Postgres { credential, .. } | Target::D1 { credential, .. } => credential,
+        }
+    }
+
+    /// A blank token means "keep the saved one". It is reused only for the same provider and
+    /// target, so the stored token never has to be sent back to the browser.
+    fn reuse_saved(&mut self, saved: Option<&str>) {
+        let Some(saved) = saved.and_then(|value| serde_json::from_str::<Value>(value).ok()) else {
+            return;
+        };
+        let same = match &*self {
+            Target::Postgres { project, .. } => saved["provider"] == "postgres" && saved["project"] == project.as_str(),
+            Target::D1 { account, database, bucket, .. } => {
+                saved["provider"] == "d1"
+                    && saved["account"].as_str().is_some_and(|value| value.eq_ignore_ascii_case(account))
+                    && saved["database"].as_str().is_some_and(|value| value.eq_ignore_ascii_case(database))
+                    && saved["bucket"] == bucket.as_str()
+            }
+        };
+        if let (true, Some(stored)) = (same, saved["credential"].as_str()) {
+            match self {
+                Target::Postgres { credential, .. } | Target::D1 { credential, .. } => *credential = stored.to_owned(),
+            }
+        }
+    }
+
     fn request(&self, sql: &str) -> Result<Request<Body>, ApiError> {
         let invalid = || ApiError(StatusCode::BAD_REQUEST, "dbInvalidInput");
         let (url, credential, query) = match self {
@@ -114,6 +142,12 @@ async fn check<S: Store>(
     })
     .await?;
     let mut target = payload(data)?;
+    if target.credential().trim().is_empty() {
+        let session = token(&headers)?;
+        let reader = core.clone();
+        let saved = work(move || Ok(reader.prepared_storage(&session)?)).await?;
+        target.reuse_saved(saved.as_deref());
+    }
     if let Target::D1 {
         account,
         database,
@@ -170,12 +204,16 @@ async fn prepared<S: Store>(
 ) -> Api<Json<Option<Value>>> {
     let session = token(&headers)?;
     let stored = work(move || Ok(core.prepared_storage(&session)?)).await?;
-    Ok(Json(
-        stored
-            .map(|value| serde_json::from_str(&value))
-            .transpose()
-            .map_err(|_| failed())?,
-    ))
+    let mut descriptor: Option<Value> = stored
+        .map(|value| serde_json::from_str(&value))
+        .transpose()
+        .map_err(|_| failed())?;
+    // The browser learns only that a token is saved, never the token itself.
+    if let Some(Value::Object(fields)) = descriptor.as_mut() {
+        let saved = fields.remove("credential").and_then(|value| value.as_str().map(|token| !token.is_empty())).unwrap_or(false);
+        fields.insert("saved".into(), Value::Bool(saved));
+    }
+    Ok(Json(descriptor))
 }
 
 #[derive(Deserialize)]
@@ -323,4 +361,33 @@ pub(super) fn routes<S: Store>() -> Router<MailCore<S>> {
         .route("/api/system/storage/migrate/metadata", post(stage_metadata::<S>))
         .route("/api/system/storage/migrate", post(migrate::<S>))
         .route("/api/system/storage/initialize", post(check::<S>))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn d1(bucket: &str) -> Target {
+        Target::D1 {
+            account: "A".repeat(32),
+            database: "0123abcd-0000-0000-0000-000000000000".into(),
+            bucket: bucket.into(),
+            credential: String::new(),
+        }
+    }
+
+    #[test]
+    fn a_blank_token_reuses_the_saved_one_only_for_the_same_target() {
+        let saved = json!({"provider":"d1","account":"a".repeat(32),"database":"0123abcd-0000-0000-0000-000000000000",
+            "bucket":"mail","credential":"secret"}).to_string();
+        let mut same = d1("mail");
+        same.reuse_saved(Some(&saved));
+        assert_eq!(same.credential(), "secret");
+        let mut other_bucket = d1("other");
+        other_bucket.reuse_saved(Some(&saved));
+        assert_eq!(other_bucket.credential(), "");
+        let mut postgres = Target::Postgres { project: "abc".into(), credential: String::new() };
+        postgres.reuse_saved(Some(&saved));
+        assert_eq!(postgres.credential(), "");
+    }
 }

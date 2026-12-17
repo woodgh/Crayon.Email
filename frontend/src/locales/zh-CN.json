@@ -1171,5 +1171,8 @@
   "landingMockMx": "设置收信位置",
   "landingSpecPrivateTag": "02 · 隐私",
   "landingSpecPrivateTitle": "邮件只有您能看",
-  "landingSpecPrivateText": "我们不会翻看您的邮件，也不会卖给任何人。"
+  "landingSpecPrivateText": "我们不会翻看您的邮件，也不会卖给任何人。",
+  "storageTokenSaved": "将继续使用已保存的令牌。要更换请输入新令牌。",
+  "domainClaimTaken": "其他用户已先注册此域名，但尚未验证。如果您是域名所有者，请添加下方的 TXT 记录后重新注册。对方的注册将被移除。",
+  "domain_unverified": "域名所有权尚未验证。请在“连接域名”中设置 MX 和 TXT 记录，验证通过后即可收发邮件。"
 }

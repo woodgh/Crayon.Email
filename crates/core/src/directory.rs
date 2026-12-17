@@ -92,10 +92,10 @@ pub(super) fn validate(after: Id, limit: u16) -> Result<()> {
 
 impl<S: Store> MailCore<S> {
     pub fn sign_up(&self, login: &str, password: &str) -> Result<Id> {
-        self.sign_up_with_domain(login, password, None)
+        self.sign_up_with_domain(login, password, None, false)
     }
 
-    pub fn sign_up_with_domain(&self, login: &str, password: &str, domain: Option<&str>) -> Result<Id> {
+    pub fn sign_up_with_domain(&self, login: &str, password: &str, domain: Option<&str>, proven: bool) -> Result<Id> {
         if password.chars().count() < SIGNUP_PASSWORD_MIN {
             return Err(Error::Invalid);
         }
@@ -115,7 +115,7 @@ impl<S: Store> MailCore<S> {
             let tenant = db.create_tenant(&login, &verifier)?;
             db.record_change(tenant, AdminChange::TenantCreated(login))?;
             if let Some(name) = domain {
-                let id = db.domain(&name, 0, "")?;
+                let id = super::create_claimed_domain(db, tenant, &name, 0, "", proven)?;
                 db.register_domain_owner(tenant, id, true)?;
                 db.record_change(tenant, AdminChange::DomainCreated(id))?;
                 super::attach_matching_mailbox(db, tenant, id, &name)?.ok_or(Error::Conflict)?;

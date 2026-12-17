@@ -1535,6 +1535,7 @@ impl Records for Db<'_> {
                     [lease.domain],
                 )
                 .db()?;
+            self.set_domain_pending(lease.domain, false)?;
         }
         self.0
             .query_row(
@@ -1925,6 +1926,9 @@ impl Records for Db<'_> {
     }
     fn local_inbox(&self, address: &str, purpose: rmail_core::InboxLookup) -> Result<Id> {
         let (local, domain) = address.rsplit_once('@').ok_or(Error::Missing)?;
+        if self.domain_state(domain)?.is_some_and(|(_, pending)| pending) {
+            return Err(Error::DomainUnverified);
+        }
         self.0
             .query_row(
                 "SELECT m.id FROM domains d
@@ -1943,13 +1947,23 @@ impl Records for Db<'_> {
             .db()
     }
     fn hosted_domain(&self, domain: &str) -> Result<bool> {
+        // A pending name is not ours yet: mail for it leaves through its real MX.
         self.0
             .query_row(
-                "SELECT EXISTS(SELECT 1 FROM domains WHERE name=?)",
+                "SELECT EXISTS(SELECT 1 FROM domains WHERE name=? AND NOT pending)",
                 [domain],
                 |row| row.get(0),
             )
             .db()
+    }
+    fn domain_state(&self, name: &str) -> Result<Option<(Id, bool)>> {
+        self.0
+            .query_row("SELECT id, pending FROM domains WHERE name=?", [name], |row| Ok((row.get(0)?, row.get(1)?)))
+            .optional()
+            .db()
+    }
+    fn set_domain_pending(&self, domain: Id, pending: bool) -> Result<()> {
+        self.0.execute("UPDATE domains SET pending=? WHERE id=?", params![pending, domain]).db().map(|_| ())
     }
 
     fn queue_policy(&self) -> Result<QueuePolicy> {

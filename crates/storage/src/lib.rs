@@ -724,6 +724,9 @@ impl LocalStore {
             if version < 79 && !tx.query_row("SELECT EXISTS(SELECT 1 FROM pragma_table_info('domain_dns') WHERE name='rsa_public')", [], |row| row.get::<_, bool>(0))? {
                 tx.execute_batch(include_str!("../../../migrations/0079_rsa_dkim.sql"))?;
             }
+            if version < 80 && !tx.query_row("SELECT EXISTS(SELECT 1 FROM pragma_table_info('domains') WHERE name='pending')", [], |row| row.get::<_, bool>(0))? {
+                tx.execute_batch(include_str!("../../../migrations/0080_pending_domains.sql"))?;
+            }
             tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
             tx.commit()?;
         }

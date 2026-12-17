@@ -269,11 +269,13 @@ fn verified_email(claims: &Value, pending: &Pending, client_id: &str) -> Option<
         }
     }
     let nonce_ok = claims["nonce"].as_str() == Some(&pending.nonce);
-    // Providers that report e-mail verification must say it is verified.
+    // Sign-in is matched to an account by e-mail address, so the provider must say the
+    // address is verified. A missing or unreadable claim is refused: some providers let
+    // users set any address without proving they own it.
     let email_ok = claims["email_verified"]
         .as_bool()
         .or_else(|| claims["email_verified"].as_str().map(|s| s == "true"))
-        .unwrap_or(pending.issuer != APPLE);
+        .unwrap_or(false);
     (audience_ok && fresh && issuer_ok && nonce_ok && email_ok)
         .then(|| claims["email"].as_str().map(str::to_owned))
         .flatten()
@@ -487,6 +489,18 @@ mod tests {
             bad[key] = value;
             assert_eq!(read(bad), None, "{key}");
         }
+        // A provider that leaves the claim out, or sends something unreadable, is refused.
+        for value in [None, Some(json!("yes")), Some(json!(1))] {
+            let mut unproven = good.clone();
+            match value {
+                Some(value) => unproven["email_verified"] = value,
+                None => { unproven.as_object_mut().unwrap().remove("email_verified"); }
+            }
+            assert_eq!(read(unproven), None);
+        }
+        let mut text = good.clone();
+        text["email_verified"] = json!("true");
+        assert!(read(text).is_some());
         let mut many = good.clone();
         many["aud"] = json!(["app", "other"]);
         assert_eq!(read(many.clone()), None);

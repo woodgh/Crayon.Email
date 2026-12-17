@@ -79,8 +79,10 @@ fn inspect_with(
     let Ok(_slot) = CHECKS.try_acquire() else {
         return Ok(single(SignatureStatus::Unchecked));
     };
+    // A message stuffed with signatures is not "unchecked": treating it so would let a forger
+    // turn a DMARC failure into an unchecked result on purpose.
     if count > 8 {
-        return Ok(single(SignatureStatus::Unchecked));
+        return Ok(single(SignatureStatus::PermanentError));
     }
     let Some(mut message) = AuthenticatedMessage::parse(&headers) else {
         return Ok(single(SignatureStatus::PermanentError));
@@ -91,7 +93,7 @@ fn inspect_with(
         || message.headers.len() > 1024
         || message.dkim_headers.iter().any(|h| h.header.h.len() > 128)
     {
-        return Ok(single(SignatureStatus::Unchecked));
+        return Ok(single(SignatureStatus::PermanentError));
     }
     file.seek(SeekFrom::Start(trace_length + headers.len() as u64))?;
     let mut local = Vec::new();

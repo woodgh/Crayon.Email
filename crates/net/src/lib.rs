@@ -4,15 +4,55 @@ pub use login::{
     Login, PasswordAttemptError, SignInError, password_attempt, plain_credentials, reserve_signup, reserved_signup_attempt, signup_attempt,
 };
 use std::{
+    collections::HashMap,
     future::Future,
     io::{self, Read, Write},
     net::{IpAddr, Shutdown, TcpStream},
-    sync::Arc,
+    sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
 use tokio::{io::AsyncWriteExt, net::TcpListener, sync::watch, task::JoinSet};
-const SESSION_LIMIT: usize = 32;
+const SESSION_LIMIT: usize = 128;
+// One source may hold only a few sessions, so a single host (or IPv6 /64) holding idle
+// connections cannot take every slot from other clients. Loopback is exempt for local relays.
+const SOURCE_LIMIT: usize = 8;
 const IDLE: Duration = Duration::from_secs(300);
+
+type SourceCounts = Arc<Mutex<HashMap<IpAddr, usize>>>;
+
+/// Holds one session slot for its source until dropped, including on panic or shutdown.
+struct SourceSlot(SourceCounts, Option<IpAddr>);
+impl SourceSlot {
+    fn claim(counts: &SourceCounts, peer: IpAddr) -> Option<Self> {
+        // Decide loopback before grouping, since grouping ::1 by /64 no longer reads as loopback.
+        if peer.to_canonical().is_loopback() {
+            return Some(Self(counts.clone(), None));
+        }
+        let key = login::bucket(peer);
+        let mut table = counts.lock().ok()?;
+        let held = table.entry(key).or_default();
+        if *held >= SOURCE_LIMIT {
+            return None;
+        }
+        *held += 1;
+        Some(Self(counts.clone(), Some(key)))
+    }
+}
+impl Drop for SourceSlot {
+    fn drop(&mut self) {
+        let Some(key) = self.1 else {
+            return;
+        };
+        if let Ok(mut table) = self.0.lock()
+            && let Some(held) = table.get_mut(&key)
+        {
+            *held -= 1;
+            if *held == 0 {
+                table.remove(&key);
+            }
+        }
+    }
+}
 pub async fn serve(
     listener: TcpListener,
     busy: Option<&'static [u8]>,
@@ -21,6 +61,7 @@ pub async fn serve(
 ) -> io::Result<()> {
     let handle = Arc::new(handle);
     let mut sessions = JoinSet::new();
+    let sources = SourceCounts::default();
     let (closing, _) = watch::channel(false);
     tokio::pin!(stop);
     loop {
@@ -30,16 +71,18 @@ pub async fn serve(
             Some(_) = sessions.join_next(), if !sessions.is_empty() => {},
             accepted = listener.accept() => {
                 let (mut client,peer) = accepted?;
-                if sessions.len() >= SESSION_LIMIT {
+                let slot = if sessions.len() >= SESSION_LIMIT { None } else { SourceSlot::claim(&sources, peer.ip()) };
+                let Some(slot) = slot else {
                     if let Some(reply)=busy {let _=client.write_all(reply).await;}
                     continue;
-                }
+                };
                 let socket = client.into_std()?;
                 socket.set_nonblocking(false)?;
                 let control = socket.try_clone()?;
                 let mut shutdown = closing.subscribe();
                 let handle=handle.clone();
                 sessions.spawn(async move {
+                    let _slot = slot;
                     let mut task = tokio::task::spawn_blocking(move || handle(TimedSocket::new(socket)?,peer.ip()));
                     tokio::select! {
                         _ = shutdown.changed() => { let _ = control.shutdown(Shutdown::Both); let _ = task.await; }
@@ -172,6 +215,22 @@ impl ReadTimeout {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn one_source_holds_only_a_few_sessions_and_releases_them() {
+        let counts = SourceCounts::default();
+        let peer: IpAddr = "2001:db8:5::1".parse().unwrap();
+        let neighbour: IpAddr = "2001:db8:5::ffff".parse().unwrap();
+        let held: Vec<_> = (0..SOURCE_LIMIT).map(|_| SourceSlot::claim(&counts, peer).unwrap()).collect();
+        assert!(SourceSlot::claim(&counts, neighbour).is_none(), "same /64 shares the limit");
+        assert!(SourceSlot::claim(&counts, "198.51.100.3".parse().unwrap()).is_some());
+        drop(held);
+        assert!(SourceSlot::claim(&counts, peer).is_some());
+        for local in [IpAddr::from([127, 0, 0, 1]), "::1".parse().unwrap(), "::ffff:127.0.0.1".parse().unwrap()] {
+            let held: Vec<_> = (0..SOURCE_LIMIT * 2).map(|_| SourceSlot::claim(&counts, local)).collect();
+            assert!(held.iter().all(Option::is_some), "{local}");
+        }
+    }
 
     #[tokio::test(start_paused = true)]
     async fn login_deadline_disconnects_only_pending_connections() {

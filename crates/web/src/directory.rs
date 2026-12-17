@@ -594,13 +594,12 @@ async fn domain<S: Store>(
 ) -> Api<(StatusCode, Json<Value>)> {
     let token = token(&headers)?;
     let d = payload(data)?;
-    super::domain_claim::verify_tenant(&core, &headers, &d.name, d.claim_secret.as_deref()).await?;
+    let proven = super::domain_claim::proven(&core, &headers, &d.name, d.claim_secret.as_deref()).await?;
     let dns = d.dns.map(rmail_core::DnsSettings::try_from).transpose()?;
     work(move || {
-        Ok((
-            StatusCode::CREATED,
-            Json(json!({"id":core.register_domain(&token, &d.name, d.quota, &d.description, dns, d.account.as_ref().map(|a| (a.local.as_str(), a.password.as_str())))?})),
-        ))
+        let account = d.account.as_ref().map(|a| (a.local.as_str(), a.password.as_str()));
+        let id = core.register_domain(&token, &d.name, d.quota, &d.description, dns, account, proven)?;
+        Ok((StatusCode::CREATED, Json(json!({ "id": id, "pending": !proven }))))
     })
     .await
 }

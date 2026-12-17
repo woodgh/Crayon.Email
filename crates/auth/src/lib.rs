@@ -13,6 +13,15 @@ pub fn hash_password(password: &str) -> Option<String> {
         .map(|h| h.to_string())
 }
 
+/// Spends the same password work as `verify` against a throwaway hash, so a login that
+/// does not exist answers no faster than a wrong password.
+pub fn verify_absent(password: &str) {
+    static DECOY: std::sync::LazyLock<Option<String>> = std::sync::LazyLock::new(|| hash_password("decoy"));
+    if let Some(hash) = DECOY.as_deref() {
+        let _ = verify(password, hash);
+    }
+}
+
 pub fn verify(password: &str, encoded: &str) -> bool {
     PasswordHash::new(encoded).is_ok_and(|hash| {
         MappedArgon2

@@ -1,6 +1,6 @@
 use super::{Relay, begin_data, reply_code, send_body, temporary_failure};
 use mail_send::{SmtpClient, smtp::AssertReply};
-use rmail_core::{DeliveryJob, DeliveryOutcome, valid_hostname};
+use rmail_core::{DeliveryJob, DeliveryOutcome, public_mail_address, valid_hostname};
 use rmail_dns::{MailDns, RoutingError};
 use std::{collections::BTreeMap, fs::File, io, net::SocketAddr, sync::OnceLock, time::Duration};
 use tokio::{
@@ -37,6 +37,10 @@ pub struct Routes {
     dns: OnceCell<MailDns>,
     connector: OnceLock<TlsConnector>,
     mx_port: u16,
+    // Direct delivery never connects to loopback, private or link-local addresses, so a
+    // recipient domain or address literal cannot reach hosts inside the server's network.
+    // Tests deliver to a listener on loopback.
+    private_targets: bool,
 }
 impl Routes {
     pub fn new(hostname: String, default: Route) -> io::Result<Self> {
@@ -53,6 +57,7 @@ impl Routes {
             dns: OnceCell::new(),
             connector: OnceLock::new(),
             mx_port: 25,
+            private_targets: cfg!(test),
         })
     }
     pub fn set_domain(&mut self, domain: &str, route: Route) -> io::Result<()> {
@@ -151,7 +156,17 @@ impl Routes {
         let mut retry = false;
         for host in hosts {
             let addresses = match timeout_at(deadline, dns.addresses(&host)).await {
-                Ok(Ok(addresses)) if !addresses.is_empty() => addresses,
+                Ok(Ok(mut addresses)) if !addresses.is_empty() => {
+                    if !self.private_targets {
+                        addresses.retain(|ip| public_mail_address(*ip));
+                    }
+                    if addresses.is_empty() {
+                        // An exchange that only resolves inside private networks is unroutable.
+                        refusal.get_or_insert(routing_failure(4, 4));
+                        continue;
+                    }
+                    addresses
+                }
                 Ok(_) => {
                     retry = true;
                     continue;

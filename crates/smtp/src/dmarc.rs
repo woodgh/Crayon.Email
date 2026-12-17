@@ -47,20 +47,32 @@ async fn check(
         status: DmarcStatus::Unchecked,
         policy: None,
     };
-    let Some(message) = headers.and_then(AuthenticatedMessage::parse) else {
+    let Some(headers) = headers else {
         return result;
     };
-    if message
+    // Headers that cannot be parsed name no author we can check, so they are not "unchecked".
+    let Some(message) = AuthenticatedMessage::parse(headers) else {
+        result.status = DmarcStatus::PermanentError;
+        return result;
+    };
+    match message
         .headers
         .iter()
         .filter(|(k, _)| k.eq_ignore_ascii_case(b"from"))
         .count()
-        != 1
     {
-        return result;
+        0 => return result,
+        1 => {}
+        // Several From fields cannot be evaluated; mark them so they are not forwarded.
+        _ => {
+            result.status = DmarcStatus::PermanentError;
+            return result;
+        }
     }
     for from in &message.from {
         let Some((_, domain)) = from.rsplit_once('@') else {
+            result.domain = None;
+            result.status = DmarcStatus::PermanentError;
             return result;
         };
         let domain = to_a_label(domain);
@@ -69,11 +81,14 @@ async fn check(
             || result.domain.as_deref().is_some_and(|d| d != domain)
         {
             result.domain = None;
+            result.status = DmarcStatus::PermanentError;
             return result;
         }
         result.domain = Some(domain.into_owned());
     }
+    // A From field whose address the parser could not read names no author we can check.
     if result.domain.is_none() {
+        result.status = DmarcStatus::PermanentError;
         return result;
     }
     let Ok(_slot) = SLOTS.try_acquire() else {
@@ -330,6 +345,16 @@ mod tests {
             &dns.resolver,
         )
         .await;
-        assert_eq!(r.status, DmarcStatus::Unchecked);
+        // Several From fields cannot be evaluated and must not count as merely unchecked.
+        assert_eq!(r.status, DmarcStatus::PermanentError);
+        // One From field without a readable address, or without any From field at all.
+        for (headers, expected) in [
+            (&b"From: undisclosed-recipients:;\r\n\r\n"[..], DmarcStatus::PermanentError),
+            (&b"From: Someone\r\n\r\n"[..], DmarcStatus::PermanentError),
+            (&b"Subject: no author\r\n\r\n"[..], DmarcStatus::Unchecked),
+        ] {
+            let r = check(Some(headers), &spf, &[], &dns.resolver).await;
+            assert_eq!((r.status, r.domain), (expected, None), "{}", String::from_utf8_lossy(headers));
+        }
     }
 }

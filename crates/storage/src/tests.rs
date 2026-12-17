@@ -62,8 +62,8 @@ fn tenant_zone_download_uses_operator_mx_without_regeneration() {
     let login = "admin@ducky.build";
     f.core.sign_up(login, PASSWORD).unwrap();
     let user = f.core.login(login, PASSWORD).unwrap();
-    let tenant = f.core.register_domain(&user, "ducky.build", 0, "", Some(settings("mail.ducky.build")), None).unwrap();
-    f.core.register_domain(&f.admin, "crayon.email", 0, "", Some(settings("mail.crayon.email")), None).unwrap();
+    let tenant = f.core.register_domain(&user, "ducky.build", 0, "", Some(settings("mail.ducky.build")), None, true).unwrap();
+    f.core.register_domain(&f.admin, "crayon.email", 0, "", Some(settings("mail.crayon.email")), None, true).unwrap();
     let zone = || f.core.dns_plan(&user, tenant).unwrap().zone_file().unwrap();
     assert!(zone().contains("@ IN MX 10 mail.crayon.email."));
     f.core.configure_service_dns(&f.admin, None).unwrap();
@@ -77,7 +77,7 @@ fn wizard_registration_commits_domain_dns_and_account_together() {
     let register = || f.core.register_domain(&f.admin, "wizard.example", 0, "Demo",
         Some(rmail_core::DnsSettings { hostname: "mail.wizard.example".into(),
             ipv4: None, ipv6: None, ipv6_confirmed: false }),
-        Some(("team", PASSWORD)));
+        Some(("team", PASSWORD)), true);
     db.execute_batch("CREATE TRIGGER reject_wizard_dns BEFORE INSERT ON domain_dns
         BEGIN SELECT RAISE(ABORT,'test rollback'); END;").unwrap();
     assert!(register().is_err());
@@ -6777,6 +6777,38 @@ fn locally_failed_dmarc_quarantines_before_sender_exceptions_and_forwarding() {
 }
 
 #[test]
+fn unverified_mail_claiming_a_hosted_author_is_kept_but_not_forwarded() {
+    use rmail_core::{DmarcCheck, DmarcStatus, InboundChecks};
+    let f = setup(0, 0);
+    enable_verified_forwarding(&f, "external@other.test");
+    let raw = &b"From: Boss <boss@example.com>\r\n\r\nbody\r\n"[..];
+    for (status, domain, forwarded) in [
+        (DmarcStatus::Unchecked, Some("example.com"), false),
+        (DmarcStatus::None, Some("example.com"), false),
+        (DmarcStatus::PermanentError, None, false),
+        (DmarcStatus::Pass, Some("example.com"), true),
+        (DmarcStatus::Unchecked, Some("example.net"), true),
+    ] {
+        let before = f.core.mailbox_status(&f.user, f.mailbox).unwrap().messages;
+        let queued = f.core.queue_entries(&f.admin, 0, 50).unwrap().len();
+        f.core
+            .receive_inspected("someone@outside.test", vec!["admin@example.com".into()], raw, |_| {
+                Ok(InboundChecks {
+                    dmarc: Some(DmarcCheck { domain: domain.map(str::to_owned), status, policy: None }),
+                    ..Default::default()
+                })
+            })
+            .unwrap();
+        assert_eq!(f.core.mailbox_status(&f.user, f.mailbox).unwrap().messages, before + 1);
+        assert_eq!(
+            f.core.queue_entries(&f.admin, 0, 50).unwrap().len(),
+            queued + usize::from(forwarded),
+            "{domain:?}"
+        );
+    }
+}
+
+#[test]
 fn app_passwords_are_device_scoped_and_revoked_with_sessions() {
     use rmail_core::SessionSource::{Imap, Smtp, Web};
     let f = setup(0, 0);
@@ -7084,25 +7116,25 @@ fn signed_up_tenants_manage_only_the_domains_they_add() {
 fn sso_providers_are_admin_managed_and_only_open_existing_accounts() {
     let f = setup(0, 0);
     assert!(f.core.sso_choices().unwrap().is_empty());
-    // Only server administrators manage providers, and only https issuers are kept.
+    // Only server administrators manage providers, and only supported issuers are kept.
     assert!(
         f.core
-            .add_sso_provider(&f.user, "Corp", "https://id.example.com", "app", "secret")
+            .add_sso_provider(&f.user, "Corp", "https://github.com", "app", "secret")
             .is_err()
     );
     assert!(matches!(
         f.core
-            .add_sso_provider(&f.admin, "Corp", "http://id.example.com", "app", "secret"),
+            .add_sso_provider(&f.admin, "Corp", "https://id.example.com", "app", "secret"),
         Err(Error::Invalid)
     ));
     let id = f
         .core
-        .add_sso_provider(&f.admin, " Corp ", "https://id.example.com/", "app", "secret")
+        .add_sso_provider(&f.admin, " Corp ", "https://github.com/", "app", "secret")
         .unwrap();
     let choices = f.core.sso_choices().unwrap();
     assert_eq!((choices[0].id, choices[0].name.as_str()), (id, "Corp"));
     let stored = f.core.sso_provider(id).unwrap();
-    assert_eq!(stored.issuer, "https://id.example.com");
+    assert_eq!(stored.issuer, "https://github.com");
     assert_eq!(stored.client_secret, "secret");
     assert_eq!(f.core.sso_settings(&f.admin).unwrap()[0].client_id, "app");
     // A verified address signs in only to an existing mail account.
@@ -7527,7 +7559,7 @@ fn d1_metadata_stage_verifies_existing_users_domains_settings_and_mailbox_ids() 
 fn signup_registers_domain_mailbox_and_shared_mx_atomically() {
     let f = setup(0, 0);
     let address = "hello@customer.test";
-    f.core.sign_up_with_domain(address, PASSWORD, Some("Customer.test.")).unwrap();
+    f.core.sign_up_with_domain(address, PASSWORD, Some("Customer.test."), true).unwrap();
     let user = f.core.login(address, PASSWORD).unwrap();
     let domain = f.core.managed_domains(&user, 0, 10).unwrap().items[0].id;
     let accounts = f.core.domain_accounts(&user, domain, 0, 10).unwrap();
@@ -7537,8 +7569,31 @@ fn signup_registers_domain_mailbox_and_shared_mx_atomically() {
         "Test".into(), "Hello".into(), Some("<p>Hello</p>".into())).unwrap();
     assert_eq!(f.core.queue_entries(&f.admin, 0, 10).unwrap().len(), 1);
     assert_eq!(f.core.dns_plan(&user, domain).unwrap().settings.unwrap().hostname, "mail.crayon.email");
-    assert!(f.core.sign_up_with_domain("other@customer.test", PASSWORD, Some("customer.test")).is_err());
+    assert!(f.core.sign_up_with_domain("other@customer.test", PASSWORD, Some("customer.test"), true).is_err());
     assert!(f.core.login("other@customer.test", PASSWORD).is_err());
+}
+
+#[test]
+fn signup_without_proof_registers_a_pending_domain() {
+    let f = setup(0, 0);
+    let address = "hello@customer.test";
+    f.core.sign_up_with_domain(address, PASSWORD, Some("customer.test"), false).unwrap();
+    let user = f.core.login(address, PASSWORD).unwrap();
+    let domain = f.core.managed_domains(&user, 0, 10).unwrap().items[0].id;
+    let account = f.core.domain_accounts(&user, domain, 0, 10).unwrap().items[0].id;
+    assert!(matches!(
+        f.core.admin_send_markdown(&user, account, "recipient@outside.test".into(), "Test".into(), "Hello".into(), None),
+        Err(Error::DomainUnverified)
+    ));
+    assert!(matches!(
+        f.core.sign_up_with_domain("rival@customer.test", PASSWORD, Some("customer.test"), false),
+        Err(Error::DomainClaimRequired)
+    ));
+    assert!(f.core.login("rival@customer.test", PASSWORD).is_err());
+    f.core.sign_up_with_domain("owner@customer.test", PASSWORD, Some("customer.test"), true).unwrap();
+    let owner = f.core.login("owner@customer.test", PASSWORD).unwrap();
+    assert_eq!(f.core.managed_domains(&owner, 0, 10).unwrap().items.len(), 1);
+    assert!(f.core.managed_domains(&user, 0, 10).unwrap().items.is_empty());
 }
 
 #[test]
@@ -7624,4 +7679,58 @@ fn deliveries_carry_rsa_then_ed25519_dkim_signatures_matching_published_keys() {
     let selector = rsa.relative_name.as_deref().unwrap().strip_suffix("._domainkey").unwrap();
     assert!(signatures[0].contains("a=rsa-sha256") && signatures[0].contains(&format!("s={selector}")));
     assert!(signatures[1].contains("a=ed25519-sha256") && signatures[1].contains("s=rm"));
+}
+
+#[test]
+fn tenants_register_first_and_prove_ownership_later() {
+    use rmail_core::VerificationStatus;
+    let f = setup(0, 0);
+    f.core.sign_up("owner@ducky.build", PASSWORD).unwrap();
+    let tenant = f.core.login("owner@ducky.build", PASSWORD).unwrap();
+    let domain = f.core.register_domain(&tenant, "ducky.build", 0, "", None, Some(("team", PASSWORD)), false).unwrap();
+    let team = f.core.login("team@ducky.build", PASSWORD).unwrap();
+    let raw = &b"From: team@ducky.build\r\n\r\nhello\r\n"[..];
+
+    // Before the ownership TXT verifies, the name neither sends nor captures local mail.
+    assert!(matches!(
+        f.core.submit(&team, "team@ducky.build", vec!["someone@example.net".into()], raw),
+        Err(Error::DomainUnverified)
+    ));
+    assert!(matches!(f.core.check_local_recipient("team@ducky.build"), Err(Error::DomainUnverified)));
+    let queued = f.core.queue_entries(&f.admin, 0, 50).unwrap().len();
+    f.core
+        .submit(&f.user, "admin@example.com", vec!["team@ducky.build".into()], &b"From: admin@example.com\r\n\r\nhi\r\n"[..])
+        .unwrap();
+    assert_eq!(f.core.queue_entries(&f.admin, 0, 50).unwrap().len(), queued + 1, "leaves through the real MX");
+
+    // The same tenant cannot register it twice; another tenant needs the DNS claim to take it.
+    assert!(matches!(f.core.register_domain(&tenant, "ducky.build", 0, "", None, None, false), Err(Error::Conflict)));
+    f.core.sign_up("rival@example.org", PASSWORD).unwrap();
+    let rival = f.core.login("rival@example.org", PASSWORD).unwrap();
+    assert!(matches!(
+        f.core.register_domain(&rival, "ducky.build", 0, "", None, None, false),
+        Err(Error::DomainClaimRequired)
+    ));
+
+    // Verifying the ownership TXT makes the domain live.
+    let (lease, _) = f.core.begin_ownership_check(&tenant, domain).unwrap();
+    f.core.finish_ownership_check(Some(&tenant), lease, VerificationStatus::Verified).unwrap();
+    f.core.check_local_recipient("team@ducky.build").unwrap();
+    f.core.submit(&team, "team@ducky.build", vec!["someone@example.net".into()], raw).unwrap();
+    // A verified domain is no longer up for a claim.
+    assert!(matches!(f.core.register_domain(&rival, "ducky.build", 0, "", None, None, true), Err(Error::Conflict)));
+}
+
+#[test]
+fn a_proven_claim_releases_an_unverified_registration() {
+    let f = setup(0, 0);
+    f.core.sign_up("squatter@example.org", PASSWORD).unwrap();
+    let squatter = f.core.login("squatter@example.org", PASSWORD).unwrap();
+    let held = f.core.register_domain(&squatter, "ducky.build", 0, "", None, Some(("ceo", PASSWORD)), false).unwrap();
+    f.core.sign_up("owner@ducky.build", PASSWORD).unwrap();
+    let owner = f.core.login("owner@ducky.build", PASSWORD).unwrap();
+    let domain = f.core.register_domain(&owner, "ducky.build", 0, "", None, None, true).unwrap();
+    assert_ne!(domain, held);
+    assert!(f.core.login("ceo@ducky.build", PASSWORD).is_err());
+    f.core.check_local_recipient("owner@ducky.build").unwrap();
 }

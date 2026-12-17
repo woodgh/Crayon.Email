@@ -72,6 +72,10 @@ pub enum Error {
     Invalid,
     #[error("Sending domain ownership verification required")]
     ForwardingDomainUnverified,
+    #[error("Domain ownership verification required")]
+    DomainUnverified,
+    #[error("Another registration holds this name until its owner proves it")]
+    DomainClaimRequired,
     #[error("Invalid mail hostname")]
     InvalidMailHostname,
     #[error("Expected a public IPv4 mail address")]
@@ -379,6 +383,9 @@ pub trait Records: MailboxRecords + DraftRecords + SpamRecords + DestinationReco
     fn set_catch_all(&self, domain: Id, account: Option<Id>) -> Result<()>;
     fn local_inbox(&self, address: &str, purpose: InboxLookup) -> Result<Id>;
     fn hosted_domain(&self, domain: &str) -> Result<bool>;
+    /// The domain with this name and whether it still waits for DNS ownership proof.
+    fn domain_state(&self, name: &str) -> Result<Option<(Id, bool)>>;
+    fn set_domain_pending(&self, domain: Id, pending: bool) -> Result<()>;
     fn enqueue(&self, owner: Id, original: &str, sender: &str, recipient: &str) -> Result<()>;
     fn claim_delivery(&self) -> Result<Option<DeliveryJob>>;
     fn queue_entries(&self, after: Id, limit: u16, filter: &QueueFilter)
@@ -657,7 +664,7 @@ impl<S: Store> MailCore<S> {
         quota: i64,
         description: &str,
     ) -> Result<Id> {
-        self.register_domain(session, name, quota, description, None, None)
+        self.register_domain(session, name, quota, description, None, None, true)
     }
 
     pub fn register_domain(
@@ -668,6 +675,9 @@ impl<S: Store> MailCore<S> {
         description: &str,
         mut dns: Option<DnsSettings>,
         account: Option<(&str, &str)>,
+        // Whether DNS already proved the name. A tenant may register without it, and the
+        // domain then waits for its ownership TXT before it sends or receives.
+        proven: bool,
     ) -> Result<Id> {
         if let Some(config) = &mut dns {
             config.normalize()?;
@@ -687,7 +697,7 @@ impl<S: Store> MailCore<S> {
             // Server administrators add any domain; a tenant adds its own and manages only those.
             let admin = db.server_admin(p)?;
             require(admin || db.tenant(p)?)?;
-            let domain = db.domain(&name, quota, &description)?;
+            let domain = create_claimed_domain(db, p, &name, quota, &description, admin || proven)?;
             db.register_domain_owner(p, domain, !admin)?;
             db.record_change(p, AdminChange::DomainCreated(domain))?;
             let personal = attach_matching_mailbox(db, p, domain, &name)?;
@@ -1096,6 +1106,32 @@ fn manage_account(db: &dyn Records, p: Id, account: Id) -> Result<()> {
     manage(db, p, domain)
 }
 /// Attach the dashboard login only to its own exact address on its registered domain.
+/// Creates `name` for `actor`. Without proof the domain stays pending until its ownership TXT
+/// verifies; with proof, someone else's pending registration of the same name is released.
+pub(crate) fn create_claimed_domain(
+    db: &dyn Records,
+    actor: Id,
+    name: &str,
+    quota: i64,
+    description: &str,
+    proven: bool,
+) -> Result<Id> {
+    if let Some((held, true)) = db.domain_state(name)? {
+        if db.registered_domain_owner(held)? == Some(actor) {
+            return Err(Error::Conflict);
+        }
+        if !proven {
+            return Err(Error::DomainClaimRequired);
+        }
+        db.delete_domain(actor, held, None)?;
+    }
+    let domain = db.domain(name, quota, description)?;
+    if !proven {
+        db.set_domain_pending(domain, true)?;
+    }
+    Ok(domain)
+}
+
 pub fn attach_matching_mailbox(db: &dyn Records, owner: Id, domain: Id, name: &str) -> Result<Option<String>> {
     require(db.registered_domain_owner(domain)? == Some(owner))?;
     let login = db.principal_login(owner)?;

@@ -1171,5 +1171,8 @@
   "landingMockMx": "設定收信位置",
   "landingSpecPrivateTag": "02 · 隱私",
   "landingSpecPrivateTitle": "郵件只有您能看",
-  "landingSpecPrivateText": "我們不會翻看您的郵件，也不會賣給任何人。"
+  "landingSpecPrivateText": "我們不會翻看您的郵件，也不會賣給任何人。",
+  "storageTokenSaved": "將繼續使用已儲存的權杖。要更換請輸入新權杖。",
+  "domainClaimTaken": "其他使用者已先註冊此網域，但尚未驗證。如果您是網域擁有者，請新增下方的 TXT 記錄後重新註冊。對方的註冊將被移除。",
+  "domain_unverified": "網域擁有權尚未驗證。請在「連接網域」中設定 MX 和 TXT 記錄，驗證通過後即可收發郵件。"
 }

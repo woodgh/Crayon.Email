@@ -45,10 +45,14 @@ async fn sign_up<S: Store>(
     let domain = request.domain.as_deref().or_else(|| request.login.rsplit_once('@').map(|(_, domain)| domain))
         .ok_or(ApiError(StatusCode::BAD_REQUEST, "invalid_domain"))?;
     if !rmail_net::reserve_signup(peer) { return Err(ApiError(StatusCode::TOO_MANY_REQUESTS, "signup_throttled")); }
-    super::domain_claim::verify(domain, request.claim_secret.as_deref()).await?;
+    // The domain is registered right away; without a claim it stays pending until its TXT verifies.
+    let proven = match request.claim_secret.as_deref().filter(|secret| !secret.is_empty()) {
+        Some(secret) => super::domain_claim::verify(domain, Some(secret)).await.is_ok(),
+        None => false,
+    };
     work(move || {
         let tenant = rmail_net::reserved_signup_attempt(|| {
-            core.sign_up_with_domain(&request.login, &request.password, request.domain.as_deref())
+            core.sign_up_with_domain(&request.login, &request.password, request.domain.as_deref(), proven)
         })
         .map_err(|error| match error {
             rmail_net::PasswordAttemptError::Throttled => {
@@ -59,6 +63,9 @@ async fn sign_up<S: Store>(
             }
             rmail_net::PasswordAttemptError::Core(Error::Conflict) => {
                 ApiError(StatusCode::CONFLICT, "account_exists")
+            }
+            rmail_net::PasswordAttemptError::Core(Error::DomainClaimRequired) => {
+                ApiError(StatusCode::FORBIDDEN, "domainClaimTaken")
             }
             rmail_net::PasswordAttemptError::Core(other) => other.into(),
         })?;

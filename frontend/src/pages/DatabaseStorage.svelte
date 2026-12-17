@@ -21,6 +21,8 @@
   let active = $state("sqlite");
   let target = $state("sqlite");
   let project = $state(""), account = $state(""), database = $state(""), credential = $state("");
+  // The server keeps the token; it only says whether one is saved. A blank field keeps it.
+  let savedCredential = $state(false);
   let bucket = $state("");
   function setBucket(value: string) {
     const endpoint = /^https:\/\/([a-f0-9]{32})\.r2\.cloudflarestorage\.com\/([a-z0-9][a-z0-9-]{1,61}[a-z0-9])\/?$/i.exec(value.trim());
@@ -65,15 +67,16 @@
     loading = true;
     loadFailed = false;
     try {
-      const saved = await api<(Prepared & { credential?: string }) | null>("system/storage/prepared");
+      const saved = await api<(Prepared & { saved?: boolean }) | null>("system/storage/prepared");
       if (saved) {
         target = saved.provider;
-        credential = saved.credential ?? "";
-        if (credential) active = saved.provider;
+        credential = "";
+        savedCredential = saved.saved === true;
+        if (savedCredential) active = saved.provider;
         if (saved.provider === "d1") {
           target = "d1r2";
           bucket = saved.bucket ?? "";
-          if (credential && bucket) { active = target; savedD1 = {account: saved.account, database: saved.database, bucket}; }
+          if (savedCredential && bucket) { active = target; savedD1 = {account: saved.account, database: saved.database, bucket}; }
           account = saved.account;
           database = saved.database;
         } else {
@@ -113,12 +116,15 @@
         await api("system/storage/prepared", "DELETE");
         active = "sqlite";
         savedD1 = null;
+        savedCredential = false;
         usage = readUsage();
         result = "dbCheckPassed";
         return;
       }
       const scope: Prepared = target === "postgres" ? {provider: "postgres", project: project.trim()} : {provider: "d1", account: account.trim(), database: database.trim(), bucket: bucket.trim()};
       await api("system/storage/initialize", "POST", {...scope, credential});
+      savedCredential = true;
+      credential = "";
       active = target;
       savedD1 = scope.provider === "d1" && scope.bucket ? {account: scope.account.toLowerCase(), database: scope.database.toLowerCase(), bucket: scope.bucket} : null;
       migrationStatus = "";
@@ -185,9 +191,10 @@
         {/if}
         <Password label={target === "postgres" ? "Supabase Management API Token" : "Cloudflare API Token"}
           copyLabel={t("copyMail")} copyStatus={status => { clipboardStatus = status; }}
-          bind:value={credential} show={t("showToken")} hide={t("hideToken")} autocomplete="new-password" disabled={checking || migrating}/>
+          bind:value={credential} show={t("showToken")} hide={t("hideToken")} autocomplete="new-password" disabled={checking || migrating}
+          hint={savedCredential && !credential ? t("storageTokenSaved") : undefined}/>
         {#if clipboardStatus}<DesignMessage text={t(clipboardStatus)}/>{/if}
-        <div class="form-actions"><Button type="submit" variant="secondary" disabled={checking || migrating || !credential.trim()}>{t(checking ? "dbCheckPending" : "dbCheck")}</Button></div>
+        <div class="form-actions"><Button type="submit" variant="secondary" disabled={checking || migrating || (!credential.trim() && !savedCredential)}>{t(checking ? "dbCheckPending" : "dbCheck")}</Button></div>
       </form>
       {#if target === "d1r2"}
         <div class="form-actions"><Button variant="secondary" disabled={!destinationReady || checking || migrating} onclick={migrateLocal}>{t("migrateLocal")}</Button></div>

@@ -62,7 +62,14 @@ impl<S: Store> MailCore<S> {
         source: SessionSource,
     ) -> Result<SessionToken> {
         let login = super::normalize_recipient(login.trim()).map_err(|_| Error::Authentication)?.to_ascii_lowercase();
-        let (principal, verifier) = self.0.transaction(move |db| db.credential(&login))?;
+        let (principal, verifier) = match self.0.transaction(move |db| db.credential(&login)) {
+            Ok(found) => found,
+            Err(Error::Authentication) => {
+                rmail_auth::verify_absent(password);
+                return Err(Error::Authentication);
+            }
+            Err(error) => return Err(error),
+        };
         let valid_password = rmail_auth::verify(password, &verifier);
         let mail_client = matches!(source, SessionSource::Imap | SessionSource::Smtp);
         let app_digest = (!valid_password

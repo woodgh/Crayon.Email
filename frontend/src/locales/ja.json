@@ -1171,5 +1171,8 @@
   "landingMockMx": "受信先を設定",
   "landingSpecPrivateTag": "02 · プライバシー",
   "landingSpecPrivateTitle": "メールを見るのはあなただけ",
-  "landingSpecPrivateText": "メールの中身をのぞいたり、どこかに売ったりしません。"
+  "landingSpecPrivateText": "メールの中身をのぞいたり、どこかに売ったりしません。",
+  "storageTokenSaved": "保存済みのトークンをそのまま使います。変えるときは新しいトークンを入力してください。",
+  "domainClaimTaken": "このドメインは別のユーザーが先に登録し、まだ確認されていません。ドメインの所有者であれば、下の TXT レコードを追加してからもう一度登録してください。その登録は削除されます。",
+  "domain_unverified": "ドメインの所有権がまだ確認されていません。ドメイン接続で MX と TXT を設定すると、確認され次第メールを送受信できます。"
 }

@@ -85,12 +85,20 @@ pub(super) fn can_forward(headers: &[u8]) -> bool {
     })
 }
 
+/// An author that did not pass DMARC and could gain authenticity by being forwarded.
+enum AuthorRisk {
+    Domain(String),
+    /// Several From fields or authors in different domains.
+    Malformed,
+}
+
 /// Track distinct local copies and remote deliveries for one SMTP envelope.
 #[derive(Default)]
 pub(super) struct LocalDelivery<'a> {
     policy: ForwardingPolicy,
     sender: &'a str,
     forwardable: bool,
+    author: Option<AuthorRisk>,
     quarantine: bool,
     content_score: u8,
     inboxes: std::collections::BTreeSet<Id>,
@@ -105,10 +113,17 @@ impl<'a> LocalDelivery<'a> {
         dmarc: Option<&super::DmarcCheck>,
         content_score: u8,
     ) -> Self {
+        let author = dmarc.and_then(|check| match (&check.status, &check.domain) {
+            (super::DmarcStatus::Pass, _) => None,
+            (_, Some(domain)) => Some(AuthorRisk::Domain(domain.clone())),
+            (super::DmarcStatus::PermanentError, None) => Some(AuthorRisk::Malformed),
+            _ => None,
+        });
         Self {
             policy,
             sender,
             forwardable,
+            author,
             content_score,
             quarantine: dmarc.is_some_and(|check| {
                 check.status == super::DmarcStatus::Fail
@@ -116,6 +131,17 @@ impl<'a> LocalDelivery<'a> {
             }),
             ..Self::default()
         }
+    }
+
+    /// Forwarded copies leave with this server's envelope sender for a hosted domain. A message
+    /// that claims a hosted author without passing DMARC would then authenticate at the
+    /// destination as that tenant, so it stays in the local inbox instead.
+    fn forged_local_author(&self, db: &dyn Records) -> Result<bool> {
+        Ok(match &self.author {
+            None => false,
+            Some(AuthorRisk::Malformed) => true,
+            Some(AuthorRisk::Domain(domain)) => db.hosted_domain(domain)?,
+        })
     }
 
     pub(super) fn enqueue_direct(
@@ -150,7 +176,7 @@ impl<'a> LocalDelivery<'a> {
             db.count_spam_delivery(inbox)?;
             return Ok(());
         }
-        if !self.forwardable {
+        if !self.forwardable || self.forged_local_author(db)? {
             return Ok(());
         }
         let route = db.destination(account)?;

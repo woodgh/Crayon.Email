@@ -1171,5 +1171,8 @@
   "landingMockMx": "Mail delivery set up",
   "landingSpecPrivateTag": "02 · Privacy",
   "landingSpecPrivateTitle": "Only you read your mail",
-  "landingSpecPrivateText": "We never look through your mail or sell it to anyone."
+  "landingSpecPrivateText": "We never look through your mail or sell it to anyone.",
+  "storageTokenSaved": "The saved token is kept. Enter a new one to replace it.",
+  "domainClaimTaken": "Someone else registered this domain first and hasn't verified it yet. If you own it, add the TXT record below and register again. Their registration will be removed.",
+  "domain_unverified": "This domain's ownership isn't verified yet. Set the MX and TXT records under Connect domain, and you can send and receive mail as soon as they verify."
 }

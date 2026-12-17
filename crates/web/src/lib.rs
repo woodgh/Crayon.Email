@@ -61,6 +61,8 @@ impl From<Error> for ApiError {
         let (status, code) = match error {
             Error::Invalid => (S::BAD_REQUEST, "invalid_input"),
             Error::ForwardingDomainUnverified => (S::CONFLICT, "forwarding_domain_unverified"),
+            Error::DomainUnverified => (S::CONFLICT, "domain_unverified"),
+            Error::DomainClaimRequired => (S::FORBIDDEN, "domainClaimTaken"),
             Error::InvalidMailHostname => (S::BAD_REQUEST, "invalid_mail_hostname"),
             Error::InvalidPublicIpv4 => (S::BAD_REQUEST, "invalid_public_ipv4"),
             Error::InvalidPublicIpv6 => (S::BAD_REQUEST, "invalid_public_ipv6"),

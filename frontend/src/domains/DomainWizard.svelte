@@ -1,6 +1,8 @@
 <script lang="ts">
   import DomainClaim from "../domains/DomainClaim.svelte";
   let claimSecret = $state("");
+  /** 다른 사용자가 같은 이름을 등록해 두고 아직 확인하지 않았을 때만 TXT로 가져오게 한다. */
+  let claimNeeded = $state(false);
   import DesignMessage from "../design/DesignMessage.svelte";
   import "../design/wizard-dialog.css";
   import { onMount } from "svelte";
@@ -50,7 +52,7 @@
     busy = true;
     try {
       const { id } = await api<{id: number}>("domains", "POST", {
-        name: canonical, claim_secret: claimSecret, description: description.trim(),
+        name: canonical, claim_secret: claimNeeded ? claimSecret : undefined, description: description.trim(),
         dns: { hostname: "mail.crayon.email" },
         account: matchingLogin ? undefined : { local: local.trim(), password },
       });
@@ -58,7 +60,12 @@
       step = connectStep;
     } catch (e) {
       error = e instanceof ApiError ? e.code : "network";
-      if (error === "domainClaimRequired") step = 0;
+      if (error === "domainClaimTaken") {
+        // 처음에는 사정을 알리고, TXT를 넣은 뒤에도 안 되면 아직 반영되지 않았다고 알린다.
+        if (claimNeeded) error = "domainClaimRequired";
+        claimNeeded = true;
+        step = 0;
+      }
     } finally {
       busy = false;
     }
@@ -79,7 +86,7 @@
         <ConnectSteps name={created.name} domain={created.id} {t} bind:received/>
       {:else if step === 0}
         <DomainNameField label={t("domainName")} bind:value={name}/>
-        {#if !serverAdmin}<DomainClaim domain={canonical} {t} bind:secret={claimSecret}/>{/if}
+        {#if !serverAdmin && claimNeeded}<DomainClaim domain={canonical} {t} bind:secret={claimSecret}/>{/if}
         <Field label={t("domainDescription")} bind:value={description} required={false}/>
       {:else}
         <Field label={t("localPart")} bind:value={local} disabled={busy} suffixText={"@" + canonical}/>

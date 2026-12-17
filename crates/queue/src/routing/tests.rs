@@ -1199,3 +1199,28 @@ async fn connected_exchange_can_finish_after_lookup_budget_expires() {
             .is_ok()
     );
 }
+
+#[tokio::test]
+async fn direct_delivery_refuses_private_and_loopback_addresses() {
+    let dns = authoritative_dns().await;
+    let mut routes = Routes::new("first.example.org".into(), Route::Direct).unwrap();
+    // Production behaviour: tests otherwise allow loopback listeners.
+    routes.private_targets = false;
+    routes.dns.set(dns.client.clone()).ok().unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let core = MailCore::new(LocalStore::start(dir.path()).unwrap());
+    let (_admin, _account) = crate::tests::account(&core, "source.test", "sender");
+    let session = core.login("sender@source.test", crate::tests::PASSWORD).unwrap();
+    for recipient in ["user@[127.0.0.1]", "user@[10.0.0.5]", "user@[169.254.169.254]", "user@[IPv6:::1]"] {
+        core.submit(&session, "sender@source.test", vec![recipient.into()], &b"From: sender@source.test\r\n\r\nTest\r\n"[..])
+            .unwrap();
+        let job = core.claim_delivery().unwrap().unwrap();
+        let (file, signature) = core.prepare_delivery(&job).unwrap();
+        let outcome = routes.deliver(&job, file, &signature).await;
+        assert!(
+            matches!(outcome, DeliveryOutcome::PermanentWithStatus { code: None, subject: 4, detail: 4 }),
+            "{recipient}: {outcome:?}"
+        );
+        core.finish_delivery(job, outcome).unwrap();
+    }
+}
