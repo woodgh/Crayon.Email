@@ -7779,3 +7779,25 @@ fn signup_verification_limits_attempts_and_replaces_expired_codes() {
     assert!(matches!(f.core.complete_signup(email, PASSWORD, &old, "001234"), Err(Error::Authentication)));
     f.core.complete_signup(email, PASSWORD, &new, "567890").unwrap();
 }
+
+#[test]
+fn contested_domain_registration_can_be_verified_later() {
+    let f = setup(0, 0);
+    let name = "pending.test";
+    f.core.sign_up_with_domain("first@pending.test", PASSWORD, Some(name), false).unwrap();
+    f.core.sign_up("second@example.net", PASSWORD).unwrap();
+    let first = f.core.login("first@pending.test", PASSWORD).unwrap();
+    let second = f.core.login("second@example.net", PASSWORD).unwrap();
+    let register = || f.core.register_or_defer(&second, name, 0, "", None, None, false, true);
+    assert_eq!(register().unwrap(), None);
+    let requests = f.core.domain_requests(&second).unwrap();
+    assert_eq!(register().unwrap(), None);
+    assert_eq!(f.core.domain_requests(&second).unwrap(), requests);
+    assert!(f.core.domain_requests(&first).unwrap().is_empty());
+    assert!(f.core.managed_domains(&second, 0, 10).unwrap().items.is_empty());
+    assert!(f.core.finish_domain_request(&second, name.into(), "wrong".into()).is_err());
+    let secret = requests[0].1.clone();
+    f.core.finish_domain_request(&second, name.into(), secret.clone()).unwrap();
+    assert!(f.core.finish_domain_request(&second, name.into(), secret).is_err());
+    assert!(f.core.domain_requests(&second).unwrap().is_empty());
+}

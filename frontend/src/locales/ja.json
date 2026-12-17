@@ -1,4 +1,5 @@
 {
+  "domainRequestSaved": "ドメインの登録申請を保存しました。設定のドメイン接続で所有権を確認してください。",
   "domainRegisteredForConnection": "{domain} を登録しました。設定でドメインの接続を確認してください。",
   "iconHome": "家",
   "iconBriefcase": "かばん",

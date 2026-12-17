@@ -1,9 +1,4 @@
 <script lang="ts">
-  import DomainClaim from "../domains/DomainClaim.svelte";
-  let claimSecret = $state("");
-  /** 다른 사용자가 같은 이름을 등록해 두고 아직 확인하지 않았을 때만 TXT로 가져오게 한다. */
-  let claimNeeded = $state(false);
-  let claimDomain = $state("");
   import DesignMessage from "../design/DesignMessage.svelte";
   import "../design/wizard-dialog.css";
   import { onMount } from "svelte";
@@ -19,44 +14,28 @@
   import PasswordRule from "../design/Widgets/PasswordRule.svelte";
 
   const minPasswordLength = 12;
-  let { t, close, serverAdmin, initialLogin, login, ownedDomains = [] }: {
-    serverAdmin: boolean;
-    login: string;
+  let { t, close, initialLogin, ownedDomains = [] }: {
     ownedDomains?: Domain[];
     initialLogin?: string;
     t: (key: string) => string;
-    close: (domain?: Domain, next?: "mailbox") => void;
+    close: (domain?: Domain, next?: "pending") => void;
   } = $props();
   let dialog: HTMLDialogElement;
   let step = $state(0), busy = $state(false), error = $state("");
   let name = $state(""), description = $state("");
   let local = $state(""), password = $state("");
-  const canonical = $derived(name.trim().toLowerCase().replace(/\.$/, ""));
+  function normalizeDomain(value: string) {
+    return value.trim().toLowerCase().replace(/\.$/, "");
+  }
+  const canonical = $derived(normalizeDomain(name));
   const matchingLogin = $derived(!!initialLogin && initialLogin.split("@")[1] === canonical);
   const titles = $derived(matchingLogin ? ["domainStep"] : ["domainStep", "accountStep"]);
   const lastStep = $derived(titles.length - 1);
   const incomplete = $derived(step === 0 ? !canonical : !local.trim() || [...password].length < minPasswordLength);
 
   onMount(() => {
-    if (initialLogin) name = initialLogin.split("@")[1] ?? "";
     dialog.showModal();
   });
-
-  function claimKey() {
-    return JSON.stringify(["crayon-domain-claim", login, canonical]);
-  }
-  function loadClaim() {
-    if (claimDomain === canonical && claimSecret) return;
-    claimDomain = canonical;
-    try { claimSecret = sessionStorage.getItem(claimKey()) ?? ""; }
-    catch { claimSecret = ""; }
-  }
-  function deferClaim() {
-    if (claimSecret && canonical === claimDomain) {
-      try { sessionStorage.setItem(claimKey(), claimSecret); } catch { /* Storage may be disabled. */ }
-    }
-    close(undefined, "mailbox");
-  }
 
   async function advance() {
     if (busy || incomplete) return;
@@ -70,24 +49,17 @@
       step++;
       return;
     }
-    loadClaim();
     busy = true;
     try {
-      const { id } = await api<{id: number}>("domains", "POST", {
-        name: canonical, claim_secret: claimSecret || undefined, description: description.trim(),
+      const { id } = await api<{id: number | null}>("domains", "POST", {
+        name: canonical, defer_claim: true, description: description.trim(),
         dns: { hostname: "mail.crayon.email" },
         account: matchingLogin ? undefined : { local: local.trim(), password },
       });
-      try { sessionStorage.removeItem(claimKey()); } catch { /* Storage may be disabled. */ }
-      close({ id, name: canonical, active: true });
+      if (id === null) close(undefined, "pending");
+      else close({ id, name: canonical, active: true });
     } catch (e) {
       error = e instanceof ApiError ? e.code : "network";
-      if (error === "domainClaimTaken" || error === "domainClaimRequired") {
-        // 처음에는 사정을 알리고, TXT를 넣은 뒤에도 안 되면 아직 반영되지 않았다고 알린다.
-        if (claimNeeded) error = "domainClaimRequired";
-        claimNeeded = true;
-        step = 0;
-      }
     } finally {
       busy = false;
     }
@@ -105,8 +77,7 @@
     <h2 id="wizard-heading">{t(titles[step])}</h2>
     <form onsubmit={event => { event.preventDefault(); void advance(); }}>
       {#if step === 0}
-        <DomainNameField label={t("domainName")} bind:value={name}/>
-        {#if !serverAdmin && claimNeeded}<DomainClaim domain={canonical} {t} bind:secret={claimSecret}/>{/if}
+        <DomainNameField label={t("domainName")} disabled={busy} bind:value={name}/>
         <Field label={t("domainDescription")} bind:value={description} required={false}/>
       {:else}
         <Field label={t("localPart")} bind:value={local} disabled={busy} suffixText={"@" + canonical}/>
@@ -116,12 +87,9 @@
         </Password>
       {/if}
     </form>
-    {#if error === "domainClaimTaken" || error === "domainClaimRequired"}
-      <p role="status">{t(error)}</p>
-    {:else if error}<DesignMessage error text={t(error)}/>{/if}
+    {#if error}<DesignMessage error text={t(error)}/>{/if}
   </div>
   <footer>
-      {#if claimNeeded}<Button variant="secondary" disabled={busy} onclick={deferClaim}>{t("connectLater")}</Button>{/if}
       <Button variant="secondary" disabled={busy || step === 0} onclick={() => { step--; error = ""; }}>{t("back")}</Button>
       <Button disabled={busy || incomplete} onclick={advance}>{t(step === lastStep ? "domainStep" : "queueNextShort")}</Button>
   </footer>

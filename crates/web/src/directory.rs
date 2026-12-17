@@ -45,6 +45,8 @@ pub fn routes<S: Store>() -> Router<MailCore<S>> {
             axum::routing::post(admin_classify::<S>),
         )
         .route("/api/admin/mailbox", get(admin_mailbox::<S>))
+        .route("/api/domain-requests", get(requests::<S>))
+        .route("/api/domain-requests/{name}/verify", axum::routing::post(verify_request::<S>))
         .route("/api/domains", get(domains::<S>).post(domain::<S>))
         .route(
             "/api/domains/{domain}/forwarding-usage",
@@ -582,6 +584,8 @@ async fn revoke<S: Store>(
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Domain {
+    #[serde(default)]
+    defer_claim: bool,
     claim_secret: Option<String>,
     dns: Option<super::dns::DnsSettingsInput>,
     account: Option<InitialAccount>,
@@ -605,6 +609,28 @@ struct Account {
     #[serde(default)]
     quota: i64,
 }
+async fn requests<S: Store>(State(core): State<MailCore<S>>, headers: HeaderMap) -> Api<Json<Value>> {
+    let session = token(&headers)?;
+    work(move || {
+        let mut requests = Vec::new();
+        for (name, secret) in core.domain_requests(&session)? {
+            let record = super::domain_claim::challenge(&name, Some(&secret))?.record;
+            requests.push(json!({"name": name, "host": record.fqdn, "value": record.value}));
+        }
+        Ok(Json(json!(requests)))
+    }).await
+}
+
+async fn verify_request<S: Store>(State(core): State<MailCore<S>>, headers: HeaderMap, Path(name): Path<String>) -> Api<Json<Value>> {
+    let session = token(&headers)?;
+    let lookup = (core.clone(), token(&headers)?, name.clone());
+    let secret = work(move || lookup.0.domain_requests(&lookup.1)?.into_iter()
+        .find(|(domain, _)| domain == &lookup.2).map(|(_, secret)| secret)
+        .ok_or(super::ApiError(StatusCode::NOT_FOUND, "not_found"))).await?;
+    super::domain_claim::verify(&name, Some(&secret)).await?;
+    work(move || Ok(Json(json!({"id":core.finish_domain_request(&session, name, secret)?})))).await
+}
+
 async fn domain<S: Store>(
     State(core): State<MailCore<S>>,
     headers: HeaderMap,
@@ -616,7 +642,7 @@ async fn domain<S: Store>(
     let dns = d.dns.map(rmail_core::DnsSettings::try_from).transpose()?;
     work(move || {
         let account = d.account.as_ref().map(|a| (a.local.as_str(), a.password.as_str()));
-        let id = core.register_domain(&token, &d.name, d.quota, &d.description, dns, account, proven)?;
+        let id = core.register_or_defer(&token, &d.name, d.quota, &d.description, dns, account, proven, d.defer_claim)?;
         Ok((StatusCode::CREATED, Json(json!({ "id": id, "pending": !proven }))))
     })
     .await

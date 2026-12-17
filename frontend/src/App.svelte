@@ -4,6 +4,7 @@
   import DesignMessageHost from "./design/DesignMessageHost.svelte";
   import DesignMessage from "./design/DesignMessage.svelte";
   import { notify } from "./design/messages";
+  import DomainConnections from "./domains/DomainConnections.svelte";
   import Subscription from "./pages/Subscription.svelte";
   import Landing from "./pages/Landing.svelte";
   import LegalPage from "./pages/LegalPage.svelte";
@@ -99,6 +100,7 @@
   }));
   type Screen =
     | "backups"
+    | "connections"
     | "domainDetail"
     | "loading"
     | "setup"
@@ -310,6 +312,7 @@
       go("contacts");
       return true;
     }
+    if (target === "connections" && roles.tenant) { go("connections"); return true; }
     if (target === "backups") { go(target); return true; }
     if (target === "settings") { go("appearance"); return true; }
     if (target === "appearance" || target === "language" || target === "security") { go(target); return true; }
@@ -627,8 +630,8 @@
             : id === "system" ? "overviewSystem"
             : id,
         ),
-        disabledHint: needsDomain && id !== "contacts" ? t("selectDomainHint") : undefined,
-        disabled: id === "mailbox" ? mailboxNeedsDomain : id === "forward" ? !roles?.has_mailbox : needsDomain && (id === "domainOverview" || id === "accounts" || id === "dns" || id === "connect"),
+        disabledHint: needsDomain && id !== "contacts" && id !== "connect" ? t("selectDomainHint") : undefined,
+        disabled: id === "mailbox" ? mailboxNeedsDomain : id === "forward" ? !roles?.has_mailbox : needsDomain && (id === "domainOverview" || id === "accounts" || id === "dns"),
         children: id === "more" ? moreItems : id === "mailbox" && (domainMail || !roles?.client_mail_only) && !mailboxNeedsDomain && (domainMail || roles?.has_mailbox) ? mailTree : id === "contacts" && contactTree.length ? [{ id: "contacts:", icon: "contacts" as IconName, text: t("allContacts") }, ...contactTree] : undefined,
       })),
   );
@@ -671,7 +674,7 @@
     screen === "forward" ? "forward"
       : emptyMailbox && screen === "mailbox" ? "mailbox:" + (mailView ?? "Inbox")
       : customer && screen === "mailbox" ? "mailbox"
-      : customer && screen === "domainDetail" ? "connect"
+      : customer && (screen === "domainDetail" || screen === "connections") ? "connect"
       : screen === "contacts" ? "contacts:" + activeGroup : screen === "mailbox" ? (mailTree.some((m) => m.id === "mailbox:" + mailView) ? "mailbox:" + mailView : "mailbox")
       : screen === "accounts" || screen === "allAccounts" || screen === "account" ? "accounts"
       : screen === "domainDetail" ? "domainOverview"
@@ -741,8 +744,7 @@
     if (id === "more") return;
     if (id === "forward") { if (roles?.has_mailbox) go("forward"); return; }
     if (id === "connect") {
-      // 도메인 화면을 열고 그 위에 연결 창(받기 → 보내기)을 띄운다.
-      if (selected) { dnsSetupDomain = selected.id; backToDomain(); }
+      go("connections");
       return;
     }
     if (id === "limits" && roles?.server_admin) {
@@ -959,7 +961,7 @@
           void act(() => loadAccounts(found));
           return;
         }
-        if (screen === "queue" || screen === "contacts") {
+        if (screen === "queue" || screen === "contacts" || screen === "connections") {
           selected = found ?? null;
           return;
         }
@@ -1214,6 +1216,13 @@
               </Button>
           </div>{/if}
         </div>
+      {:else if screen==="connections" && customer}
+        <PageTitle icon="dns" title={t("connectDomain")}/>
+        <DomainConnections {selected} {t} connected={async domain => {
+          await openDomainDetail(domain);
+          roles = await api("session");
+          go("connections");
+        }}/>
       {:else if screen==="domainDetail" && selectedSummary}
         <DomainOverview serverAdmin={!!roles?.server_admin} startDns={() => {
           if (dnsSetupDomain !== selectedSummary?.id) return false;
@@ -1390,10 +1399,13 @@
 </div>
 
 {#if wizard && addsDomains}
-  <DomainWizard ownedDomains={scopeDomains} login={roles?.login ?? ""} serverAdmin={!!roles?.server_admin} {t} initialLogin={scopeDomainsLoaded && !scopeDomains.length && !roles?.has_mailbox ? roles?.login : undefined} close={(domain, destination) => {
+  <DomainWizard ownedDomains={scopeDomains} {t} initialLogin={scopeDomainsLoaded && !scopeDomains.length && !roles?.has_mailbox ? roles?.login : undefined} close={(domain, destination) => {
       wizard = false;
       if (!domain) {
-        if (destination === "mailbox") void openPersonalMailbox();
+        if (destination === "pending") {
+          void openPersonalMailbox();
+          notify(t("domainRequestSaved"), false);
+        }
         return;
       }
       selected = domain;

@@ -5,7 +5,7 @@ use axum::http::StatusCode;
 use rmail_core::{DnsRecord, OwnershipChallenge};
 use sha2::{Digest, Sha256};
 
-fn challenge(domain: &str, secret: Option<&str>) -> Api<OwnershipChallenge> {
+pub(super) fn challenge(domain: &str, secret: Option<&str>) -> Api<OwnershipChallenge> {
     let domain = domain.trim().trim_end_matches('.').to_ascii_lowercase();
     if domain.len() + "_crayon-claim.".len() > 253 || !domain.contains('.') || !rmail_core::valid_hostname(&domain) {
         return Err(ApiError(StatusCode::BAD_REQUEST, "invalid_domain"));

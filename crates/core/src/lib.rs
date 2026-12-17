@@ -389,6 +389,9 @@ pub trait Records: MailboxRecords + DraftRecords + SpamRecords + DestinationReco
     fn local_inbox(&self, address: &str, purpose: InboxLookup) -> Result<Id>;
     fn hosted_domain(&self, domain: &str) -> Result<bool>;
     /// The domain with this name and whether it still waits for DNS ownership proof.
+    fn save_domain_request(&self, actor: Id, name: &str, secret: &str, registration: &str) -> Result<()>;
+    fn domain_requests(&self, actor: Id) -> Result<Vec<(String, String)>>;
+    fn take_domain_request(&self, actor: Id, name: &str, secret: &str) -> Result<String>;
     fn domain_state(&self, name: &str) -> Result<Option<(Id, bool)>>;
     fn set_domain_pending(&self, domain: Id, pending: bool) -> Result<()>;
     fn enqueue(&self, owner: Id, original: &str, sender: &str, recipient: &str) -> Result<()>;
@@ -678,12 +681,29 @@ impl<S: Store> MailCore<S> {
         name: &str,
         quota: i64,
         description: &str,
-        mut dns: Option<DnsSettings>,
+        dns: Option<DnsSettings>,
         account: Option<(&str, &str)>,
         // Whether DNS already proved the name. A tenant may register without it, and the
         // domain then waits for its ownership TXT before it sends or receives.
         proven: bool,
     ) -> Result<Id> {
+        self.register_or_defer(session, name, quota, description, dns, account, proven, false)?
+            .ok_or(Error::DomainClaimRequired)
+    }
+
+    pub fn register_or_defer(
+        &self,
+        session: &SessionToken,
+        name: &str,
+        quota: i64,
+        description: &str,
+        mut dns: Option<DnsSettings>,
+        account: Option<(&str, &str)>,
+        // Whether DNS already proved the name. A tenant may register without it, and the
+        // domain then waits for its ownership TXT before it sends or receives.
+        proven: bool,
+        defer: bool,
+    ) -> Result<Option<Id>> {
         if let Some(config) = &mut dns {
             config.normalize()?;
         }
@@ -698,28 +718,33 @@ impl<S: Store> MailCore<S> {
         if quota < 0 || !valid_hostname(&name) || description.chars().count() > 1024 {
             return Err(Error::Invalid);
         }
+        let registration = DomainRegistration { name, quota, description, dns, account };
         self.authorized(session, move |db, p| {
-            // Server administrators add any domain; a tenant adds its own and manages only those.
             let admin = db.server_admin(p)?;
             require(admin || db.tenant(p)?)?;
-            let domain = create_claimed_domain(db, p, &name, quota, &description, admin || proven)?;
-            db.register_domain_owner(p, domain, !admin)?;
-            db.record_change(p, AdminChange::DomainCreated(domain))?;
-            let personal = attach_matching_mailbox(db, p, domain, &name)?;
-            if let Some((local, verifier)) = account
-                && personal.as_deref() != Some(&local)
-            {
-                let account = provision_account(db, p, domain, &local, &verifier, 0)?;
-                db.record_web_mail_creator(account, p)?;
+            match registration.create(db, p, admin || proven) {
+                Err(Error::DomainClaimRequired) if defer => {
+                    let data = serde_json::to_string(&registration).map_err(|_| Error::Integrity)?;
+                    db.save_domain_request(p, &registration.name, SessionToken::generate().bearer(), &data)?;
+                    Ok(None)
+                }
+                result => result.map(Some),
             }
-            if let Some(config) = dns {
-                db.set_dns_settings(domain, &config)?;
-                db.dkim_records(domain, true)?;
-            }
-            Ok(domain)
         })
     }
 
+    pub fn domain_requests(&self, session: &SessionToken) -> Result<Vec<(String,String)>> {
+        self.authorized(session, |db, p| db.domain_requests(p))
+    }
+
+    pub fn finish_domain_request(&self, session: &SessionToken, name: String, secret: String) -> Result<Id> {
+        self.authorized(session, move |db, p| {
+            require(db.tenant(p)?)?;
+            let data = db.take_domain_request(p, &name, &secret)?;
+            let registration: DomainRegistration = serde_json::from_str(&data).map_err(|_| Error::Integrity)?;
+            registration.create(db, p, true)
+        })
+    }
     pub fn quota_usage(&self, session: &SessionToken, target: QuotaTarget) -> Result<QuotaUsage> {
         self.authorized(session, move |db, p| {
             match target {
@@ -1113,6 +1138,36 @@ fn manage_account(db: &dyn Records, p: Id, account: Id) -> Result<()> {
 /// Attach the dashboard login only to its own exact address on its registered domain.
 /// Creates `name` for `actor`. Without proof the domain stays pending until its ownership TXT
 /// verifies; with proof, someone else's pending registration of the same name is released.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct DomainRegistration {
+    name: String,
+    quota: i64,
+    description: String,
+    dns: Option<DnsSettings>,
+    // Only the password verifier is stored while a competing claim is pending.
+    account: Option<(String, String)>,
+}
+
+impl DomainRegistration {
+    fn create(&self, db: &dyn Records, p: Id, proven: bool) -> Result<Id> {
+        let domain = create_claimed_domain(db, p, &self.name, self.quota, &self.description, proven)?;
+        db.register_domain_owner(p, domain, !db.server_admin(p)?)?;
+        db.record_change(p, AdminChange::DomainCreated(domain))?;
+        let personal = attach_matching_mailbox(db, p, domain, &self.name)?;
+        if let Some((local, verifier)) = &self.account
+            && personal.as_deref() != Some(local.as_str())
+        {
+            let account = provision_account(db, p, domain, local, verifier, 0)?;
+            db.record_web_mail_creator(account, p)?;
+        }
+        if let Some(config) = &self.dns {
+            db.set_dns_settings(domain, config)?;
+            db.dkim_records(domain, true)?;
+        }
+        Ok(domain)
+    }
+}
+
 pub(crate) fn create_claimed_domain(
     db: &dyn Records,
     actor: Id,

@@ -1997,6 +1997,21 @@ impl Records for Db<'_> {
             )
             .db()
     }
+    fn save_domain_request(&self, actor: Id, name: &str, secret: &str, registration: &str) -> Result<()> {
+        self.0.execute("INSERT INTO domain_requests(principal,name,secret,registration) VALUES(?,?,?,?)
+            ON CONFLICT(principal,name) DO UPDATE SET registration=excluded.registration",
+            params![actor, name, secret, registration]).db()?;
+        Ok(())
+    }
+    fn domain_requests(&self, actor: Id) -> Result<Vec<(String, String)>> {
+        self.0.prepare("SELECT name,secret FROM domain_requests WHERE principal=? ORDER BY name").db()?
+            .query_map([actor], |row| Ok((row.get(0)?,row.get(1)?))).db()?
+            .collect::<rusqlite::Result<Vec<_>>>().db()
+    }
+    fn take_domain_request(&self, actor: Id, name: &str, secret: &str) -> Result<String> {
+        self.0.query_row("DELETE FROM domain_requests WHERE principal=? AND name=? AND secret=? RETURNING registration",
+            params![actor,name,secret], |row| row.get(0)).optional().db()?.ok_or(Error::Missing)
+    }
     fn domain_state(&self, name: &str) -> Result<Option<(Id, bool)>> {
         self.0
             .query_row("SELECT id, pending FROM domains WHERE name=?", [name], |row| Ok((row.get(0)?, row.get(1)?)))

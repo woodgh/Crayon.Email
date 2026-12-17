@@ -730,6 +730,9 @@ impl LocalStore {
             if version < 81 {
                 tx.execute_batch(include_str!("../../../migrations/0081_billing_customers.sql"))?;
             }
+            if version < 82 {
+                tx.execute_batch(include_str!("../../../migrations/0082_domain_requests.sql"))?;
+            }
             tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
             tx.commit()?;
         }
