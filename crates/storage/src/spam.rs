@@ -106,6 +106,11 @@ impl SpamRecords for Db<'_> {
         };
         Ok(changed > 0)
     }
+    fn save_mail_spam_rule(&self, account: Id, field: &str, value: &str) -> Result<()> {
+        self.0.execute("INSERT INTO mail_spam_rules(account,field,value) VALUES(?,?,?) ON CONFLICT DO NOTHING",
+            params![account, field, value]).db()?;
+        Ok(())
+    }
     fn count_spam_delivery(&self, inbox: Id) -> Result<()> {
         self.0
             .execute(
@@ -128,18 +133,19 @@ impl SpamRecords for Db<'_> {
         &self,
         inbox: Id,
         sender: &str,
+        headers: &rmail_core::MailEnvelope,
         quarantine: bool,
         content_score: u8,
     ) -> Result<Id> {
         let envelope = sender.rsplit_once('@');
-        if envelope.is_none() && !quarantine && content_score == 0 {
-            return Ok(inbox);
-        }
         let account: Option<Id> = self
             .0
             .query_row(
                 "SELECT a.id FROM mailboxes m JOIN accounts a ON a.id=m.account
-             WHERE m.id=?1 AND (?4 OR coalesce(
+             WHERE m.id=?1 AND (?4 OR EXISTS (
+               SELECT 1 FROM mail_spam_rules WHERE account=a.id AND
+                 ((field='sender' AND value=?6) OR (field='subject' AND value=?7))
+             ) OR coalesce(
                (SELECT spam FROM account_sender_rules WHERE account=a.id AND sender IN (?2,?3)
                 ORDER BY (sender=?2) DESC LIMIT 1),
                (SELECT spam FROM sender_rules WHERE domain=a.domain AND sender IN (?2,?3)
@@ -155,7 +161,9 @@ impl SpamRecords for Db<'_> {
                     sender,
                     envelope.map(|(_, domain)| domain),
                     quarantine,
-                    content_score
+                    content_score,
+                    headers.from_address.as_ref().map(|s| s.to_ascii_lowercase()),
+                    headers.subject.as_deref()
                 ],
                 |row| row.get(0),
             )

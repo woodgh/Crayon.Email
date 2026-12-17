@@ -54,15 +54,17 @@ pub struct MailEnvelope {
 impl MailEnvelope {
     pub fn read(file: File) -> Result<Self> {
         let headers = read_header_block(file).map_err(|_| Error::Storage)?;
-        let message = headers
-            .as_deref()
-            .and_then(|raw| MessageParser::default().parse_headers(raw));
+        Ok(Self::from_headers(headers.as_deref()))
+    }
+
+    pub(super) fn from_headers(headers: Option<&[u8]>) -> Self {
+        let message = headers.and_then(|raw| MessageParser::default().parse_headers(raw));
         let sender = message.as_ref().and_then(|m| m.from()?.first());
-        Ok(Self {
+        Self {
             subject: message.as_ref().and_then(|m| m.subject()).map(caption),
             from_name: sender.and_then(|s| s.name.as_deref()).map(caption),
             from_address: sender.and_then(|s| s.address.as_deref()).map(caption),
-        })
+        }
     }
 }
 

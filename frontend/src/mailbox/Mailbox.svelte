@@ -2,6 +2,7 @@
   import DesignMessage from "../design/DesignMessage.svelte";
   let labelEditor = $state<MessageLabels>();
   import { matchesLabel, readLabels } from "./mail-labels";
+  import SpamAction from "./SpamAction.svelte";
   import MessageLabels from "./MessageLabels.svelte";
   import MailHeading from "./MailHeading.svelte";
   import "./outlook.css";
@@ -531,7 +532,11 @@
             {#if folder?.name !== "Archive"}
               <Button size="small" variant="plain" icon="archive" iconOnCompact showDesktopIcon label={t("archiveMessage")} disabled={busy} onclick={() => act(() => fileMessage("archive"))}>{t("archiveAction")}</Button>
             {/if}
-            <Button size="small" variant="plain" icon="security" iconOnCompact showDesktopIcon label={t(folder?.name === "Spam" ? "notSpam" : "reportSpam")} disabled={busy} onclick={() => act(() => fileMessage("classification"))}>{t(folder?.name === "Spam" ? "notSpam" : "reportSpam")}</Button>
+            {#if folder?.name === "Spam"}
+              <Button size="small" variant="plain" icon="security" iconOnCompact showDesktopIcon label={t("notSpam")} disabled={busy} onclick={() => act(() => fileMessage("classification"))}>{t("notSpam")}</Button>
+            {:else}
+              {#key path + "/" + selected.uid}<SpamAction {t} path={path + "/" + selected.uid} sender={selected.from_address} subject={selected.subject} disabled={busy} changed={refresh}/>{/key}
+            {/if}
             {#if folder?.name !== "Trash"}
               <Button size="small" variant="plain" icon="trash" iconOnCompact showDesktopIcon label={t("mailDelete")} destructive disabled={busy} onclick={() => act(() => fileMessage("trash"))}>{t("mailDelete")}</Button>
             {:else}

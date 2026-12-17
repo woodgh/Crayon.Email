@@ -1057,10 +1057,9 @@ impl<S: Store> MailCore<S> {
         let file = self.0.stage(stream)?;
         let checks = inspect(self.0.staged_reader(&file)?).map_err(|_| Error::Storage)?;
         let content_score = spam::content_score(self.0.staged_reader(&file)?)?;
-        let forwardable = !sender.is_empty()
-            && read_header_block(self.0.staged_reader(&file)?)
-                .map_err(|_| Error::Storage)?
-                .is_some_and(|headers| forwarding::can_forward(&headers));
+        let headers = read_header_block(self.0.staged_reader(&file)?).map_err(|_| Error::Storage)?;
+        let mail_headers = MailEnvelope::from_headers(headers.as_deref());
+        let forwardable = !sender.is_empty() && headers.as_deref().is_some_and(forwarding::can_forward);
         let policy = self.2;
         self.0.publish(file, move |db, original, bytes| {
             let mut delivery = forwarding::LocalDelivery::new(
@@ -1069,6 +1068,7 @@ impl<S: Store> MailCore<S> {
                 forwardable,
                 checks.dmarc.as_ref(),
                 content_score,
+                mail_headers,
             );
             if let Some(dmarc) = checks.dmarc {
                 db.save_inbound_dmarc(original, &dmarc)?;

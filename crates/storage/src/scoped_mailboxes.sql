@@ -33,3 +33,5 @@ INSERT INTO main.search_addresses SELECT * FROM live.search_addresses WHERE orig
 INSERT INTO main.ui_preferences SELECT * FROM live.ui_preferences WHERE principal IN (SELECT id FROM main.principals);
 INSERT INTO main.login_history SELECT * FROM live.login_history WHERE principal IN (SELECT id FROM main.principals);
 INSERT INTO main.settings VALUES('scoped_restore_setup','1');
+
+INSERT INTO main.mail_spam_rules SELECT * FROM live.mail_spam_rules WHERE account IN (SELECT id FROM main.accounts);

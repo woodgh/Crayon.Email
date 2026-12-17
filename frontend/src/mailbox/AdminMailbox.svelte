@@ -12,6 +12,7 @@
   import Dropdown from "../design/DesignDropdownButton.svelte";
   import Icon from "../design/DesignIcon.svelte";
   import { matchesLabel, readLabels } from "./mail-labels";
+  import SpamAction from "./SpamAction.svelte";
   import MessageLabels from "./MessageLabels.svelte";
   import MailHeading from "./MailHeading.svelte";
   import "./outlook.css";
@@ -224,7 +225,11 @@
             <div class="reader-actions">
               {#if folder==="Trash"}<Button size="small" variant="plain" icon="refresh" iconOnCompact showDesktopIcon label={t("restoreMail")} disabled={busy||bodyBusy} onclick={()=>messageAction("restore")}>{t("restoreMail")}</Button>
               {:else}<Button size="small" variant="plain" icon="reply" iconOnCompact showDesktopIcon label={t("replyMail")} disabled={busy||bodyBusy} onclick={()=>messageAction("reply")}>{t("replyMail")}</Button>{/if}
-              <Button size="small" variant="plain" icon="security" iconOnCompact showDesktopIcon label={t(folder==="Spam"?"notSpam":"reportSpam")} disabled={busy||bodyBusy} onclick={()=>messageAction("classification")}>{t(folder==="Spam"?"notSpam":"reportSpam")}</Button>
+              {#if folder === "Spam"}
+                <Button size="small" variant="plain" icon="security" iconOnCompact showDesktopIcon label={t("notSpam")} disabled={busy || bodyBusy} onclick={()=>messageAction("classification")}>{t("notSpam")}</Button>
+              {:else}
+                {#key "admin/mailbox/" + selected.mailbox + "/" + selected.uid}<SpamAction {t} path={"admin/mailbox/" + selected.mailbox + "/" + selected.uid} sender={selected.from_address} subject={selected.subject} disabled={busy || bodyBusy} changed={load}/>{/key}
+              {/if}
               <Button size="small" variant="plain" icon="trash" iconOnCompact showDesktopIcon label={t("mailDelete")} destructive disabled={busy||bodyBusy} onclick={()=>messageAction("delete")}>{t("mailDelete")}</Button>
             </div>
             <Dropdown size="small" variant="quiet" label={t("moreMenu")} selected=""

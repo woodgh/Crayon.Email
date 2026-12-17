@@ -269,6 +269,8 @@
   "folderSent": "보낸편지함",
   "folderDrafts": "임시보관함",
   "folderArchive": "보관함",
+  "spamRulePrompt": "이 메일과 앞으로 일치하는 메일을 스팸으로 보낼 기준",
+  "spamOnlyThis": "이 메일만",
   "folderSpam": "스팸",
   "folderTrash": "휴지통",
   "refreshMail": "새로고침",

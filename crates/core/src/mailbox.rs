@@ -342,6 +342,30 @@ impl<S: Store> MailCore<S> {
     ) -> Result<()> {
         self.admin_move_special(session, source, uid, "Inbox", Some("Trash"))
     }
+    pub fn apply_message_spam_rule(
+        &self, session: &SessionToken, source: Id, uid: u32, managed: bool, by_subject: bool,
+    ) -> Result<()> {
+        self.authorized(session, move |db, actor| {
+            let owner = db.mailbox_owner(source)?;
+            if managed {
+                super::require_registered_mailbox(db, actor, source)?;
+            } else {
+                require(owner == actor)?;
+            }
+            let original = db.original(source, uid)?;
+            let envelope = db.mail_envelopes(std::slice::from_ref(&original))?
+                .remove(&original).ok_or(Error::Missing)?;
+            let (field, value) = if by_subject {
+                ("subject", envelope.subject)
+            } else {
+                ("sender", envelope.from_address.map(|s| s.to_ascii_lowercase()))
+            };
+            let value = value.filter(|s| !s.trim().is_empty()).ok_or(Error::Invalid)?;
+            let account = db.owned_account(owner)?;
+            db.save_mail_spam_rule(account, field, &value)?;
+            move_special(db, account, source, uid, "Spam", None)
+        })
+    }
     pub fn admin_classify_message(
         &self,
         session: &SessionToken,

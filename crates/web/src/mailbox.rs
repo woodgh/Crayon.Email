@@ -480,6 +480,13 @@ async fn forward<S: Store>(
 #[serde(deny_unknown_fields)]
 pub(super) struct Classification {
     pub(super) spam: bool,
+    pub(super) rule: Option<SpamField>,
+}
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(super) enum SpamField {
+    Sender,
+    Subject,
 }
 async fn classify<S: Store>(
     State(core): State<MailCore<S>>,
@@ -489,9 +496,14 @@ async fn classify<S: Store>(
 ) -> Api<StatusCode> {
     let session = token(&headers)?;
     let (folder, uid) = message_id(&folder, &uid)?;
-    let spam = payload(data)?.spam;
+    let request = payload(data)?;
     work(move || {
-        core.classify_message(&session, folder, uid, spam)?;
+        if let Some(rule) = request.rule {
+            if !request.spam { return Err(ApiError(StatusCode::BAD_REQUEST, "invalid_input")); }
+            core.apply_message_spam_rule(&session, folder, uid, false, matches!(rule, super::mailbox::SpamField::Subject))?;
+        } else {
+            core.classify_message(&session, folder, uid, request.spam)?;
+        }
         Ok(StatusCode::NO_CONTENT)
     })
     .await

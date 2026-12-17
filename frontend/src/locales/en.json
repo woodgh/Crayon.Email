@@ -269,6 +269,8 @@
   "folderSent": "Sent",
   "folderDrafts": "Drafts",
   "folderArchive": "Archive",
+  "spamRulePrompt": "Move this message and future matches to Spam by",
+  "spamOnlyThis": "Only this message",
   "folderSpam": "Spam",
   "folderTrash": "Trash",
   "refreshMail": "Refresh",

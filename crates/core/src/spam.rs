@@ -127,11 +127,13 @@ pub trait SpamRecords {
         sender: &str,
         spam: Option<bool>,
     ) -> Result<bool>;
+    fn save_mail_spam_rule(&self, account: Id, field: &str, value: &str) -> Result<()>;
     fn count_spam_delivery(&self, inbox: Id) -> Result<()>;
     fn filter_inbox(
         &self,
         inbox: Id,
         sender: &str,
+        headers: &super::MailEnvelope,
         quarantine: bool,
         content_score: u8,
     ) -> Result<Id>;

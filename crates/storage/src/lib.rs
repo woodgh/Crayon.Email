@@ -733,6 +733,9 @@ impl LocalStore {
             if version < 82 {
                 tx.execute_batch(include_str!("../../../migrations/0082_domain_requests.sql"))?;
             }
+            if version < 83 {
+                tx.execute_batch(include_str!("../../../migrations/0083_mail_spam_rules.sql"))?;
+            }
             tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
             tx.commit()?;
         }

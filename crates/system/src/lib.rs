@@ -13,7 +13,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-pub const SCHEMA_VERSION: i64 = 82;
+pub const SCHEMA_VERSION: i64 = 83;
 pub const MESSAGE_LIMIT: u64 = 25 * 1024 * 1024;
 
 pub struct DataDirectory {

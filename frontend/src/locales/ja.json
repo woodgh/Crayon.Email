@@ -269,6 +269,8 @@
   "folderSent": "送信済み",
   "folderDrafts": "下書き",
   "folderArchive": "アーカイブ",
+  "spamRulePrompt": "このメールと今後一致するメールを迷惑メールに移す条件",
+  "spamOnlyThis": "このメールのみ",
   "folderSpam": "迷惑メール",
   "folderTrash": "ゴミ箱",
   "refreshMail": "更新",

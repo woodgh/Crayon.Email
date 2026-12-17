@@ -95,6 +95,7 @@ enum AuthorRisk {
 /// Track distinct local copies and remote deliveries for one SMTP envelope.
 #[derive(Default)]
 pub(super) struct LocalDelivery<'a> {
+    headers: super::MailEnvelope,
     policy: ForwardingPolicy,
     sender: &'a str,
     forwardable: bool,
@@ -112,6 +113,7 @@ impl<'a> LocalDelivery<'a> {
         forwardable: bool,
         dmarc: Option<&super::DmarcCheck>,
         content_score: u8,
+        headers: super::MailEnvelope,
     ) -> Self {
         let author = dmarc.and_then(|check| match (&check.status, &check.domain) {
             (super::DmarcStatus::Pass, _) => None,
@@ -123,6 +125,7 @@ impl<'a> LocalDelivery<'a> {
             policy,
             sender,
             forwardable,
+            headers,
             author,
             content_score,
             quarantine: dmarc.is_some_and(|check| {
@@ -167,7 +170,7 @@ impl<'a> LocalDelivery<'a> {
             return Ok(());
         }
         let sender = self.sender.to_ascii_lowercase();
-        let folder = db.filter_inbox(inbox, &sender, self.quarantine, self.content_score)?;
+        let folder = db.filter_inbox(inbox, &sender, &self.headers, self.quarantine, self.content_score)?;
         db.append(folder, original, bytes)?;
         let owner = db.mailbox_owner(inbox)?;
         let account = db.owned_account(owner)?;

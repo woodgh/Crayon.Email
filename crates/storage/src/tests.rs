@@ -7868,3 +7868,22 @@ fn legacy_signup_queue_can_retry_without_rewriting_original() {
     job.recipient = "other@example.net".into();
     assert!(matches!(core.prepare_delivery(&job), Err(Error::Integrity)));
 }
+
+#[test]
+fn message_spam_rule_files_current_and_matching_future_messages() {
+    for by_subject in [false, true] {
+        let f = setup(0, 0);
+        let deliver = |from: &str, subject: &str| {
+            let raw = format!("From: {from}\r\nSubject: {subject}\r\n\r\nBody\r\n");
+            f.core.receive_from("bounce@outside.test", vec!["admin@example.com".into()], raw.as_bytes()).unwrap();
+        };
+        deliver("first@outside.test", "Notice");
+        f.core.apply_message_spam_rule(&f.user, f.mailbox, 1, false, by_subject).unwrap();
+        deliver("other@outside.test", "Notice");
+        deliver("first@outside.test", "Different");
+        let spam = f.core.admin_mail_entries(&f.admin, None, "Spam".into(), 0).unwrap();
+        assert_eq!(spam.len(), 2);
+        assert_eq!(spam[0].subject.as_deref(), Some(if by_subject { "Notice" } else { "Different" }));
+        assert_eq!(f.core.mailbox_status(&f.user, f.mailbox).unwrap().messages, 1);
+    }
+}

@@ -16,7 +16,7 @@
   let saving = $state(false);
   let failed = $state(false);
   let input = $state("");
-  let query = $state("");
+  const query = $derived(input.trim().toLowerCase());
   let dialog: Dialog;
   let email = $state(""), name = $state(""), description = $state("");
   let mode = $state<"group" | "email">("email");
@@ -52,7 +52,7 @@
       const rows = await contactBook(scope, { id: editingId, icon, email: email.trim(), name: name.trim(), description: description.trim(), ...(mode === "group" ? { kind: "group", groupId: editingId !== undefined ? groupId : crypto.randomUUID() } : { groupId }) });
       saved(scope, rows);
       failed = false;
-      input = query = "";
+      input = "";
       dialog.close();
     } catch {
       failed = true;
@@ -65,9 +65,9 @@
     [name, email].some(value => value.toLowerCase().includes(query))));
 </script>
 
-<form role="search" onsubmit={event => { event.preventDefault(); query = input.trim().toLowerCase(); }}>
+<form role="search" onsubmit={event => event.preventDefault()}>
   <Field type="search" label={t("contactSearch")} placeholder={t("contactSearch")} hideLabel required={false} bind:value={input}/>
-  <Button type="submit" variant="secondary" size="small">{t("searchMail")}</Button>
+  <Button type="button" variant="secondary" size="small" icon="plus" onclick={() => openAdd()}>{t("actionAdd")}</Button>
 </form>
 {#if failed || loadFailed}<DesignMessage error text={t("contactStorageError")}/>{/if}
 <div class="frame">
@@ -95,7 +95,7 @@
   <form class="editor" onsubmit={save}>
     {#if mode === "email"}
       <Field type="email" label={t("contactEmail")} bind:value={email} prefix={iconPicker}/>
-      {#if groups.length}
+      {#if editingId !== undefined && groups.length}
         <Dropdown label={t("contactGroup")} selected={groupId} change={value => groupId = value}
           options={[{value: "", name: t("noContactGroup")}, ...groups.map(group => ({ value: group.groupId!, name: group.name }))]}/>
       {/if}

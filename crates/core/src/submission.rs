@@ -525,6 +525,7 @@ impl<S: Store> MailCore<S> {
         let staged = self
             .0
             .stage(return_path.as_bytes().chain(&headers[..]).chain(input))?;
+        let mail_headers = super::MailEnvelope::from_headers(Some(&headers));
         self.0.publish(staged, move |db, original, bytes| {
             let principal = source.principal(db, db.principal(&digest)?)?;
             for author in authors {
@@ -542,7 +543,7 @@ impl<S: Store> MailCore<S> {
             }
             db.charge_submission(principal, recipients.len() as i64)?;
             db.count_account_traffic(db.owned_account(principal)?, false, false)?;
-            let mut local = forwarding::LocalDelivery::new(policy, &sender, forwardable, None, 0);
+            let mut local = forwarding::LocalDelivery::new(policy, &sender, forwardable, None, 0, mail_headers);
             let mut inboxes = Vec::new();
             for address in recipients {
                 if let Some(inbox) = recipient_route(db, &address)? {

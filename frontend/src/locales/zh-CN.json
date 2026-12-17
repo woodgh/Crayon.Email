@@ -269,6 +269,8 @@
   "folderSent": "已发送",
   "folderDrafts": "草稿箱",
   "folderArchive": "归档",
+  "spamRulePrompt": "将此邮件和以后匹配的邮件移入垃圾邮件的条件",
+  "spamOnlyThis": "仅此邮件",
   "folderSpam": "垃圾邮件",
   "folderTrash": "已删除",
   "refreshMail": "刷新",

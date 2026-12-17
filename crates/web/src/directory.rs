@@ -173,9 +173,14 @@ async fn admin_classify<S: Store>(
     data: Payload<super::mailbox::Classification>,
 ) -> Api<StatusCode> {
     let admin = token(&headers)?;
-    let spam = payload(data)?.spam;
+    let request = payload(data)?;
     work(move || {
-        core.admin_classify_message(&admin, folder, uid, spam)?;
+        if let Some(rule) = request.rule {
+            if !request.spam { return Err(super::ApiError(StatusCode::BAD_REQUEST, "invalid_input")); }
+            core.apply_message_spam_rule(&admin, folder, uid, true, matches!(rule, super::mailbox::SpamField::Subject))?;
+        } else {
+            core.admin_classify_message(&admin, folder, uid, request.spam)?;
+        }
         Ok(StatusCode::NO_CONTENT)
     })
     .await

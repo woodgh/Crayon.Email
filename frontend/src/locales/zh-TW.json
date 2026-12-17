@@ -269,6 +269,8 @@
   "folderSent": "寄件備份",
   "folderDrafts": "草稿匣",
   "folderArchive": "封存",
+  "spamRulePrompt": "將此郵件和之後符合條件的郵件移至垃圾郵件",
+  "spamOnlyThis": "僅此郵件",
   "folderSpam": "垃圾郵件",
   "folderTrash": "垃圾桶",
   "refreshMail": "重新整理",
