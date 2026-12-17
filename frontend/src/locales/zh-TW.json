@@ -1,9 +1,4 @@
 {
-  "recipientSource": "輸入方式",
-  "recipientContact": "聯絡人",
-  "recipientGroup": "聯絡人群組",
-  "recipientChoose": "選擇",
-  "recipientEmpty": "無可選項",
   "domainRequestSaved": "已儲存網域註冊申請。請在設定的網域連線中驗證所有權。",
   "domainRegisteredForConnection": "已註冊 {domain}。請前往設定檢查網域連線。",
   "iconHome": "家",

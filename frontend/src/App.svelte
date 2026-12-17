@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { setContext } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import DesignMessageHost from "./design/DesignMessageHost.svelte";
   import DesignMessage from "./design/DesignMessage.svelte";
@@ -14,7 +13,7 @@
   import ServiceDnsSettings from "./pages/ServiceDnsSettings.svelte";
   import DatabaseStorage from "./pages/DatabaseStorage.svelte";
   import MailBackup from "./pages/MailBackup.svelte";
-  import { contactBook, recipientContacts, type Contact } from "./pages/contactBook";
+  import { contactBook, contactScopeKey, type Contact } from "./pages/contactBook";
   import Contacts from "./pages/Contacts.svelte";
   import HeadingLabel from "./design/Widgets/HeadingLabel.svelte";
   import PageTitle from "./design/Widgets/PageTitle.svelte";
@@ -65,7 +64,7 @@
   import EmptyMailbox from "./mailbox/EmptyMailbox.svelte";
   import AdminMailbox, { adminFolders } from "./mailbox/AdminMailbox.svelte";
   import Mailbox from "./mailbox/Mailbox.svelte";
-  import { onMount, tick } from "svelte";
+  import { onMount, setContext, tick } from "svelte";
   import Button from "./design/DesignButton.svelte";
   import Field from "./design/DesignTextField.svelte";
   import Password from "./design/DesignPasswordField.svelte";
@@ -580,16 +579,9 @@
   const emptyMailbox = $derived(!!roles && !roles.has_mailbox && (!domainMail || !scopeDomains.length));
   const mailboxNeedsDomain = $derived(needsDomain && (domainMail ? scopeDomains.length === 0 : !roles?.has_mailbox));
   const contactScope = $derived(roles ? JSON.stringify([roles.login, selected?.id ?? null]) : "");
+  setContext(contactScopeKey, () => contactScope);
   let contactRows = $state<Contact[]>([]);
   let contactLoadFailed = $state(false);
-  setContext(recipientContacts, {
-    rows: () => contactRows,
-    refresh: async () => {
-      const scope = contactScope;
-      const rows = scope ? await contactBook(scope) : [];
-      if (scope === contactScope) contactRows = rows;
-    },
-  });
   let activeGroup = $state("");
   const contactTree = $derived(contactRows.filter(row => row.kind === "group").map(row => ({
     id: "contacts:" + row.groupId, icon: row.icon ?? "accounts" as IconName, text: row.name,
@@ -959,12 +951,12 @@
     change={(v) => act(() => language(v))}
   />
 {/snippet}
-{#snippet domainScope(variant: "quiet" | "field" = "quiet")}
+{#snippet domainScope(variant: "quiet" | "field" = "quiet", menuAlign: "center" | "end" = "end")}
   {#if addsDomains && scopeDomainsLoaded && !scopeDomains.length && !selected}
     <Button variant="plain" fieldStyle width="fill" icon="plus" disabled={busy || composing} onclick={() => (wizard = true)}>{t("addDomain")}</Button>
   {:else if scopeDomains.length}
     <DomainDropdown
-      {variant}
+      {variant} {menuAlign}
       options={[{ value: "", name: t("allDomains"), dividerAfter: true }, ...scopeDomains.map(d => ({ value: String(d.id), name: d.name }))]}
       displayValue={selected && String(selected.id) === scopeValue ? selected.name : undefined}
       selected={scopeValue}
@@ -1022,11 +1014,17 @@
   {#if roles}
     <header class="app-header">
       <div class="app-brand">
-        <CrayonMark name={t("product")}/>
-        {#if mobileHeader.current && managesDomains}
-          <div class="header-domain">{@render domainScope()}</div>
+        {#if mobileHeader.current}
+          <div class="sidebar-toggle">
+            <Button variant="plain" icon="sidebar" expanded={sidebarOpen}
+              label={t(sidebarOpen ? "collapseSidebar" : "expandSidebar")} onclick={() => sidebarOpen = !sidebarOpen}/>
+          </div>
         {/if}
+        <CrayonMark name={t("product")}/>
       </div>
+      {#if mobileHeader.current && managesDomains}
+        <div class="header-domain">{@render domainScope("quiet", "center")}</div>
+      {/if}
       {#if roles.server_admin && screen === "mailbox" && roles.has_mailbox && !domainMail}
         <form class="top-search" role="search" onsubmit={(event) => { event.preventDefault(); void userMailbox?.search(topQuery); }}>
           <Field label={t("searchMail")} hideLabel placeholder={t("searchMail")} leadingIcon="search" type="search"
@@ -1457,12 +1455,23 @@
   .top-search { flex: 1 1 auto; max-width: calc(var(--space-xxxl) * 11); }
   .app-tools { min-width: 0; flex: 1 1 0; display: flex; justify-content: flex-end; align-items: center; gap: var(--space-xs); }
   .shell.framed > :global(.SideBar) { background: var(--color-background); border-inline-end: var(--size-border) solid var(--color-divider); }
-  .shell.framed > :global(.SideBar.compact) { top: 0; }
+  .shell.framed > :global(.SideBar.compact) { top: calc(var(--app-header-height) + env(safe-area-inset-top, 0px)); padding-top: var(--space-sm); }
+  .sidebar-toggle { position: relative; z-index: 21; flex: none; }
   @media (max-width: 600px) {
     .shell.framed { grid-template-columns: minmax(0, 1fr); }
     .app-header { gap: var(--space-sm); padding-inline: var(--space-sm); }
-    .app-brand { flex: 2 1 0; }
-    .header-domain { min-width: 0; flex: 1; }
+    .sidebar-toggle { --size-icon: var(--size-icon-large); }
+    .app-header:has(.header-domain) { display: grid; grid-template-columns: minmax(0, 1fr) fit-content(60%) minmax(0, 1fr); }
+    .header-domain { grid-column: 2; grid-row: 1; min-width: 0; max-width: 100%; }
+    .header-domain :global(.DesignButton) { max-width: 100%; }
+    .header-domain :global(.DesignMenu button) {
+      display: grid;
+      grid-template-columns: var(--size-icon) minmax(0, 1fr) var(--size-icon);
+      text-align: center;
+    }
+    .header-domain :global(.DesignMenu .text) { overflow: hidden; text-overflow: ellipsis; }
+    .app-header:has(.header-domain) .app-tools { grid-column: 3; grid-row: 1; }
+    .app-header:has(.header-domain) .top-search { grid-column: 1 / -1; grid-row: 2; }
     .app-brand :global(.CrayonMark .name) { display: none; }
   }
   /* 메일함은 위 막대 아래를 여백 없이 채운다. */

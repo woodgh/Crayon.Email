@@ -1,46 +1,57 @@
 <script lang="ts">
-  import { getContext } from "svelte";
-  import Dropdown from "../design/DesignDropdownButton.svelte";
-  import { recipientContacts, type Contact } from "../pages/contactBook";
-
-  const book = getContext<{ rows: () => Contact[]; refresh: () => Promise<void> }>(recipientContacts);
-  let loading = $state(false);
-  let loadError = $state(false);
-  async function changeMode(next: string) {
-    mode = next;
-    if (next === "email") return;
-    loading = true;
-    loadError = false;
-    try { await book.refresh(); }
-    catch { loadError = true; }
-    finally { loading = false; }
-  }
-  const contacts = $derived(book.rows() ?? []);
-  let mode = $state("email");
-  const people = $derived(contacts.filter(person => person.kind !== "group"));
-  const choices = $derived(mode === "group"
-    ? contacts.filter(group => group.kind === "group" && group.groupId && people.some(person => person.groupId === group.groupId))
-        .map(group => ({ value: group.groupId!, name: group.name + " (" + people.filter(person => person.groupId === group.groupId).length + ")" }))
-    : people.map(person => ({ value: person.email, name: person.name ? person.name + " · " + person.email : person.email })));
-  function selectRecipient(selection: string) {
-    const additions = mode === "group" ? people.filter(person => person.groupId === selection).map(person => person.email) : [selection];
-    const existing = [...chips];
-    const pending = tail.trim();
-    if (complete(pending)) existing.push(pending);
-    for (const address of additions) {
-      if (!existing.includes(address)) existing.push(address);
+  import { getContext, tick } from "svelte";
+  import { contactBook, contactScopeKey, type Contact } from "../pages/contactBook";
+  const scope = getContext<() => string>(contactScopeKey);
+  const listId = $props.id();
+  let query = $state<string | null>(null);
+  let contacts = $state<Contact[]>([]);
+  let status = $state("");
+  let active = $state(0);
+  const searching = $derived(query !== null);
+  $effect(() => {
+    if (!searching) return;
+    const current = scope();
+    let cancelled = false;
+    contacts = [];
+    status = "loading";
+    contactBook(current).then(rows => {
+      if (!cancelled) { contacts = rows; status = ""; }
+    }).catch(() => { if (!cancelled) status = "contactStorageError"; });
+    return () => { cancelled = true; };
+  });
+  const choices = $derived.by(() => {
+    if (query === null) return [];
+    const term = query.slice(1).trim().toLowerCase();
+    const members = new Map<string, string[]>();
+    for (const person of contacts) {
+      if (!person.kind && person.groupId && person.email) {
+        const group = members.get(person.groupId) ?? [];
+        group.push(person.email);
+        members.set(person.groupId, group);
+      }
     }
-    value = [...existing, ...(!complete(pending) && pending ? [pending] : [])].join(", ");
-    confirmed = !pending || complete(pending) ? value : null;
+    return contacts.flatMap(person => {
+      const group = person.kind === "group";
+      const addresses = group ? members.get(person.groupId ?? "") ?? [] : [person.email];
+      if (!addresses.length || ![person.name, person.email].some(s => s.toLowerCase().includes(term))) return [];
+      return [{name: person.name, detail: group ? t("contactGroup") + " · " + addresses.length : person.email, addresses}];
+    });
+  });
+  function choose(index: number) {
+    const choice = choices[index];
+    if (!choice) return;
+    value = [...new Set([...chips, ...choice.addresses])].join(", ");
+    confirmed = value;
+    query = null;
+    input.focus();
   }
-
   let { t, label, value = $bindable(""), disabled = false }: {
     t: (key: string) => string; label: string; value?: string; disabled?: boolean;
   } = $props();
 
   let confirmed = $state<string | null>(null);
   let editing = $state(false);
-  let input = $state<HTMLInputElement>();
+  let input: HTMLInputElement;
 
   // Quoted local parts can contain commas and spaces.
   function split(text: string) {
@@ -68,6 +79,14 @@
   const tail = $derived(closed ? "" : parsed.tail);
 
   function update(text: string) {
+    if (text.startsWith("@")) {
+      query = text;
+      active = 0;
+      value = chips.join(", ");
+      confirmed = value;
+      return;
+    }
+    query = null;
     const next = split(text);
     const addresses = [...chips, ...next.parts];
     value = [...addresses, next.tail].filter(Boolean).join(", ");
@@ -78,10 +97,24 @@
     const pending = tail;
     value = [...remaining, pending].filter(Boolean).join(", ");
     confirmed = pending ? null : value;
-    input?.focus();
+    input.focus();
   }
   function keys(event: KeyboardEvent) {
     if (event.isComposing || event.keyCode === 229) return;
+    if (searching) {
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        active = Math.max(0, Math.min(choices.length - 1, active + (event.key === "ArrowDown" ? 1 : -1)));
+        tick().then(() => document.getElementById(listId + "-" + active)?.scrollIntoView({block:"nearest"}));
+      } else if (event.key === "Enter") {
+        event.preventDefault();
+        choose(active);
+      } else if (event.key === "Escape") {
+        event.preventDefault();
+        query = null;
+      }
+      return;
+    }
     if (event.key === "Backspace" && !tail && chips.length) {
       event.preventDefault();
       remove(chips.length - 1);
@@ -93,14 +126,6 @@
 </script>
 
 <div class="addresses">
-  <Dropdown variant="quiet" size="small" menuAlign="start" label={label + " · " + t("recipientSource")} selected={mode}
-    options={[{value:"email", name:t("contactEmail")}, {value:"contact", name:t("recipientContact")}, {value:"group", name:t("recipientGroup")}]}
-    disabled={disabled || loading} change={changeMode}/>
-  {#if mode !== "email"}
-    <Dropdown variant="quiet" size="small" menuAlign="start" label={label + " · " + t("recipientChoose")} selected=""
-      displayValue={loading ? t("loading") : loadError ? t("contactStorageError") : choices.length ? t("recipientChoose") : t("recipientEmpty")} options={choices}
-      disabled={disabled || loading || loadError || !choices.length} change={selectRecipient}/>
-  {/if}
   {#each chips as address, i}
     <button type="button" class="chip" {disabled} aria-label={address}
       onclick={() => remove(i)} onkeydown={event => {
@@ -109,17 +134,33 @@
         }
       }}><bdi>{address}</bdi><span aria-hidden="true">×</span></button>
   {/each}
-  {#if mode === "email" || tail}
-  <input bind:this={input} aria-label={label} {disabled} value={tail} type="text"
+  <input bind:this={input} aria-label={label} {disabled} value={query ?? tail} type="text" role="combobox" aria-autocomplete="list"
+    aria-expanded={searching} aria-controls={listId} aria-activedescendant={searching && choices[active] ? listId + "-" + active : undefined}
     inputmode="email" autocapitalize="none" spellcheck="false"
     onfocus={() => { if (closed) confirmed = value; editing = true; }}
-    onblur={() => { editing = false; }}
+    onblur={() => { editing = false; query = null; }}
     oninput={event => update(event.currentTarget.value)} onkeydown={keys}/>
+  {#if searching}
+    <div class="suggestions">
+      <div role="listbox" id={listId} aria-label={label}>
+        {#each choices as choice, index}
+          <button type="button" role="option" tabindex="-1" id={listId + "-" + index} aria-selected={index === active}
+            onmousedown={event => event.preventDefault()} onclick={() => choose(index)}>
+            <strong>{choice.name}</strong><span>{choice.detail}</span>
+          </button>
+        {/each}
+      </div>
+      {#if !choices.length}<span role="status">{t(status || "contactNoResults")}</span>{/if}
+    </div>
   {/if}
 </div>
 
 <style>
-  .addresses { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs); min-width: 0; min-height: var(--control-height); }
+  .suggestions { position: absolute; inset-inline: 0; top: 100%; z-index: 4; max-height: 30vh; overflow: auto; background: var(--color-surface-raised); border: var(--size-border) solid var(--color-divider); border-radius: var(--radius-md); padding: var(--space-xs); }
+  .suggestions button { display: flex; width: 100%; flex-wrap: wrap; gap: var(--space-sm); padding: var(--space-sm); font: inherit; color: inherit; background: transparent; border: 0; text-align: start; cursor: pointer; }
+  .suggestions span { color: var(--color-text-secondary); }
+  .suggestions button:hover, .suggestions button[aria-selected="true"] { background: var(--color-soft); }
+  .addresses { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs); min-width: 0; min-height: var(--control-height); }
   .chip { display: inline-flex; align-items: center; max-width: 100%; min-width: 0; gap: var(--space-xs); padding: var(--space-xs) var(--space-sm); border: var(--size-border) solid var(--color-divider); border-radius: var(--radius-full); background: var(--color-soft); color: var(--color-text); font: inherit; cursor: pointer; }
   .chip bdi { overflow-wrap: anywhere; }
   input { flex: 1 1 8ch; min-width: 4ch; width: 0; min-height: var(--control-height); padding: 0; border: 0; background: transparent; color: inherit; font: inherit; }
