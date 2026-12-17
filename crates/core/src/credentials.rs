@@ -206,6 +206,15 @@ impl<S: Store> MailCore<S> {
         })
     }
 
+    pub fn change_admin_email(&self, session: &SessionToken, email: &str) -> Result<String> {
+        let email = super::registration_email(email)?;
+        self.authorized(session, move |db, actor| {
+            super::require(db.server_admin(actor)?)?;
+            db.set_admin_email(actor, &email)?;
+            Ok(email)
+        })
+    }
+
     pub fn migrate_login_email_offline(&self, login: &str, email: &str) -> Result<()> {
         let login = login.trim().to_ascii_lowercase();
         let email = super::registration_email(email)?;

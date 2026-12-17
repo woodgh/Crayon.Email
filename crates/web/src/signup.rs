@@ -31,22 +31,16 @@ fn local_dev_signup(access: &super::SetupAccess) -> bool {
 async fn start<S: Store>(
     State(core): State<MailCore<S>>,
     axum::Extension(access): axum::Extension<super::SetupAccess>,
-    ConnectInfo(peer): ConnectInfo<SocketAddr>, headers: HeaderMap, data: Payload<StartSignup>,
+    data: Payload<StartSignup>,
 ) -> Api<Json<Value>> {
     let email = payload(data)?.login;
     if local_dev_signup(&access) { return Ok(Json(json!({"challenge": null}))); }
-    if !rmail_net::allow_signup_mail(super::request::client_ip(peer.ip(), &headers)?) {
-        return Err(ApiError(StatusCode::TOO_MANY_REQUESTS, "signup_throttled"));
-    }
     work(move || {
         let challenge = rmail_core::SessionToken::generate();
         let nonce = rmail_core::SessionToken::generate().digest();
         let value = u64::from_le_bytes(nonce[..8].try_into().expect("eight bytes"));
         let code = format!("{:06}", value % 1_000_000);
-        core.send_signup_code(&email, &challenge, &code).map_err(|error| match error {
-            Error::SendingLimit => ApiError(StatusCode::TOO_MANY_REQUESTS, "signup_throttled"),
-            other => other.into(),
-        })?;
+        core.send_signup_code(&email, &challenge, &code)?;
         Ok(Json(json!({ "challenge": challenge.bearer() })))
     }).await
 }
@@ -55,6 +49,7 @@ pub fn routes<S: Store>() -> Router<MailCore<S>> {
         .route("/api/domains/{domain}/mailbox-invites", post(issue_invite::<S>))
         .route("/api/mailbox-invites/domain", post(invite_domain::<S>))
         .route("/api/mailbox-invites/redeem", post(redeem_invite::<S>))
+        .route("/api/account/email", axum::routing::put(change_admin_email::<S>))
         .route("/api/signup/code", post(start::<S>))
         .route("/api/signup", get(state::<S>).post(sign_up::<S>))
         .route("/api/system/storage/reset-users", post(reset_registered_data::<S>))
@@ -99,6 +94,18 @@ async fn sign_up<S: Store>(
         Ok((StatusCode::CREATED, Json(json!({ "id": tenant }))))
     })
     .await
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct EmailChange { email: String }
+
+async fn change_admin_email<S: Store>(State(core): State<MailCore<S>>, headers: HeaderMap, data: Payload<EmailChange>) -> Api<Json<String>> {
+    let session = token(&headers)?;
+    let change = payload(data)?;
+    work(move || Ok(Json(core.change_admin_email(&session, &change.email).map_err(|error| match error {
+        Error::Conflict => ApiError(StatusCode::CONFLICT, "account_exists"),
+        other => other.into(),
+    })?))).await
 }
 async fn details<S: Store>(State(core): State<MailCore<S>>, headers: HeaderMap) -> Api<Json<Vec<rmail_core::RegisteredUser>>> {
     let session = token(&headers)?;

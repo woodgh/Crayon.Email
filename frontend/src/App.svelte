@@ -147,6 +147,7 @@
   let roles = $state<{ login: string; server_admin: boolean; domain_admin: boolean; has_mailbox: boolean; client_mail_only: boolean; tenant: boolean } | null>(
     null,
   );
+  let accountEmail = $derived(roles?.login ?? "");
   let login = $state(""),
     password = $state(""),
     name = $state(""),
@@ -897,7 +898,21 @@
 {#snippet accountControls(setting: AccountSetting)}
   {#if setting === "accountSecurityMenu" && roles}
     <Card borderless icon="mailbox" title={t("currentEmail")}>
-      <Field hideLabel label={t("currentEmail")} value={roles.login} type="email" readOnly required={false}/>
+      {#if roles.server_admin}
+        <form onsubmit={event => {
+          event.preventDefault();
+          void act(async () => {
+            const saved = await api<string>("account/email", "PUT", {email: accountEmail.trim()});
+            if (roles) roles = {...roles, login: saved};
+          });
+        }}>
+          <Field hideLabel label={t("currentEmail")} bind:value={accountEmail} type="email" disabled={busy}>
+            {#snippet suffix()}<Button type="submit" variant="plain" icon="check" label={t("save")} disabled={busy || !accountEmail.trim() || accountEmail.trim() === roles?.login}/>{/snippet}
+          </Field>
+        </form>
+      {:else}
+        <Field hideLabel label={t("currentEmail")} value={roles.login} type="email" readOnly required={false}/>
+      {/if}
     </Card>
     {@render accountPreference("language")}
     {@render accountPreference("appearance")}
@@ -1368,7 +1383,7 @@
   </main>
   {/snippet}
   {#if settingsMode && roles}
-    <Dialog bind:this={settingsDialog} --dialog-max-width={screen === "connections" || settingsCurrent === "connect" ? "var(--breakpoint-wide)" : "48rem"} compact wide large headingIcon="settings" label={t("settingsMenu")} doneLabel={t("closeMenu")} ondismiss={dismissSettings}>
+    <Dialog bind:this={settingsDialog} --dialog-max-width="48rem" compact wide large headingIcon="settings" label={t("settingsMenu")} doneLabel={t("closeMenu")} ondismiss={dismissSettings}>
       <div class="app-settings">
         {#if mobileHeader.current}
           <Button variant="secondary" fieldStyle width="fill" icon={settingsNavOpen ? "chevronDown" : "chevronRight"}

@@ -986,6 +986,8 @@
   "signupLocal": "用户名",
   "backToSignIn": "返回登录",
   "signup_closed": "此服务器目前不接受注册。",
+  "signupCodeCooldown": "验证码已发送。请查收邮件或在一分钟后重新请求。",
+  "signupCodeCapacity": "验证服务繁忙，请稍后再试。",
   "signup_throttled": "来自此网络的注册过多，请稍后再试。",
   "account_exists": "该用户名已被使用。",
   "signupAllowed": "允许注册",

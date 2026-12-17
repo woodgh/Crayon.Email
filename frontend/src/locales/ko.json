@@ -986,6 +986,8 @@
   "signupLocal": "아이디",
   "backToSignIn": "로그인으로 돌아가기",
   "signup_closed": "이 서버는 지금 가입을 받지 않습니다.",
+  "signupCodeCooldown": "인증 코드를 이미 보냈습니다. 받은 메일을 확인하거나 1분 후 다시 요청하세요.",
+  "signupCodeCapacity": "인증 코드 요청이 많습니다. 잠시 후 다시 시도하세요.",
   "signup_throttled": "이 네트워크에서 가입이 너무 많습니다. 나중에 다시 시도하세요.",
   "account_exists": "이미 쓰이는 아이디입니다.",
   "signupAllowed": "가입 허용",

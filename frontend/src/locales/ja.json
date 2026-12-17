@@ -986,6 +986,8 @@
   "signupLocal": "ID",
   "backToSignIn": "ログインに戻る",
   "signup_closed": "このサーバーは現在登録を受け付けていません。",
+  "signupCodeCooldown": "コードは送信済みです。メールを確認するか、1分後に再送してください。",
+  "signupCodeCapacity": "認証が混み合っています。後でもう一度お試しください。",
   "signup_throttled": "このネットワークからの登録が多すぎます。しばらくしてから再試行してください。",
   "account_exists": "そのIDはすでに使われています。",
   "signupAllowed": "登録を許可",

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDestroy } from "svelte";
   import { api } from "../services/api";
   import Button from "../design/DesignButton.svelte";
   import Field from "../design/DesignTextField.svelte";
@@ -21,14 +22,29 @@
   let email = $state(""),
     password = $state("");
   let challenge = $state(""), code = $state("");
+  let remaining = $state(0);
+  let timer: ReturnType<typeof setInterval>;
+  function waitToResend() {
+    clearInterval(timer);
+    const until = Date.now() + 60000;
+    remaining = 60;
+    timer = setInterval(() => {
+      remaining = Math.max(0, Math.ceil((until - Date.now()) / 1000));
+      if (!remaining) clearInterval(timer);
+    }, 1000);
+  }
+  onDestroy(() => clearInterval(timer));
   async function sendCode() {
+    if (remaining) return;
     const result = await api<{ challenge: string | null }>("signup/code", "POST", { login: email.trim().toLowerCase() });
     challenge = result.challenge ?? "";
     code = "";
+    if (challenge) waitToResend();
   }
   async function submit() {
     const name = email.trim().toLowerCase();
     if (!challenge) {
+      if (remaining) return;
       await sendCode();
       if (challenge) return;
     }
@@ -50,8 +66,8 @@
   </Password>
   {/if}
   <Button type="submit" size="large" width="fill"
-    disabled={busy || !email.trim() || [...password].length < MIN || (!!challenge && !/^\d{6}$/.test(code))}>{t(busy ? "loading" : "signUp")}</Button>
-  {#if challenge}<Button disabled={busy} onclick={() => act(sendCode)}>{t("forwardSendCode")}</Button>{/if}
+    disabled={busy || (!challenge && remaining > 0) || !email.trim() || [...password].length < MIN || (!!challenge && !/^\d{6}$/.test(code))}>{t(busy ? "loading" : "signUp")}{!challenge && remaining ? " (" + remaining + ")" : ""}</Button>
+  {#if challenge}<Button disabled={busy || remaining > 0} onclick={() => act(sendCode)}>{t("forwardSendCode")}{remaining ? " (" + remaining + ")" : ""}</Button>{/if}
   <a class="back-link" href={busy ? undefined : "/"} aria-disabled={busy}
     onclick={event => { event.preventDefault(); if (!busy) back(); }}>{t("backToSignIn")}</a>
 </form>

@@ -106,6 +106,10 @@ pub enum Error {
     Quota,
     #[error("Daily sending limit reached")]
     SendingLimit,
+    #[error("Signup verification code requested within the last minute")]
+    SignupCodeCooldown,
+    #[error("Signup verification capacity reached")]
+    SignupCodeCapacity,
     #[error("Message exceeds size limit")]
     Size,
     #[error("Insufficient server storage")]
@@ -237,6 +241,7 @@ pub trait Records: MailboxRecords + DraftRecords + SpamRecords + DestinationReco
     fn setup_required(&self) -> Result<bool>;
     fn bootstrap(&self, login: &str, verifier: &str) -> Result<()>;
     fn credential(&self, login: &str) -> Result<(Id, String)>;
+    fn set_admin_email(&self, principal: Id, email: &str) -> Result<()>;
     fn migrate_login_email(&self, login: &str, email: &str) -> Result<()>;
     fn recovery_principal(&self, login: &str) -> Result<Id>;
     fn verifier(&self, principal: Id) -> Result<String>;

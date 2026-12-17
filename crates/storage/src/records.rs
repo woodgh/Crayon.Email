@@ -619,6 +619,9 @@ impl Records for Db<'_> {
             .db()
             .map_err(auth_error)
     }
+    fn set_admin_email(&self, principal: Id, email: &str) -> Result<()> {
+        changed(self.0.execute("UPDATE principals SET login=? WHERE id=? AND server_admin=1", (email, principal)).db()?)
+    }
     fn migrate_login_email(&self, login: &str, email: &str) -> Result<()> {
         changed(self.0.execute("UPDATE principals SET login=?2 WHERE login=?1 AND instr(login,'@')=0",
             params![login, email]).db()?)
@@ -846,7 +849,13 @@ impl Records for Db<'_> {
              issued=excluded.issued, remaining=5 WHERE signup_codes.issued<=unixepoch()-60",
             params![email, challenge, verifier],
         ).db()?;
-        if saved == 0 { return Err(Error::SendingLimit); }
+        if saved == 0 {
+            let recent: bool = self.0.query_row(
+                "SELECT EXISTS(SELECT 1 FROM signup_codes WHERE email=? AND issued>unixepoch()-60)",
+                [email], |row| row.get(0),
+            ).db()?;
+            return Err(if recent { Error::SignupCodeCooldown } else { Error::SignupCodeCapacity });
+        }
         Ok(())
     }
 

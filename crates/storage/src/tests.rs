@@ -7747,7 +7747,7 @@ fn signup_verification_persists_and_commits_with_account() {
         [email], |row| row.get(0),
     ).unwrap();
     assert_eq!(queued, 1); // The local domain is registered but has no DNS ownership proof.
-    assert!(matches!(f.core.send_signup_code(email, &SessionToken::generate(), "654321"), Err(Error::SendingLimit)));
+    assert!(matches!(f.core.send_signup_code(email, &SessionToken::generate(), "654321"), Err(Error::SignupCodeCooldown)));
     drop(f.core);
     let core = MailCore::new(LocalStore::start(f.dir.path()).unwrap());
     let finish = |code| core.complete_signup(email, PASSWORD, &token, code);
@@ -7759,6 +7759,20 @@ fn signup_verification_persists_and_commits_with_account() {
     finish("001234").unwrap();
     core.login(email, PASSWORD).unwrap();
     assert!(matches!(finish("001234"), Err(Error::Authentication)));
+}
+
+#[test]
+fn signup_verification_resend_wait_is_per_email_and_restarts_on_success() {
+    let f = setup(0, 0);
+    let email = "new@example.net";
+    let send = |address| f.core.send_signup_code(address, &SessionToken::generate(), "654321");
+    send(email).unwrap();
+    assert!(matches!(send(email), Err(Error::SignupCodeCooldown)));
+    send("another@example.net").unwrap();
+    let db = Connection::open(f.dir.path().join("database/mailserver.db")).unwrap();
+    db.execute("UPDATE signup_codes SET issued=unixepoch()-60 WHERE email=?", [email]).unwrap();
+    send(email).unwrap();
+    assert!(matches!(send(email), Err(Error::SignupCodeCooldown)));
 }
 
 #[test]
@@ -7800,4 +7814,15 @@ fn contested_domain_registration_can_be_verified_later() {
     f.core.finish_domain_request(&second, name.into(), secret.clone()).unwrap();
     assert!(f.core.finish_domain_request(&second, name.into(), secret).is_err());
     assert!(f.core.domain_requests(&second).unwrap().is_empty());
+}
+
+#[test]
+fn only_admin_can_change_own_login_email() {
+    let f = setup(0, 0);
+    assert!(matches!(f.core.change_admin_email(&f.user, "new@example.test"), Err(Error::Denied)));
+    assert!(matches!(f.core.change_admin_email(&f.admin, "admin@example.com"), Err(Error::Conflict)));
+    assert_eq!(f.core.change_admin_email(&f.admin, "New@Example.test").unwrap(), "new@example.test");
+    assert!(f.core.login("root@operator.test", PASSWORD).is_err());
+    let session = f.core.login("new@example.test", PASSWORD).unwrap();
+    assert!(f.core.admin_roles(&session).unwrap().server_admin);
 }

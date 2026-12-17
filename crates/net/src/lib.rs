@@ -1,7 +1,6 @@
 //! Bounded TCP sessions shared by the mail protocols.
 mod login;
 pub use login::{
-    allow_signup_mail,
     Login, PasswordAttemptError, SignInError, password_attempt, plain_credentials, reserve_signup, reserved_signup_attempt, signup_attempt,
 };
 use std::{

@@ -77,6 +77,8 @@ impl From<Error> for ApiError {
             Error::OutstandingDeliveries => (S::CONFLICT, "outstanding_deliveries"),
             Error::Conflict => (S::CONFLICT, "conflict"),
             Error::Missing => (S::NOT_FOUND, "not_found"),
+            Error::SignupCodeCooldown => (S::TOO_MANY_REQUESTS, "signupCodeCooldown"),
+            Error::SignupCodeCapacity => (S::SERVICE_UNAVAILABLE, "signupCodeCapacity"),
             Error::SendingLimit => (S::TOO_MANY_REQUESTS, "sending_limit"),
             Error::Quota => (S::CONFLICT, "quota_exceeded"),
             Error::Size => (S::PAYLOAD_TOO_LARGE, "size_limit"),

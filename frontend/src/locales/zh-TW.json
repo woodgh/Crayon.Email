@@ -986,6 +986,8 @@
   "signupLocal": "使用者名稱",
   "backToSignIn": "返回登入",
   "signup_closed": "此伺服器目前不接受註冊。",
+  "signupCodeCooldown": "驗證碼已寄出。請查收郵件或於一分鐘後重新要求。",
+  "signupCodeCapacity": "驗證服務忙碌中，請稍後再試。",
   "signup_throttled": "來自此網路的註冊過多，請稍後再試。",
   "account_exists": "該使用者名稱已被使用。",
   "signupAllowed": "允許註冊",

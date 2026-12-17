@@ -986,6 +986,8 @@
   "signupLocal": "ID",
   "backToSignIn": "Back to sign in",
   "signup_closed": "This server is not accepting sign-ups.",
+  "signupCodeCooldown": "A code was recently sent. Check your email or request another in one minute.",
+  "signupCodeCapacity": "Verification is busy. Please try again later.",
   "signup_throttled": "Too many sign-ups from this network. Try again later.",
   "account_exists": "That ID is already taken.",
   "signupAllowed": "Allow sign-up",
