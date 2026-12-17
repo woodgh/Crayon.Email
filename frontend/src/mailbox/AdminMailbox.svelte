@@ -21,6 +21,7 @@
   import {api, ApiError, type Page} from "../services/api";
   import type {Domain} from "../services/domain-directory";
   import MailLoadMore from "./MailLoadMore.svelte";
+  import { groupMailByDay } from "./mailDays";
   import MailDateDivider from "./MailDateDivider.svelte";
   import MailRecipients from "./MailRecipients.svelte";
   import MailRow from "../design/Widgets/MailRow.svelte";
@@ -194,10 +195,11 @@
           <div class="pane-error"><DesignMessage error text={t(error)}/><Button onclick={load}>{t("retry")}</Button></div>
         {:else}
           {#if !entries.length}<p class="folder-empty">{t("emptyFolder")}</p>
-          {:else}<ul class="messages">
-            {#each entries as entry, index (entry.mailbox+"-"+entry.uid)}
+          {:else}{#each groupMailByDay(entries, entry => entry.date) as group}
+            <ul class="messages">
+              <MailDateDivider date={group.date} {lang}/>
+            {#each group.items as entry (entry.mailbox+"-"+entry.uid)}
               {@const active = selected?.mailbox === entry.mailbox && selected?.uid === entry.uid}
-              <MailDateDivider date={entry.date} previous={entries[index-1]?.date} {lang}/>
               <li class:selected={active}><MailRow icon={folder==="Sent" ? "send" : folder==="Trash" ? "trash" : folder==="Spam" ? "security" : "mailbox"}
                 avatar={sender(entry)} primary={sender(entry)} secondary={entry.subject || t("noSubject")}
                 time={shortTime(entry.date)} datetime={new Date(entry.date*1000).toISOString()}
@@ -206,7 +208,8 @@
                 </MailRow>
                 </li>
             {/each}
-          </ul>{/if}
+          </ul>
+            {/each}{/if}
           {#if more && !appending}<MailLoadMore label={t("loading")} load={() => void readPage(true)}/>{/if}
         {/if}
       </section>

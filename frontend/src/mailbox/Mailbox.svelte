@@ -18,6 +18,7 @@
   import Field from "../design/DesignTextField.svelte";
   import Dropdown from "../design/DesignDropdownButton.svelte";
   import MailLoadMore from "./MailLoadMore.svelte";
+  import { groupMailByDay } from "./mailDays";
   import MailDateDivider from "./MailDateDivider.svelte";
   import MailRecipients from "./MailRecipients.svelte";
   import MailRow from "../design/Widgets/MailRow.svelte";
@@ -477,20 +478,23 @@
           <div class="pane-error"><DesignMessage error text={t(error)}/><Button onclick={() => act(refresh)}>{t("retry")}</Button></div>
         {:else if !busy || items.length || savedDrafts.length}
           {#if folder?.name === "Drafts" && !applied && !activeLabel && savedDrafts.length}
+            {#each groupMailByDay(savedDrafts, d => d.updated) as group}
             <ul class="messages">
-              {#each savedDrafts as d, index (d.id)}
-                <MailDateDivider date={d.updated} previous={savedDrafts[index-1]?.updated} {lang}/>
+              <MailDateDivider date={group.date} {lang}/>
+              {#each group.items as d (d.id)}
                 <li><MailRow icon="audit" primary={d.subject || t("noSubject")} secondary={t("folderDrafts")}
                   time={shortTime(d.updated)} datetime={new Date(d.updated * 1000).toISOString()} onclick={() => act(() => compose(d.id))}/></li>
               {/each}
             </ul>
+            {/each}
             {#if draftNext && !busy}<MailLoadMore label={t("loading")} load={() => void act(() => loadDrafts(true))}/>{/if}
           {/if}
           {#if visibleItems.length}
+            {#each groupMailByDay(visibleItems, m => m.internal_date) as group}
             <ul class="messages">
-              {#each visibleItems as m, index (m.uid)}
+              <MailDateDivider date={group.date} {lang}/>
+              {#each group.items as m (m.uid)}
                 {@const sender = m.from_name ?? m.from_address ?? t("unknownSender")}
-                <MailDateDivider date={m.internal_date} previous={visibleItems[index-1]?.internal_date} {lang}/>
                 <li class:selected={selected?.uid === m.uid}><MailRow
                   icon={folderIcon(folder?.name)}
                   avatar={sender}
@@ -505,6 +509,7 @@
                 </li>
               {/each}
             </ul>
+            {/each}
 
           {:else if !(folder?.name === "Drafts" && !applied && !activeLabel && savedDrafts.length)}
             <p class="folder-empty">{t(applied ? "noMailMatches" : "emptyFolder")}</p>

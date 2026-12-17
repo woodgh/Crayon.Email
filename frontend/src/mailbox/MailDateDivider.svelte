@@ -1,5 +1,5 @@
 <script lang="ts">
-  let { date, previous, lang }: {date: number; previous?: number; lang: string} = $props();
+  let { date, lang }: {date: number; lang: string} = $props();
   const day = $derived(new Date(date * 1000));
   function label(day: Date, lang: string) {
     const today = new Date();
@@ -12,10 +12,8 @@
   }
 </script>
 
-{#if previous === undefined || day.toDateString() !== new Date(previous * 1000).toDateString()}
-  <li class="day"><strong>{label(day, lang)}</strong></li>
-{/if}
+<li class="day"><strong>{label(day, lang)}</strong></li>
 
 <style>
-  .day { padding: var(--space-xs) var(--space-md); background: var(--color-soft); color: var(--color-text-secondary); font-size: var(--text-caption-size); }
+  .day { position: sticky; inset-block-start: 0; z-index: 1; padding: var(--space-xs) var(--space-md); background: linear-gradient(var(--color-soft), var(--color-soft)), var(--color-background); color: var(--color-text-secondary); font-size: var(--text-caption-size); }
 </style>
