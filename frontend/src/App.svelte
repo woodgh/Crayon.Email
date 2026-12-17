@@ -1242,7 +1242,7 @@
         </div>
       {:else if screen==="connections" && customer}
         <PageTitle icon="dns" title={t("connectDomain")}/>
-        <DomainConnections {selected} {t} connected={async domain => {
+        <DomainConnections {selected} domains={scopeDomains} {t} connected={async domain => {
           await openDomainDetail(domain);
           roles = await api("session");
           go("connections");

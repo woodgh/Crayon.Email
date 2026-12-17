@@ -3,14 +3,19 @@
   import {api, ApiError} from "../services/api";
   import type {Domain} from "../services/domain-directory";
   import Card from "../design/DesignCard.svelte";
+  import Dropdown from "../design/DesignDropdownButton.svelte";
   import Button from "../design/DesignButton.svelte";
   import Message from "../design/DesignMessage.svelte";
   import {pendingConnectionRecords} from "./setupGuide";
   import WizardRecords from "./WizardRecords.svelte";
   import ConnectSteps from "./ConnectSteps.svelte";
-  let {selected, t, connected}: {selected: Domain|null; t:(key:string)=>string; connected:(d:Domain)=>Promise<void>} = $props();
+  let {selected, domains, t, connected}: {selected: Domain|null; domains: Domain[]; t:(key:string)=>string; connected:(d:Domain)=>Promise<void>} = $props();
   type Claim = {name:string; host:string; value:string};
   let requests = $state<Claim[]>([]), busy = $state(false), error = $state(""), loaded = $state(false);
+  let picked = $state("");
+  const names = $derived([...new Set([...domains.map(d => d.name), ...requests.map(r => r.name)])]);
+  const currentName = $derived(selected?.name ?? (names.includes(picked) ? picked : names[0]));
+  const currentDomain = $derived(selected ?? domains.find(d => d.name === currentName));
   async function load() {
     error = "";
     try { requests = await api<Claim[]>("domain-requests"); loaded = true; }
@@ -28,7 +33,11 @@
   onMount(() => { void load(); });
 </script>
 
-{#each requests as request (request.name)}
+{#if !selected && names.length}
+  <Dropdown variant="field" menuAlign="start" label={t("selectDomainHint")} selected={currentName ?? ""}
+    options={names.map(name => ({ value: name, name }))} change={name => picked = name}/>
+{/if}
+{#each requests.filter(request => request.name === currentName) as request (request.name)}
   {@const records = pendingConnectionRecords(request.name)}
   <Card borderless icon="dns" title={request.name} subtitle={t("domainClaimHelp")}>
     {#snippet actions()}
@@ -43,7 +52,7 @@
     <p>{t("pendingMailPolicies")}</p>
   </Card>
 {/each}
-{#if selected}
-  {#key selected.id}<ConnectSteps name={selected.name} domain={selected.id} {t}/>{/key}
-{:else if loaded && !requests.length}<p>{t("selectDomainHint")}</p>{/if}
+{#if currentDomain}
+  {#key currentDomain.id}<ConnectSteps name={currentDomain.name} domain={currentDomain.id} {t}/>{/key}
+{:else if loaded && !names.length}<p>{t("emptyOwnDomains")}</p>{/if}
 {#if error}<Message error text={t(error)}/>{#if !loaded}<Button onclick={load}>{t("retry")}</Button>{/if}{/if}
