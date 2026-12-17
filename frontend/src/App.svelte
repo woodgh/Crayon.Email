@@ -1,5 +1,4 @@
 <script lang="ts">
-  import AdSenseFrame from "./design/Widgets/AdSenseFrame.svelte";
   import { MediaQuery } from "svelte/reactivity";
   import DesignMessageHost from "./design/DesignMessageHost.svelte";
   import DesignMessage from "./design/DesignMessage.svelte";
@@ -1329,7 +1328,6 @@
       {:else if screen==="overview" && roles}
         {#if selected && !roles.server_admin}{#key selected.id}<ReceiveBanner domain={selected.id} {t}/>{/key}{/if}
         <Overview {t} {lang} expired={()=>{roles=null;go("login")}}/>
-        <AdSenseFrame label={t("advertisement")}/>
       {:else if screen==="contacts" && roles}
         <PageTitle icon="contacts" title={contactTree.find(item => item.id === "contacts:" + activeGroup)?.text ?? t("contacts")}/>
         {#key JSON.stringify([contactScope, activeGroup])}<Contacts bind:this={contactsPage} {t} scope={contactScope} {activeGroup} contacts={contactRows} loadFailed={contactLoadFailed} saved={(scope, rows) => { if (scope === contactScope) { contactRows = rows; contactLoadFailed = false; } }}/>{/key}

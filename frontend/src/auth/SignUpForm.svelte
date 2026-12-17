@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { onDestroy } from "svelte";
-  import { api } from "../services/api";
+  import { onDestroy, tick } from "svelte";
+  import { api, ApiError } from "../services/api";
   import Button from "../design/DesignButton.svelte";
   import Field from "../design/DesignTextField.svelte";
   import Password from "../design/DesignPasswordField.svelte";
@@ -22,6 +22,15 @@
   let email = $state(""),
     password = $state("");
   let challenge = $state(""), code = $state("");
+  let codeInput = $state<HTMLInputElement>();
+  let focusCode = $state(false);
+  $effect(() => {
+    if (focusCode && codeInput && !busy) {
+      const field = codeInput;
+      void tick().then(() => field.focus());
+      focusCode = false;
+    }
+  });
   let remaining = $state(0);
   let timer: ReturnType<typeof setInterval>;
   function waitToResend() {
@@ -39,7 +48,21 @@
     const result = await api<{ challenge: string | null }>("signup/code", "POST", { login: email.trim().toLowerCase() });
     challenge = result.challenge ?? "";
     code = "";
-    if (challenge) waitToResend();
+    if (challenge) { waitToResend(); focusCode = true; }
+  }
+  function normalizeCode(value: string) {
+    return value.normalize("NFKC").replace(/[\s-]/g, "");
+  }
+  function pasteCode(event: ClipboardEvent) {
+    if (!challenge || busy || !codeInput || event.target !== codeInput || !event.clipboardData) return;
+    const pasted = event.clipboardData.getData("text/plain");
+    const start = codeInput.selectionStart ?? code.length;
+    const end = codeInput.selectionEnd ?? start;
+    const digits = normalizeCode(code.slice(0, start) + pasted + code.slice(end));
+    if (!/^\d{6}$/.test(digits)) return;
+    event.preventDefault();
+    code = digits;
+    void act(submit);
   }
   async function submit() {
     const name = email.trim().toLowerCase();
@@ -48,17 +71,22 @@
       await sendCode();
       if (challenge) return;
     }
-    await api("signup", "POST", { login: name, password, challenge, code });
+    const digits = normalizeCode(code);
+    if (challenge && !/^\d{6}$/.test(digits)) {
+      focusCode = true;
+      throw new ApiError("signupCodeInvalid", 400);
+    }
+    await api("signup", "POST", { login: name, password, challenge, code: digits });
     const secret = password;
     password = "";
     await done(name, secret);
   }
 </script>
 
-<form onsubmit={(e) => { e.preventDefault(); void act(submit); }}>
+<form onpaste={pasteCode} onsubmit={(e) => { e.preventDefault(); void act(submit); }}>
   <Field label={t("contactEmail")} bind:value={email} type="email" autocomplete="email" disabled={busy || !!challenge}/>
   {#if challenge}
-    <Field label={t("signupCodeLabel")} hint={t("signupCodeHint")} bind:value={code} inputmode="numeric" autocomplete="one-time-code" disabled={busy}/>
+    <Field label={t("signupCodeLabel")} hint={t("signupCodeHint")} bind:value={code} bind:input={codeInput} inputmode="numeric" autocomplete="one-time-code" disabled={busy}/>
   {:else}
   <Password label={t("password")} show={t("showPassword")} hide={t("hidePassword")} bind:value={password}
     autocomplete="new-password" disabled={busy}>
@@ -66,7 +94,7 @@
   </Password>
   {/if}
   <Button type="submit" size="large" width="fill"
-    disabled={busy || (!challenge && remaining > 0) || !email.trim() || [...password].length < MIN || (!!challenge && !/^\d{6}$/.test(code))}>{t(busy ? "loading" : "signUp")}{!challenge && remaining ? " (" + remaining + ")" : ""}</Button>
+    disabled={busy || (!challenge && remaining > 0) || !email.trim() || [...password].length < MIN}>{t(busy ? "loading" : "signUp")}{!challenge && remaining ? " (" + remaining + ")" : ""}</Button>
   {#if challenge}<Button disabled={busy || remaining > 0} onclick={() => act(sendCode)}>{t("forwardSendCode")}{remaining ? " (" + remaining + ")" : ""}</Button>{/if}
   <a class="back-link" href={busy ? undefined : "/"} aria-disabled={busy}
     onclick={event => { event.preventDefault(); if (!busy) back(); }}>{t("backToSignIn")}</a>

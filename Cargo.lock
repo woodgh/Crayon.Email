@@ -2789,6 +2789,7 @@ dependencies = [
  "hickory-proto 0.25.2",
  "httpdate",
  "icu_normalizer",
+ "mail-builder 0.4.4",
  "mail-parser",
  "rmail-auth",
  "rmail-markdown",

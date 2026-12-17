@@ -124,12 +124,22 @@ impl<S: Store> MailCore<S> {
     pub fn send_signup_code(&self, login: &str, challenge: &SessionToken, code: &str) -> Result<()> {
         let address = super::registration_email(login)?;
         if self.setup_required()? { return Err(Error::Denied); }
-        let date = httpdate::fmt_http_date(std::time::SystemTime::now()).replace("GMT", "+0000");
-        let message_id = SessionToken::generate();
-        let body = signup_code_body(code);
-        let message = format!("Return-Path: <{SIGNUP_SENDER}>\r\nFrom: Crayon Email <{SIGNUP_SENDER}>\r\nTo: <{address}>\r\nDate: {date}\r\nMessage-ID: <{}@crayon.email>\r\nMIME-Version: 1.0\r\nSubject: {SIGNUP_SUBJECT}\r\nAuto-Submitted: auto-generated\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n{body}", message_id.bearer());
+        if code.len() != 6 || !code.bytes().all(|digit| digit.is_ascii_digit()) {
+            return Err(Error::Invalid);
+        }
+        let mut message = format!("Return-Path: <{SIGNUP_SENDER}>\r\n").into_bytes();
+        mail_builder::MessageBuilder::new()
+            .from(("Crayon Email", SIGNUP_SENDER))
+            .to(address.as_str())
+            .subject(SIGNUP_SUBJECT)
+            .message_id(format!("{}@crayon.email", SessionToken::generate().bearer()))
+            .header("Auto-Submitted", mail_builder::headers::text::Text::new("auto-generated"))
+            .text_body(signup_code_body(code))
+            .html_body(include_str!("signup_code.html").replace("{{CODE}}", code))
+            .write_to(&mut message)
+            .map_err(|_| Error::Storage)?;
         let (challenge, verifier) = signup_proof(challenge, code);
-        let staged = self.0.stage(message.as_bytes())?;
+        let staged = self.0.stage(message.as_slice())?;
         self.0.publish(staged, move |db, original, bytes| {
             db.save_signup_code(&address, &challenge, &verifier)?;
             let owner = db.signup_mail_owner()?;
