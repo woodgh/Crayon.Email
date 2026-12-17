@@ -1,4 +1,6 @@
 """Build a disposable Compose project and verify delivery survives recreation."""
+from email import policy
+from email.parser import Parser
 import http.client
 import imaplib
 import json
@@ -161,7 +163,10 @@ try:
     api("POST", "signup", 400, signup)
     challenge, _ = api("POST", "signup/code", 200, {"login": pending_address})
     # Read the queued verification mail from the disposable project's mail spool.
-    verification = inside("grep", "-rh", "^Verification code: ", "data/messages")
+    path = inside("grep", "-rl", "^Subject: Crayon Email verification code", "data/messages")
+    message = Parser(policy=policy.default).parsestr(inside("cat", path))
+    assert message["To"].addresses[0].addr_spec == pending_address
+    verification = message.get_body(preferencelist=("plain",)).get_content()
     match = re.search(r"^Verification code: ([0-9]{6}) ", verification, re.MULTILINE)
     assert match, "Expected a six-digit signup code in the test mail spool"
     api("POST", "signup", 201, dict(signup, challenge=challenge["challenge"], code=match[1]))
