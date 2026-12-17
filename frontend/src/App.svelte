@@ -1076,10 +1076,14 @@
   {#snippet page()}
   <main class="single" class:mail-page={screen === "mailbox" && !settingsMode} class:domains-page={screen === "domains"} class:landing-page={screen === "landing" || screen === "legal"} class:auth-page={screen === "login" || screen === "signup" || screen === "invite"}>
     <article aria-busy={busy} class:wide class:full>
-      {#if screen === "accounts" || screen === "account" || screen === "allAccounts"}
-        {@render domainScope("field")}
+      {#snippet accountDomainPicker()}
+        <div class="account-domain-picker">{@render domainScope("field")}</div>
+      {/snippet}
+      {#if screen === "allAccounts"}
+        {@render accountDomainPicker()}
       {/if}
       {#if selected && ((domainHeader && screen !== "limits") || screen === "queue")}<DomainHeader {act} domain={selected} description={(selectedSummary ?? scopeDomains.find(domain => domain.id === selected?.id))?.description}
+          action={screen === "accounts" || screen === "account" ? accountDomainPicker : undefined}
           createAccount={screen === "accounts" || screen === "account" ? () => go("account") : undefined}
           {t} disabled={busy}/>{/if}
       {#snippet credentialForm()}
@@ -1433,6 +1437,8 @@
 {/if}
 
 <style>
+  .account-domain-picker { flex: 1 1 auto; min-width: 0; }
+  .account-domain-picker :global(.DesignDropdownButton.field) { min-width: 0; }
   .contact-sidebar { margin-block-start: var(--space-md); }
   /* 위 막대: 왼쪽 앱 이름, 가운데 메일 검색, 오른쪽 설정과 계정. 사이드바와 본문 위를 가로지른다. */
   .shell.framed { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
