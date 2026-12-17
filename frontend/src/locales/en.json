@@ -35,6 +35,8 @@
   "mailLabelExists": "This label already exists.",
   "mailLabelSaveFailed": "Could not save the label.",
   "connectDomain": "Connect domain",
+  "domainMailSend": "Send mail",
+  "waitingForDomainOwnership": "Available after domain ownership is verified.",
   "connectReceive": "Receive mail",
   "connectSend": "Set up sending",
   "receiveReady": "Receiving DNS records verified.",

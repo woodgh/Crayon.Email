@@ -35,6 +35,8 @@
   "mailLabelExists": "이미 있는 레이블입니다.",
   "mailLabelSaveFailed": "레이블을 저장하지 못했습니다.",
   "connectDomain": "도메인 연결",
+  "domainMailSend": "메일 보내기",
+  "waitingForDomainOwnership": "도메인 소유권을 확인하면 설정할 수 있습니다.",
   "connectReceive": "메일 받기",
   "connectSend": "보내기도 쓰기",
   "receiveReady": "메일 수신 설정이 확인되었습니다.",

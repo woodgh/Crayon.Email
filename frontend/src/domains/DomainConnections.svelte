@@ -29,11 +29,15 @@
 
 {#each requests as request (request.name)}
   <Card borderless icon="dns" title={request.name} subtitle={t("domainClaimHelp")}>
+    <h3>{t("dnsOwnership")}</h3>
     <WizardRecords {t} checked={[]} rows={[{
       kind: "TXT", fqdn: request.host, relative_name: "_crayon-claim",
       value: request.value, priority: null,
     }]}/>
     <div><Button disabled={busy} onclick={()=>verify(request.name)}>{t("dnsOwnership")}</Button></div>
+    {#each ["connectReceive", "domainMailSend"] as heading}
+      <h3>{t(heading)}</h3><p>{t("waitingForDomainOwnership")}</p>
+    {/each}
   </Card>
 {/each}
 {#if selected}

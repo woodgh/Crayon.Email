@@ -1368,7 +1368,7 @@
   </main>
   {/snippet}
   {#if settingsMode && roles}
-    <Dialog bind:this={settingsDialog} --dialog-max-width="44rem" compact wide large headingIcon="settings" label={t("settingsMenu")} doneLabel={t("closeMenu")} ondismiss={dismissSettings}>
+    <Dialog bind:this={settingsDialog} --dialog-max-width="48rem" compact wide large headingIcon="settings" label={t("settingsMenu")} doneLabel={t("closeMenu")} ondismiss={dismissSettings}>
       <div class="app-settings">
         {#if mobileHeader.current}
           <Button variant="secondary" fieldStyle width="fill" icon={settingsNavOpen ? "chevronDown" : "chevronRight"}
@@ -1443,8 +1443,9 @@
   /* 메일함은 위 막대 아래를 여백 없이 채운다. */
   :global(.scroll) > main.single.mail-page { padding: 0; }
   main.single.mail-page article.wide { width: 100%; max-width: none; padding: 0; }
-  .app-settings { display: grid; min-height: 0; grid-template-columns: 10rem minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: var(--space-md); }
-  .app-settings > nav { overflow-y: auto; display: grid; align-content: start; gap: var(--space-xs); border-inline-end: var(--size-border) solid var(--color-divider); padding-inline-end: var(--space-sm); }
+  .app-settings { display: grid; min-height: 0; grid-template-columns: minmax(0, 13rem) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: var(--space-md); }
+  .app-settings > nav :global(.text) { white-space: normal; overflow-wrap: anywhere; }
+  .app-settings > nav { min-width: 0; grid-template-columns: minmax(0, 1fr); overflow-x: hidden; overflow-y: auto; display: grid; align-content: start; gap: var(--space-xs); border-inline-end: var(--size-border) solid var(--color-divider); padding-inline-end: var(--space-sm); }
   .settings-group { padding: var(--space-xs) var(--space-sm); color: var(--color-text-secondary); font-size: var(--text-caption-size); font-weight: var(--text-body-bold-weight); }
   .settings-group:not(:first-child) { margin-top: var(--space-md); }
   .app-settings-pane { min-width: 0; min-height: 0; overflow: auto; overscroll-behavior: contain; }

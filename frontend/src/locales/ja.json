@@ -35,6 +35,8 @@
   "mailLabelExists": "このラベルは既にあります。",
   "mailLabelSaveFailed": "ラベルを保存できませんでした。",
   "connectDomain": "ドメイン接続",
+  "domainMailSend": "メールの送信",
+  "waitingForDomainOwnership": "ドメインの所有権を確認すると設定できます。",
   "connectReceive": "メール受信",
   "connectSend": "送信も設定",
   "receiveReady": "受信用 DNS を確認しました。",

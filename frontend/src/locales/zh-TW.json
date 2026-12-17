@@ -35,6 +35,8 @@
   "mailLabelExists": "此標籤已存在。",
   "mailLabelSaveFailed": "無法儲存標籤。",
   "connectDomain": "連接網域",
+  "domainMailSend": "寄送郵件",
+  "waitingForDomainOwnership": "驗證網域所有權後即可設定。",
   "connectReceive": "接收郵件",
   "connectSend": "設定寄件",
   "receiveReady": "收件 DNS 已驗證。",
