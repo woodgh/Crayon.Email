@@ -111,8 +111,6 @@ try:
         compose("run", "--no-deps", "--rm", "-T", "mailserver", "init-admin", admin["login"],
                 "--password-stdin", input_text=admin["password"] + "\n")
         compose("up", "-d", "--wait", "--wait-timeout", "120")
-        api("POST", "signup", 403, {"login":"inbox@unclaimed.example", "domain":"unclaimed.example",
-                                    "password":secrets.token_urlsafe(32)})
     else:
         api("POST", "setup", 201, admin_setup)
     _, cookie = api("POST", "session", 204, admin)
@@ -157,6 +155,13 @@ try:
     verify_runtime()
     if previous:
         assert inside("sha256sum", "/usr/local/bin/mailserver").split()[0] != previous_binary, "Expected a different executable after upgrade"
+    pending_address = "inbox@unclaimed.example"
+    api("POST", "signup", 201, {"login": pending_address, "domain": "unclaimed.example",
+                                "password": secrets.token_urlsafe(32)})
+    with smtplib.SMTP("127.0.0.1", port(2525), timeout=10) as smtp:
+        assert smtp.ehlo()[0] == 250
+        assert smtp.mail("sender@example.net")[0] == 250
+        assert smtp.rcpt(pending_address)[0] == 550
     container_id = compose("ps", "-q", "mailserver", capture=True).strip()
     health_test = json.loads(subprocess.check_output(
         ["docker", "inspect", "--format", "{{json .Config.Healthcheck.Test}}", container_id],
