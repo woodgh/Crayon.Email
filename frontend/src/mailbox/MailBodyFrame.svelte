@@ -43,11 +43,10 @@
   iframe {
     display: block;
     color-scheme: inherit;
-    background-color: var(--color-surface-raised);
+    background-color: transparent;
     width: 100%;
     min-height: calc(var(--size-control) * 6);
     border: 0;
-    border-radius: var(--input-radius);
     margin-top: var(--space-xs);
   }
 </style>

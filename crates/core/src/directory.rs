@@ -104,7 +104,7 @@ fn create_signup_tenant(db: &dyn super::Records, login: String, verifier: &str) 
 pub(super) const SIGNUP_SENDER: &str = "support@crayon.email";
 const SIGNUP_SUBJECT: &str = "Crayon Email verification code";
 
-fn signup_code_body(code: &str) -> String {
+fn legacy_signup_code_body(code: &str) -> String {
     format!("Crayon Email 가입 인증 코드: {code}\r\nVerification code: {code} (valid for 10 minutes).\r\n")
 }
 
@@ -117,7 +117,7 @@ pub(super) fn is_legacy_signup_tail(tail: &str, recipient: &str) -> bool {
     let headers = format!("Subject: {SIGNUP_SUBJECT}\r\nAuto-Submitted: auto-generated\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n");
     let Some(body) = rest.strip_prefix(&headers) else { return false };
     let Some(code) = body.strip_prefix("Crayon Email 가입 인증 코드: ").and_then(|v| v.get(..6)) else { return false };
-    code.bytes().all(|b| b.is_ascii_digit()) && body == signup_code_body(code)
+    code.bytes().all(|b| b.is_ascii_digit()) && body == legacy_signup_code_body(code)
 }
 
 impl<S: Store> MailCore<S> {
@@ -134,7 +134,7 @@ impl<S: Store> MailCore<S> {
             .subject(SIGNUP_SUBJECT)
             .message_id(format!("{}@crayon.email", SessionToken::generate().bearer()))
             .header("Auto-Submitted", mail_builder::headers::text::Text::new("auto-generated"))
-            .text_body(signup_code_body(code))
+            .text_body(format!("Verify your email to finish signing up.\r\n\r\nVerification code: {code} (valid for 10 minutes).\r\n"))
             .html_body(include_str!("signup_code.html").replace("{{CODE}}", code))
             .write_to(&mut message)
             .map_err(|_| Error::Storage)?;

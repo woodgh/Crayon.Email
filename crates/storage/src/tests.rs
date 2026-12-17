@@ -7022,9 +7022,16 @@ fn tenant_reads_messages_only_in_its_own_domain() {
     for entry in entries {
         f.core.admin_message_preview(&tenant, entry.mailbox, entry.uid).unwrap();
     }
-    assert!(matches!(list(None), Err(Error::Denied)));
     assert!(matches!(list(Some(f.domain)), Err(Error::Denied)));
     f.core.append(&f.user, f.mailbox, MESSAGE).unwrap();
+    let second = f.core.create_domain(&tenant, "second.example", 0).unwrap();
+    let account = f.core.create_account(&tenant, second, "ops", PASSWORD, 0).unwrap();
+    let login = f.core.login("ops@second.example", PASSWORD).unwrap();
+    let inbox = f.core.mailboxes(&login, account).unwrap().into_iter().find(|f| f.name == "Inbox").unwrap();
+    f.core.append(&login, inbox.id, MESSAGE).unwrap();
+    let mut addresses: Vec<_> = list(None).unwrap().into_iter().map(|entry| entry.address).collect();
+    addresses.sort();
+    assert_eq!(addresses, ["ops@second.example", "support@visitor.example", "team@visitor.example"]);
     assert!(matches!(f.core.admin_message_preview(&tenant, f.mailbox, 1), Err(Error::Denied)));
     let sender = f.core.domain_accounts(&tenant, domain, 0, 10).unwrap().items[0].id;
     let send = |account| f.core.admin_send_markdown(&tenant, account,

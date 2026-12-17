@@ -262,7 +262,7 @@ impl<S: Store> MailCore<S> {
             if let Some(domain) = domain {
                 require(db.registered_domain_owner(domain)? == Some(principal))?;
             } else {
-                require(db.server_admin(principal)?)?;
+                require(db.server_admin(principal)? || db.tenant(principal)?)?;
             }
             if !super::DEFAULT_FOLDERS.contains(&folder.as_str()) {
                 return Err(Error::Invalid);
