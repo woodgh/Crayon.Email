@@ -93,7 +93,6 @@
     gap: var(--space-lg);
     min-width: 0;
     padding: var(--space-lg);
-    background: var(--color-surface);
     border-radius: var(--radius-lg);
   }
   @media (max-width: 600px) {
