@@ -1330,6 +1330,7 @@
         <Overview {t} {lang} expired={()=>{roles=null;go("login")}}/>
       {:else if screen==="contacts" && roles}
         <PageTitle icon="contacts" title={contactTree.find(item => item.id === "contacts:" + activeGroup)?.text ?? t("contacts")}/>
+        {#if !selected}<div class="contact-actions">{@render addContactButton()}</div>{/if}
         {#key JSON.stringify([contactScope, activeGroup])}<Contacts bind:this={contactsPage} {t} scope={contactScope} {activeGroup} contacts={contactRows} loadFailed={contactLoadFailed} saved={(scope, rows) => { if (scope === contactScope) { contactRows = rows; contactLoadFailed = false; } }}/>{/key}
       {:else if screen==="backups" && roles}
         <PageTitle icon="backups" title={t("backups")}/>
@@ -1436,6 +1437,7 @@
 {/if}
 
 <style>
+  .contact-actions { display: flex; justify-content: flex-end; }
   .contact-sidebar { margin-block-start: var(--space-md); }
   /* 위 막대: 왼쪽 앱 이름, 가운데 메일 검색, 오른쪽 설정과 계정. 사이드바와 본문 위를 가로지른다. */
   .shell.framed { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }

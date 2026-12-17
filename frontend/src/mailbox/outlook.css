@@ -175,7 +175,7 @@
   line-height: var(--text-headline-line);
 }
 .mailbox-page .reader-body {
-  background: color-mix(in srgb, var(--color-text) 5%, var(--color-background));
+  background: light-dark(color-mix(in srgb, var(--color-text) 5%, var(--color-background)), transparent);
   padding: var(--space-lg);
 }
 @media (max-width: 900px) {
