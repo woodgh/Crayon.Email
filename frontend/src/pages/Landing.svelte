@@ -16,7 +16,6 @@
   let menuOpen = $state(false);
 
   const sections = [
-    { id: "landing-forward", key: "landingNavForward" },
     { id: "landing-spec", key: "landingNavSpec" },
     { id: "landing-pricing", key: "landingNavPricing" },
   ];
@@ -38,11 +37,6 @@
     { tag: "landingSpecPrivateTag", title: "landingSpecPrivateTitle", text: "landingSpecPrivateText" },
     { tag: "landingSpecAppsTag", title: "landingSpecAppsTitle", text: "landingSpecAppsText" },
   ];
-  const route = [
-    { tag: "landingFromTag", title: "landingFromTitle", text: "landingFromText", relay: false },
-    { tag: "product", title: "landingRelayTitle", text: "landingRelayText", relay: true },
-    { tag: "landingToTag", title: "landingToTitle", text: "landingToText", relay: false },
-  ];
   // 키가 아닌 값(용량 등)은 그대로 보여 준다.
   const text = (value: string) => (value.startsWith("landing") || value === "product" ? t(value) : value);
   // 첫 화면 뒤 무늬. 글자로 그린 장식이라 스크린 리더는 건너뛴다.
@@ -56,11 +50,6 @@
 </script>
 
 <div class="landing">
-  <div class="notice">
-    <span class="pill mono">{t("landingNoticeTag")}</span>
-    <span class="notice-text">{t("landingNotice")}</span>
-  </div>
-
   <header class="bar">
     <div class="inner header">
       <a class="brand-home" href="/" aria-label={t("legalBackHome")}><CrayonMark size="large" /></a>
@@ -90,7 +79,6 @@
     <div class="glyph" aria-hidden="true">{#each glyphRows as row}<span>{row}</span>{/each}</div>
     <div class="inner hero-copy">
       <h1 class="masked">{t("landingHeroTitle")}</h1>
-      <p class="lead masked">{t("landingLead")}</p>
       <div class="actions masked">
         <Button variant="landingAccent" size="large" onclick={signup}>{t("landingStart")}</Button>
       </div>
@@ -114,31 +102,8 @@
 
   <div class="divider mono" aria-hidden="true">{"+ ".repeat(64)}</div>
 
-  <section id="landing-forward" class="band">
-    <div class="inner stack">
-      <div class="heading">
-        <span class="mono fig">{t("landingFig2")}</span>
-        <h2>{t("landingForwardTitle1")}<br />{t("landingForwardTitle2")}</h2>
-      </div>
-      <ol class="route">
-        {#each route as step}
-          <li class:relay={step.relay}>
-            <span class="mono label" class:accent={step.relay}>{t(step.tag)}</span>
-            <strong>{t(step.title)}</strong>
-          </li>
-        {/each}
-      </ol>
-    </div>
-  </section>
-
   <section id="landing-pricing" class="band panel">
     <div class="inner stack">
-      <div class="section-head">
-        <div class="heading">
-          <span class="mono fig">{t("landingFig3")}</span>
-          <h2>{t("landingPricingTitle1")}<br />{t("landingPricingTitle2")}</h2>
-        </div>
-      </div>
       <div class="compare-wrap">
         <table class="compare">
           <caption class="sr-only">{t("landingNavPricing")}</caption>
@@ -228,19 +193,8 @@
   .band > .inner { padding-block: var(--landing-band); }
   .stack { display: grid; gap: var(--space-xxxl); }
   .label { font-size: var(--text-caption-size); color: var(--color-landing-muted); }
-  .label.accent, .fig { color: var(--color-landing-accent); }
-  .fig { font-size: var(--text-body-size); }
+  .label.accent { color: var(--color-landing-accent); }
 
-  .notice {
-    display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--space-sm);
-    padding: var(--space-xs) var(--space-lg);
-    border-bottom: 1px solid var(--color-landing-line);
-    font-size: var(--text-body-size);
-  }
-  .pill {
-    padding: 0 var(--space-md); border: 1px solid var(--color-landing-accent); border-radius: var(--radius-full);
-    color: var(--color-landing-accent); font-size: var(--text-caption-size); line-height: var(--text-caption-line);
-  }
 
   .header { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xxl); padding-block: var(--space-lg); }
   .links { display: flex; flex-wrap: wrap; gap: var(--space-xs); flex: 1 1 auto; }
@@ -288,7 +242,6 @@
     font-size: min(var(--text-landing-hero-size), 6cqi); line-height: var(--text-landing-hero-line);
     font-weight: var(--text-landing-hero-weight); letter-spacing: -0.03em;
   }
-  .lead { white-space: pre-line; max-width: 34em; font-size: var(--text-landing-lead-size); line-height: var(--text-landing-lead-line); color: var(--color-landing-muted); }
   .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-md); }
   /* 앱 화면 캡처. 둥근 모서리와 얇은 테두리로 창처럼 보이게 한다. */
   .shot {
@@ -303,8 +256,6 @@
   .spec strong { font-size: var(--text-landing-spec-size); line-height: var(--text-landing-spec-line); font-weight: var(--text-landing-spec-weight); }
   .spec .muted { font-size: var(--text-body-size); }
 
-  .section-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: var(--space-xxl); }
-  .heading { display: grid; gap: var(--space-md); }
   h2 {
     font-size: var(--text-landing-section-size); line-height: var(--text-landing-section-line);
     font-weight: var(--text-landing-section-weight); letter-spacing: -0.02em;
@@ -316,14 +267,6 @@
     font-size: var(--text-body-size); letter-spacing: 0.6em; white-space: nowrap; overflow: hidden; color: var(--color-landing-glyph);
   }
 
-  .route {
-    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; padding: 0; list-style: none;
-    border: 1px solid var(--color-landing-line); border-radius: var(--radius-xxxl); overflow: hidden; background: var(--color-landing-panel);
-  }
-  .route li { display: grid; gap: var(--space-md); align-content: start; padding: var(--space-xxl); }
-  .route li + li { border-inline-start: 1px solid var(--color-landing-line); }
-  .route li.relay { background: var(--color-landing-accent-soft); }
-  .route strong { font-size: var(--text-landing-lead-size); }
 
 
   .compare-wrap { overflow-x: auto; border: 1px solid var(--color-landing-line); border-radius: var(--radius-xxxl); background: var(--color-landing-ground); }
@@ -358,28 +301,23 @@
     .links { display: none; }
     .wide-only { display: none; }
     .compact-only { display: inline-flex; }
-    .route, .specs { grid-template-columns: minmax(0, 1fr); }
-    .route li + li { border-inline-start: 0; border-top: 1px solid var(--color-landing-line); }
+    .specs { grid-template-columns: minmax(0, 1fr); }
     .spec, .spec + .spec { padding: var(--space-xl) 0; border-inline-start: 0; }
     .spec + .spec { border-top: 1px solid var(--color-landing-line); }
   }
   @media (max-width: 600px) {
     .landing { --landing-gutter: var(--space-xl); --landing-band: calc(var(--space-xxxl) * 1.6); }
-    .notice { justify-content: flex-start; }
-    .notice-text { flex: 1; }
     .header { gap: var(--space-sm); padding-block: var(--space-sm); }
     .hero-copy { padding-block: calc(var(--space-xxxl) * 1.8) calc(var(--space-xxxl) * 1.6); gap: var(--space-xl); }
     .glyph { font-size: var(--text-caption-size); line-height: var(--space-xl); }
     .shot { margin-top: var(--space-sm); border-radius: var(--radius-md); }
     h1 { font-size: min(var(--text-landing-hero-compact-size), 6cqi); line-height: var(--text-landing-hero-compact-line); }
-    .lead { font-size: var(--text-callout-size); line-height: 1.6; }
     .actions { flex-direction: column; align-self: stretch; }
     .actions :global(.DesignButton) { width: 100%; }
     h2 { font-size: var(--text-landing-section-compact-size); line-height: var(--text-landing-section-compact-line); }
     .closing-title { font-size: var(--text-landing-closing-compact-size); line-height: var(--text-landing-closing-compact-line); }
     .closing-copy :global(.DesignButton) { width: 100%; }
     .stack { gap: var(--space-xxl); }
-    .route li { padding: var(--space-lg); }
     .compare th, .compare td { padding: var(--space-md) var(--space-sm); font-size: var(--text-body-size); }
     .feature-col { width: 36%; }
     .compare .price { flex-direction: column; align-items: center; gap: 0; }

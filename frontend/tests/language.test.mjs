@@ -15,8 +15,10 @@ test("user preference, browser scripts, server fallback and English", () => {
     ["ko", ["ja-JP"], "en", "ko"],
     [null, ["zh-HK"], "en", "zh-TW"],
     [null, ["zh-Hans-SG"], "en", "zh-CN"],
-    [null, ["it", "ja-JP"], "en", "ja"],
+    [null, ["sv", "ja-JP"], "en", "ja"],
     [null, ["fr-CA"], "en", "fr"],
+    ["ar-EG", [], "en", "ar"],
+    ["it-IT", [], "en", "it"],
     ["pt-BR", ["de-DE"], "en", "pt"],
     [null, ["@invalid"], "ko", "ko"],
     [null, [], "xx", "en"],
@@ -24,7 +26,7 @@ test("user preference, browser scripts, server fallback and English", () => {
     assert.equal(chooseLocale(supported, personal, browser, server), result);
 });
 test("all shipped resources contain translations for every English label", () => {
-  assert.deepEqual(supported.sort(), ["de", "en", "es", "fr", "hi", "ja", "ko", "pt", "ru", "th", "vi", "zh-CN", "zh-TW"]);
+  assert.deepEqual(supported.sort(), ["ar", "de", "en", "es", "fr", "hi", "it", "ja", "ko", "pt", "ru", "th", "vi", "zh-CN", "zh-TW"]);
   for (const [locale, strings] of Object.entries(resources)) {
     assert.deepEqual(
       Object.keys(strings).sort(),

@@ -90,12 +90,24 @@
       v,
     ]),
   );
-  const tags = Object.keys(resources);
-  const names = tags.map((value) => ({
-    value,
-    name:
-      new Intl.DisplayNames([value], { type: "language" }).of(value) ?? value,
-  }));
+  const names = [
+    { value: "ko", name: "한국어" },
+    { value: "en", name: "English" },
+    { value: "ja", name: "日本語" },
+    { value: "zh-CN", name: "简体中文" },
+    { value: "zh-TW", name: "繁體中文" },
+    { value: "de", name: "Deutsch" },
+    { value: "fr", name: "Français" },
+    { value: "es", name: "Español" },
+    { value: "pt", name: "Português" },
+    { value: "ru", name: "Русский" },
+    { value: "hi", name: "हिन्दी" },
+    { value: "th", name: "ไทย" },
+    { value: "vi", name: "Tiếng Việt" },
+    { value: "ar", name: "العربية" },
+    { value: "it", name: "Italiano" },
+  ];
+  const tags = names.map(({ value }) => value);
   type Screen =
     | "backups"
     | "connections"
@@ -158,9 +170,13 @@
     next = $state<number | null>(null);
   const t = (key: string) => translate(resources, lang, key);
   // 랜딩과 정책 문서는 늘 밝은 화면으로 보여 준다.
-  $effect(() => { pinTheme(screen === "landing" || screen === "legal" ? "light" : null); });
+  $effect(() => {
+    const lightPage = ["landing", "legal", "login", "signup"].includes(screen);
+    pinTheme(lightPage ? "light" : null);
+  });
   $effect(() => {
     document.documentElement.lang = lang;
+    document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
     document.title = t("product");
   });
   async function act(fn: () => Promise<void>) {
@@ -879,7 +895,7 @@
       go("preferences");
     }
   }
-  const full = $derived(screen === "preferences" || screen === "allAccounts" || domainHeader || ["mailbox", "contacts", "overview", "domains", "queue", "audit", "appearance", "language", "security", "serverRules", "senderRules", "users", "storage", "applications", "system"].includes(screen));
+  const full = $derived(screen === "preferences" || screen === "allAccounts" || domainHeader || ["mailbox", "contacts", "connections", "overview", "domains", "queue", "audit", "appearance", "language", "security", "serverRules", "senderRules", "users", "storage", "applications", "system"].includes(screen));
 </script>
 
 <DesignMessageHost {t}/>
@@ -1240,11 +1256,11 @@
         </div>
       {:else if screen==="connections" && customer}
         <PageTitle icon="dns" title={t("connectDomain")}/>
-        <DomainConnections {selected} domains={scopeDomains} {t} connected={async domain => {
+        {#key selected?.id}<DomainConnections {selected} domains={scopeDomains} {t} connected={async domain => {
           await openDomainDetail(domain);
           roles = await api("session");
           go("connections");
-        }}/>
+        }}/>{/key}
       {:else if screen==="domainDetail" && selectedSummary}
         <DomainOverview serverAdmin={!!roles?.server_admin} startDns={() => {
           if (dnsSetupDomain !== selectedSummary?.id) return false;
@@ -1477,6 +1493,16 @@
   :global(.scroll) > main.single.mail-page { padding: 0; }
   main.single.mail-page article.wide { width: 100%; max-width: none; padding: 0; }
   .app-settings { display: grid; min-height: 0; grid-template-columns: minmax(0, 13rem) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: var(--space-md); }
+  :global(:root[data-theme="light"]) .app-settings > nav :global(.item[aria-current="page"]) {
+    background-color: var(--color-crayon-blue);
+    color: var(--color-on-crayon-blue);
+  }
+  @media (prefers-color-scheme: light) {
+    :global(:root:not([data-theme])) .app-settings > nav :global(.item[aria-current="page"]) {
+      background-color: var(--color-crayon-blue);
+      color: var(--color-on-crayon-blue);
+    }
+  }
   .app-settings > nav :global(.text) { white-space: normal; overflow-wrap: anywhere; }
   .app-settings > nav { min-width: 0; grid-template-columns: minmax(0, 1fr); overflow-x: hidden; overflow-y: auto; display: grid; align-content: start; gap: var(--space-xs); border-inline-end: var(--size-border) solid var(--color-divider); padding-inline-end: var(--space-sm); }
   .settings-group { padding: var(--space-xs) var(--space-sm); color: var(--color-text-secondary); font-size: var(--text-caption-size); font-weight: var(--text-body-bold-weight); }

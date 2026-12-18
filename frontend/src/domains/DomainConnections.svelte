@@ -13,9 +13,9 @@
   type Claim = {name:string; host:string; value:string};
   let requests = $state<Claim[]>([]), busy = $state(false), error = $state(""), loaded = $state(false);
   let picked = $state("");
-  const names = $derived([...new Set([...domains.map(d => d.name), ...requests.map(r => r.name)])]);
-  const currentName = $derived(selected?.name ?? (names.includes(picked) ? picked : names[0]));
-  const currentDomain = $derived(selected ?? domains.find(d => d.name === currentName));
+  const names = $derived([...new Set([...(selected ? [selected.name] : []), ...domains.map(d => d.name), ...requests.map(r => r.name)])]);
+  const currentName = $derived(names.includes(picked) ? picked : selected?.name ?? names[0]);
+  const currentDomain = $derived(selected?.name === currentName ? selected : domains.find(d => d.name === currentName));
   async function load() {
     error = "";
     try { requests = await api<Claim[]>("domain-requests"); loaded = true; }
@@ -33,16 +33,20 @@
   onMount(() => { void load(); });
 </script>
 
-{#if !selected && names.length}
-  <Dropdown variant="field" menuAlign="start" label={t("selectDomainHint")} selected={currentName ?? ""}
-    options={names.map(name => ({ value: name, name }))} change={name => picked = name}/>
+{#if currentName}
+  <header class="connection-heading">
+    <h2><Dropdown variant="quiet" icon="dns" menuAlign="start" label={currentName} selected={currentName}
+      options={names.map(name => ({ value: name, name }))} change={name => picked = name}/></h2>
+    {#if requests.some(request => request.name === currentName)}
+      <Button variant="plain" size="small" icon="refresh" label={currentName + " · " + t("refreshDnsRecords") + " · " + t("dnsOwnership")} disabled={busy} onclick={() => verify(currentName!)}/>
+    {/if}
+  </header>
 {/if}
 {#each requests.filter(request => request.name === currentName) as request (request.name)}
   {@const records = pendingConnectionRecords(request.name)}
-  <Card borderless icon="dns" title={request.name} subtitle={t("domainClaimHelp")}>
-    {#snippet actions()}
-      <Button variant="plain" size="small" icon="refresh" label={request.name + " · " + t("refreshDnsRecords") + " · " + t("dnsOwnership")} disabled={busy} onclick={() => verify(request.name)}/>
-    {/snippet}
+  <Card borderless flush>
+    <div class="record-sections">
+    <p>{t("domainClaimHelp")}</p>
     <WizardRecords heading={t("dnsOwnership")} group="ownership" domain={request.name} {t} checked={[]} rows={[{
       kind: "TXT", fqdn: request.host, relative_name: "_crayon-claim",
       value: request.value, priority: null,
@@ -50,9 +54,16 @@
     <WizardRecords heading={t("connectReceive")} group="receive" domain={request.name} rows={records.receive} checked={[]} {t}/>
     <WizardRecords heading={t("domainMailSend")} group="send" domain={request.name} rows={records.send} checked={[]} {t}/>
     <p>{t("pendingMailPolicies")}</p>
+    </div>
   </Card>
 {/each}
 {#if currentDomain}
   {#key currentDomain.id}<ConnectSteps name={currentDomain.name} domain={currentDomain.id} {t}/>{/key}
 {:else if loaded && !names.length}<p>{t("emptyOwnDomains")}</p>{/if}
 {#if error}<Message error text={t(error)}/>{#if !loaded}<Button onclick={load}>{t("retry")}</Button>{/if}{/if}
+
+<style>
+  .connection-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); }
+  .record-sections { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-lg); }
+  h2 { margin: 0; min-width: 0; }
+</style>
