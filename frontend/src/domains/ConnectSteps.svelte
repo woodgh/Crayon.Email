@@ -4,13 +4,17 @@
   import ManualConnection from "./ManualConnection.svelte";
   import DnsAuthority from "./DnsAuthority.svelte";
   import HostedDns, {type Hosted} from "./HostedDns.svelte";
-  let { name, domain, t, received = $bindable(false) }: {
+  let { name, domain, t, received = $bindable(false), externalRefresh = false, checking = $bindable(false) }: {
     name: string;
     domain: number;
     t: (key: string) => string;
     /** 받기(MX·소유권)가 확인되면 true가 된다. */
     received?: boolean;
+    externalRefresh?: boolean;
+    checking?: boolean;
   } = $props();
+  let manual = $state<ReturnType<typeof ManualConnection>>();
+  export function refresh() { return manual?.verify(); }
   let provider = $state("");
   let approvalUrl = $state("");
   /** crayon.email이 DNS를 맡는 상태. 서버가 지원하지 않으면 null. */
@@ -44,7 +48,7 @@
     <Button onclick={() => window.location.assign(approvalUrl)}>{t("connectDomain")}</Button>
   {/if}
 {:else if !hosted && provider && provider !== "Generic" && provider !== "Cloudflare"}<p>{t((provider === "Gabia" || provider === "Porkbun" ? "dnsGuide" : "connectGuide") + provider)}</p>{/if}
-{#key `${folded}:${hosted?.applied ?? false}`}<ManualConnection {domain} {t} {folded} extra={nameservers} bind:received/>{/key}
+{#key `${folded}:${hosted?.applied ?? false}`}<ManualConnection bind:this={manual} bind:checking {externalRefresh} {domain} {t} {folded} extra={nameservers} bind:received/>{/key}
 
 <style>
   p { margin: 0; }

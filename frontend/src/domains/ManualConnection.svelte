@@ -7,15 +7,15 @@
   import ConnectChecklist from "./ConnectChecklist.svelte";
   import {overviewPolicyRows, recordResult, type Plan, type CheckedRecord, type RecordRow, type Policy} from "./setupGuide";
   import {verificationDelayMs} from "./verification-delay";
-  let {domain,t,received = $bindable(false),folded = false,extra = []}: {domain:number; t:(key:string)=>string; received?:boolean;
+  let {domain,t,received = $bindable(false),folded = false,externalRefresh = false,checking = $bindable(false),extra = []}: {domain:number; t:(key:string)=>string; received?:boolean;
     /** 원클릭 연결이 될 때: 레코드는 "직접 넣기" 안에 접고 상태만 보인다. 받기·보내기를 함께 확인한다. */
-    folded?:boolean;
+    folded?:boolean; externalRefresh?:boolean; checking?:boolean;
     /** 연결 상태 맨 위에 붙는 항목(예: 네임서버 변경). */
     extra?:{label:string; state:"done"|"checking"|"waiting"}[]} = $props();
   const endpoint = $derived("domains/" + domain + "/dns");
   let plan = $state<Plan>(), checks = $state<CheckedRecord[]>([]), ownership = $state("pending");
   let spf = $state<Policy>(), dmarc = $state<Policy>();
-  let checking = $state(false), error = $state("");
+  let error = $state("");
   let active = false, attempts = 0, timer: ReturnType<typeof setTimeout>;
   const mx = $derived(plan?.records.find(row => row.kind === "MX"));
   $effect(() => { received = !!mx && recordResult(checks,mx)?.status === "verified" && ownership === "verified"; });
@@ -34,7 +34,7 @@
   }, []).map(({label, done}) => ({label, state: done ? "done" as const : checking ? "checking" as const : "waiting" as const})));
   const complete = $derived(received && outbound.length > 0 && outbound.every(row =>
     ["verified","published"].includes((row.status ?? recordResult(checks,row)?.status) ?? "")));
-  async function verify() {
+  export async function verify() {
     if (!active || checking) return;
     clearTimeout(timer);
     checking = true;
@@ -53,11 +53,11 @@
       ]);
     } catch (e) { error = e instanceof ApiError ? e.code : "network"; }
     finally {
-      checking = false;
+      if (active) checking = false;
       if (active && !complete) timer = setTimeout(verify,verificationDelayMs(++attempts));
     }
   }
-  onMount(() => {active = true; void verify(); return () => {active = false; clearTimeout(timer);};});
+  onMount(() => {active = true; void verify(); return () => {active = false; checking = false; clearTimeout(timer);};});
 </script>
 {#if folded}<ConnectChecklist items={[...extra, ...statusItems]} {t}/>{/if}
 <section>
@@ -72,7 +72,7 @@
 </section>
 {#if complete}<p role="status">{t("connectionReady")}</p>{/if}
 {#if error}<Message error text={t(error)}/>{/if}
-{#if !folded}<Button variant="plain" icon="refresh" disabled={checking} onclick={verify}>{t(checking ? "dns_verifying" : "refreshDnsRecords")}</Button>{/if}
+{#if !folded && !externalRefresh}<Button variant="plain" icon="refresh" disabled={checking} onclick={verify}>{t(checking ? "dns_verifying" : "refreshDnsRecords")}</Button>{/if}
 
 <style>
   p { margin: 0; }

@@ -12,10 +12,13 @@
   let {selected, domains, t, connected}: {selected: Domain|null; domains: Domain[]; t:(key:string)=>string; connected:(d:Domain)=>Promise<void>} = $props();
   type Claim = {name:string; host:string; value:string};
   let requests = $state<Claim[]>([]), busy = $state(false), error = $state(""), loaded = $state(false);
+  let steps = $state<ReturnType<typeof ConnectSteps>>();
+  let checking = $state(false);
   let picked = $state("");
   const names = $derived([...new Set([...(selected ? [selected.name] : []), ...domains.map(d => d.name), ...requests.map(r => r.name)])]);
   const currentName = $derived(names.includes(picked) ? picked : selected?.name ?? names[0]);
   const currentDomain = $derived(selected?.name === currentName ? selected : domains.find(d => d.name === currentName));
+  const pending = $derived(requests.some(request => request.name === currentName));
   async function load() {
     error = "";
     try { requests = await api<Claim[]>("domain-requests"); loaded = true; }
@@ -35,11 +38,10 @@
 
 {#if currentName}
   <header class="connection-heading">
-    <h2><Dropdown variant="quiet" icon="dns" menuAlign="start" label={currentName} selected={currentName}
+    <h2><Dropdown variant="quiet" icon="dns" menuAlign="start" label={currentName} selected={currentName} disabled={busy}
       options={names.map(name => ({ value: name, name }))} change={name => picked = name}/></h2>
-    {#if requests.some(request => request.name === currentName)}
-      <Button variant="plain" size="small" icon="refresh" label={currentName + " · " + t("refreshDnsRecords") + " · " + t("dnsOwnership")} disabled={busy} onclick={() => verify(currentName!)}/>
-    {/if}
+    <Button variant="plain" size="small" icon="refresh" label={currentName + " · " + t("refreshDnsRecords")}
+      disabled={busy || checking} onclick={() => pending ? verify(currentName!) : steps?.refresh()}/>
   </header>
 {/if}
 {#each requests.filter(request => request.name === currentName) as request (request.name)}
@@ -58,7 +60,7 @@
   </Card>
 {/each}
 {#if currentDomain}
-  {#key currentDomain.id}<ConnectSteps name={currentDomain.name} domain={currentDomain.id} {t}/>{/key}
+  {#key currentDomain.id}<ConnectSteps bind:this={steps} externalRefresh bind:checking name={currentDomain.name} domain={currentDomain.id} {t}/>{/key}
 {:else if loaded && !names.length}<p>{t("emptyOwnDomains")}</p>{/if}
 {#if error}<Message error text={t(error)}/>{#if !loaded}<Button onclick={load}>{t("retry")}</Button>{/if}{/if}
 
