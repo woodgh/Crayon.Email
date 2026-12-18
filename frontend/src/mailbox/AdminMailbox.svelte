@@ -17,6 +17,7 @@
   import MailHeading from "./MailHeading.svelte";
   import "./outlook.css";
   import MailReaderLoading from "./MailReaderLoading.svelte";
+  import { pullToRefresh } from "./pullToRefresh";
   import MailSplit from "./MailSplit.svelte";
   import PageTitle from "../design/Widgets/PageTitle.svelte";
   import {onMount} from "svelte";
@@ -116,6 +117,9 @@
   }
   let domainsLoaded=$state(false);
   let loadVersion = 0;
+  function refreshList() {
+    if (!busy && !appending) return folder === "Outbox" ? outbox?.reload() : load();
+  }
   function load(){ return readPage(false); }
   async function readPage(append: boolean){
     if (append && (appending || busy || !more)) return;
@@ -188,12 +192,12 @@
     <!-- 모든 폴더(받은·보낼·보낸·스팸·휴지통)가 같은 아웃룩 2단 분할 스타일을 쓴다. -->
     <MailSplit selected={!!selected} label={t("folder"+folder)}>
       {#snippet messageList()}
-      <section class="list-pane" aria-live="polite" aria-label={t("folder"+folder)}>
+      <section use:pullToRefresh={refreshList} class="list-pane" aria-live="polite" aria-label={t("folder"+folder)}>
         <div class="list-head">
           <MailHeading icon={adminFolders.find(item => item.id === folder)?.icon ?? "mailbox"} title={readLabels(login).find(label => label.id === activeLabel)?.name || t("folder"+folder)}
             navigation={{selected: folder, options: adminFolders.map(item => ({value: item.id, name: t("folder" + item.id), icon: item.icon})), disabled: busy, change: open}}>
-          <Button variant="plain" size="small" icon="refresh" label={t("refreshMail")} disabled={busy}
-            onclick={()=>folder==="Outbox" ? outbox?.reload() : void load()}/>
+          <Button variant="plain" size="small" icon="refresh" label={t("refreshMail")} disabled={busy || appending}
+            onclick={refreshList}/>
           </MailHeading>
         </div>
         {#if folder==="Outbox"}

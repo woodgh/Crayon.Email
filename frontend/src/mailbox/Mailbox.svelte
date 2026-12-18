@@ -7,6 +7,7 @@
   import MailHeading from "./MailHeading.svelte";
   import "./outlook.css";
   import MailReaderLoading from "./MailReaderLoading.svelte";
+  import { pullToRefresh } from "./pullToRefresh";
   import MailSplit from "./MailSplit.svelte";
   import Icon from "../design/DesignIcon.svelte";
   import PageTitle from "../design/Widgets/PageTitle.svelte";
@@ -164,6 +165,7 @@
     next = cursor;
     if (!more && !applied && f.name === "Drafts") await loadDrafts();
   }
+  function refreshList() { if (!busy) return act(refresh); }
   async function refresh() {
     const rows = await api<Folder[]>("mail/folders");
     folders = rows;
@@ -446,7 +448,7 @@
     <!-- 모든 메일함이 동일한 아웃룩 2단 분할 스타일(outlook.css)을 사용한다. -->
     <MailSplit selected={!!selected} label={folder ? folderName(folder.name) : t("mailbox")}>
       {#snippet messageList()}
-      <section class="list-pane" aria-live="polite" aria-label={folder ? folderName(folder.name) : t("mailbox")}>
+      <section use:pullToRefresh={refreshList} class="list-pane" aria-live="polite" aria-label={folder ? folderName(folder.name) : t("mailbox")}>
         <div class="list-head">
           <MailHeading icon={folderIcon(folder?.name)} title={readLabels(login).find(label => label.id === activeLabel)?.name || (folder ? folderName(folder.name) : t("mailbox"))}
             navigation={{selected: String(folder?.id ?? ""), options: folders.map(f => ({value: String(f.id), name: folderName(f.name), icon: folderIcon(f.name)})), disabled: busy, change: id => { const f = folders.find(item => String(item.id) === id); if (f) void act(() => list(f)); }}}>
@@ -454,7 +456,7 @@
             <Button variant="plain" size="small" icon="search" label={t("searchMail")} pressed={searchOpen} disabled={busy}
               onclick={() => (searchOpen = !searchOpen)}/>
             <Button variant="plain" size="small" icon="refresh" label={t("refreshMail")} disabled={busy}
-              onclick={() => act(refresh)}/>
+              onclick={refreshList}/>
           </div>
           </MailHeading>
         </div>

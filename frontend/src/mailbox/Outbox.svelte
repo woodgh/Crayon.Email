@@ -28,7 +28,7 @@
     } finally { if (request === version) busy = false; }
   }
   /** 첫 쪽부터 다시 불러온다(바깥 머리의 새로 고침 단추). */
-  export function reload() { void load(); }
+  export function reload() { if (!busy) return load(); }
   onMount(() => { void load(); });
 </script>
 
