@@ -65,17 +65,13 @@
 </section>
 <section>
   <WizardRecords heading={t("connectReceive")} group="receive" domain={plan?.domain} ttl={plan?.ttl_seconds} rows={mx ? [mx] : []} checked={checks} {t}/>
-  {#if received}<p class="ready" role="status">{t("receiveReady")}</p>{/if}
 </section>
 <section>
   <WizardRecords heading={t("domainMailSend")} group="send" domain={plan?.domain} ttl={plan?.ttl_seconds} rows={outbound} checked={checks} {t}/>
 </section>
-{#if complete}<p role="status">{t("connectionReady")}</p>{/if}
 {#if error}<Message error text={t(error)}/>{/if}
 {#if !folded && !externalRefresh}<Button variant="plain" icon="refresh" disabled={checking} onclick={verify}>{t(checking ? "dns_verifying" : "refreshDnsRecords")}</Button>{/if}
 
 <style>
-  p { margin: 0; }
   section { display: grid; gap: var(--space-md); }
-  .ready { color: var(--color-crayon-green-ink); font-family: var(--font-hand); font-weight: var(--text-body-bold-weight); font-size: var(--text-title-size); }
 </style>

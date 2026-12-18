@@ -38,6 +38,7 @@
   import Icon, { type IconName } from "./design/DesignIcon.svelte";
   import AuditLog, {readAudit,type AuditPage} from "./pages/AuditLog.svelte";
   import Overview from "./pages/Overview.svelte";
+  import DomainForwarding from "./pages/DomainForwarding.svelte";
   import ForwardPage from "./pages/ForwardPage.svelte";
   import SystemStatus from "./pages/SystemStatus.svelte";
 
@@ -327,6 +328,7 @@
       go("contacts");
       return true;
     }
+    if (target === "forward" && (roles.tenant || roles.has_mailbox)) { go("forward"); return true; }
     if (target === "connections" && roles.tenant) { go("connections"); return true; }
     if (target === "backups") { go(target); return true; }
     if (target === "settings") { go("appearance"); return true; }
@@ -647,7 +649,7 @@
             : id,
         ),
         disabledHint: needsDomain && id !== "accounts" && id !== "contacts" && id !== "connect" ? t("selectDomainHint") : undefined,
-        disabled: id === "mailbox" ? mailboxNeedsDomain : id === "forward" ? !roles?.has_mailbox : needsDomain && (id === "domainOverview" || id === "dns"),
+        disabled: id === "mailbox" ? mailboxNeedsDomain : needsDomain && (id === "domainOverview" || id === "dns"),
         children: id === "more" ? moreItems : id === "mailbox" && (domainMail || !roles?.client_mail_only) && !mailboxNeedsDomain && (domainMail || roles?.has_mailbox) ? mailTree : id === "contacts" && contactTree.length ? [{ id: "contacts:", icon: "contacts" as IconName, text: t("allContacts") }, ...contactTree] : undefined,
       })),
   );
@@ -758,7 +760,7 @@
       return;
     }
     if (id === "more") return;
-    if (id === "forward") { if (roles?.has_mailbox) go("forward"); return; }
+    if (id === "forward") { if (customer || roles?.has_mailbox) go("forward"); return; }
     if (id === "connect") {
       go("connections");
       return;
@@ -993,7 +995,7 @@
           void act(() => loadAccounts(found));
           return;
         }
-        if (screen === "queue" || screen === "contacts" || screen === "connections") {
+        if (screen === "queue" || screen === "contacts" || screen === "connections" || screen === "forward") {
           selected = found ?? null;
           return;
         }
@@ -1348,7 +1350,14 @@
         {@render accountControls(accountSetting)}
       {:else if screen==="forward" && roles}
         <PageTitle icon="send" title={t("forwardMenu")}/>
-        <ForwardPage {t} code={forwardCode} used={() => forwardCode = ""}/>
+        {#if roles.has_mailbox}
+          <ForwardPage {t} code={forwardCode} used={() => forwardCode = ""}/>
+        {:else if customer}
+          {@render domainScope("field")}
+          {#if selected}
+            {#key selected.id}<DomainForwarding domain={selected.id} {t}/>{/key}
+          {:else}<p>{t(scopeDomains.length ? "selectDomainHint" : "emptyOwnDomains")}</p>{/if}
+        {/if}
       {:else if screen==="overview" && roles}
         {#if selected && !roles.server_admin}{#key selected.id}<ReceiveBanner domain={selected.id} {t}/>{/key}{/if}
         <Overview {t} {lang} expired={()=>{roles=null;go("login")}}/>

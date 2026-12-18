@@ -54,7 +54,7 @@
         {@const state = status(row)}
         {@const done = state === "verified" || state === "published"}
         <tr>
-          <td><span class:done>{#if done}<Icon name="check" />{/if}{t(row.statusKey ?? ("dns_" + state))}</span></td>
+          <td><span class:done>{#if done}<span role="img" aria-label={t(row.statusKey ?? ("dns_" + state))} title={t(row.statusKey ?? ("dns_" + state))}><Icon name="check" /></span>{:else}{t(row.statusKey ?? ("dns_" + state))}{/if}</span></td>
           <td>{row.kind}{row.policy ? " · " + row.policy.toUpperCase() : ""}</td>
           {#each [row.relative_name || row.fqdn, row.value] as value, column}
             {@const key = JSON.stringify([row.kind, row.fqdn, row.value, column])}
