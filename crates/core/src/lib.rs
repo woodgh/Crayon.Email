@@ -49,6 +49,8 @@ pub use statistics::{
 };
 mod credentials;
 mod sso;
+mod billing;
+pub use billing::{BillingSettings, BillingSettingsView};
 pub use sso::{SsoChoice, SsoProvider, SsoProviderView, normalize_issuer};
 pub use credentials::{AppPassword, LoginEvent, SessionSource, SessionSummary};
 mod mailbox;
@@ -180,6 +182,8 @@ pub enum AdminChange {
     TenantCreated(String),
     SsoProviderAdded(String),
     SsoProviderRemoved(String),
+    /// Polar billing credentials were saved or removed.
+    BillingSettingsChanged,
     PasswordReset(Id),
     DomainAdminGranted {
         principal: Id,
@@ -297,6 +301,9 @@ pub trait Records: MailboxRecords + DraftRecords + SpamRecords + DestinationReco
     fn register_domain_owner(&self, principal: Id, domain: Id, tenant: bool) -> Result<()>;
     /// The principal that registered the domain.
     fn registered_domain_owner(&self, domain: Id) -> Result<Option<Id>>;
+    /// Polar billing credentials as JSON, sealed at rest.
+    fn billing_settings(&self) -> Result<Option<String>>;
+    fn set_billing_settings(&self, value: Option<&str>) -> Result<()>;
     fn sso_providers(&self) -> Result<Vec<sso::SsoProvider>>;
     fn add_sso_provider(&self, provider: &sso::SsoProvider) -> Result<Id>;
     /// Removes a provider and returns its name.

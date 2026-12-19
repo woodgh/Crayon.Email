@@ -94,7 +94,112 @@ fn image_url(value: &str) -> Option<ammonia::Url> {
     .then_some(url)
 }
 
+/// CSS properties kept in received mail. Positioning, transforms and generated content are left out.
+const MAIL_STYLE_PROPERTIES: &[&str] = &[
+    "background-color",
+    "border",
+    "border-bottom",
+    "border-bottom-color",
+    "border-bottom-left-radius",
+    "border-bottom-right-radius",
+    "border-bottom-style",
+    "border-bottom-width",
+    "border-collapse",
+    "border-color",
+    "border-left",
+    "border-left-color",
+    "border-left-style",
+    "border-left-width",
+    "border-radius",
+    "border-right",
+    "border-right-color",
+    "border-right-style",
+    "border-right-width",
+    "border-spacing",
+    "border-style",
+    "border-top",
+    "border-top-color",
+    "border-top-left-radius",
+    "border-top-right-radius",
+    "border-top-style",
+    "border-top-width",
+    "border-width",
+    "box-sizing",
+    "color",
+    "direction",
+    "display",
+    "font",
+    "font-family",
+    "font-size",
+    "font-style",
+    "font-variant",
+    "font-weight",
+    "height",
+    "letter-spacing",
+    "line-height",
+    "list-style",
+    "list-style-position",
+    "list-style-type",
+    "margin",
+    "margin-bottom",
+    "margin-left",
+    "margin-right",
+    "margin-top",
+    "max-height",
+    "max-width",
+    "min-height",
+    "min-width",
+    "opacity",
+    "overflow",
+    "overflow-wrap",
+    "padding",
+    "padding-bottom",
+    "padding-left",
+    "padding-right",
+    "padding-top",
+    "table-layout",
+    "text-align",
+    "text-decoration",
+    "text-decoration-color",
+    "text-decoration-line",
+    "text-indent",
+    "text-transform",
+    "vertical-align",
+    "visibility",
+    "white-space",
+    "width",
+    "word-break",
+    "word-spacing",
+    "word-wrap",
+];
+
+/// Drops declarations that could load a resource or hide one behind CSS escapes.
+fn mail_style(value: &str) -> Option<String> {
+    let kept: Vec<&str> = value
+        .split(';')
+        .map(str::trim)
+        .filter(|rule| {
+            let lower = rule.to_ascii_lowercase();
+            !rule.is_empty()
+                && !rule.contains('\\')
+                && ![
+                    "url(",
+                    "image-set(",
+                    "image(",
+                    "expression(",
+                    "@import",
+                    "var(",
+                ]
+                .iter()
+                .any(|blocked| lower.contains(blocked))
+        })
+        .collect();
+    (!kept.is_empty()).then(|| kept.join(";"))
+}
+
 /// Returns sanitized markup and whether the message includes an eligible HTTPS image.
+/// Inline styles and links stay so the message keeps its layout; style sheets, scripts,
+/// forms and resource loads other than consented HTTPS images are removed.
 pub fn received_html(source: &str, show_images: bool) -> (String, bool) {
     use std::{
         borrow::Cow,
@@ -105,9 +210,19 @@ pub fn received_html(source: &str, show_images: bool) -> (String, bool) {
     };
     let has_images = Arc::new(AtomicBool::default());
     let found = has_images.clone();
+    let table = [
+        "width",
+        "height",
+        "bgcolor",
+        "border",
+        "cellpadding",
+        "cellspacing",
+        "valign",
+    ];
     let html = Builder::default()
         .tags(
             [
+                "a",
                 "img",
                 "p",
                 "div",
@@ -128,6 +243,12 @@ pub fn received_html(source: &str, show_images: bool) -> (String, bool) {
                 "s",
                 "strike",
                 "del",
+                "small",
+                "big",
+                "mark",
+                "abbr",
+                "center",
+                "font",
                 "blockquote",
                 "pre",
                 "code",
@@ -136,6 +257,8 @@ pub fn received_html(source: &str, show_images: bool) -> (String, bool) {
                 "li",
                 "table",
                 "caption",
+                "colgroup",
+                "col",
                 "thead",
                 "tbody",
                 "tfoot",
@@ -144,20 +267,52 @@ pub fn received_html(source: &str, show_images: bool) -> (String, bool) {
                 "td",
                 "sup",
                 "sub",
+                "section",
+                "article",
+                "header",
+                "footer",
+                "main",
             ]
             .into_iter()
             .collect(),
         )
         .tag_attributes(
-            [("img", ["alt", "src"].into_iter().collect())]
-                .into_iter()
-                .collect(),
+            [
+                ("a", ["href", "title"].into_iter().collect()),
+                (
+                    "img",
+                    ["alt", "src", "width", "height", "border"]
+                        .into_iter()
+                        .collect(),
+                ),
+                ("font", ["color", "face", "size"].into_iter().collect()),
+                ("table", table.into_iter().collect()),
+                ("col", ["width", "span"].into_iter().collect()),
+                ("tr", ["bgcolor", "valign", "height"].into_iter().collect()),
+                (
+                    "td",
+                    table.into_iter().chain(["colspan", "rowspan"]).collect(),
+                ),
+                (
+                    "th",
+                    table.into_iter().chain(["colspan", "rowspan"]).collect(),
+                ),
+            ]
+            .into_iter()
+            .collect(),
         )
+        .generic_attributes(["align", "style", "dir"].into_iter().collect())
+        .filter_style_properties(MAIL_STYLE_PROPERTIES.iter().copied().collect())
         .url_relative(UrlRelative::Deny)
-        .url_schemes(["https"].into_iter().collect())
+        .url_schemes(["https", "mailto"].into_iter().collect())
+        .set_tag_attribute_value("a", "target", "_blank")
+        .link_rel(Some("noopener noreferrer"))
         .attribute_filter(move |tag, name, value| {
             if name == "align" && !matches!(value, "left" | "center" | "right") {
                 return None;
+            }
+            if name == "style" {
+                return mail_style(value).map(Cow::Owned);
             }
             if tag == "img" && name == "src" {
                 let url = image_url(value)?;
@@ -166,8 +321,6 @@ pub fn received_html(source: &str, show_images: bool) -> (String, bool) {
             }
             Some(Cow::Borrowed(value))
         })
-        .generic_attributes(["align"].into_iter().collect())
-        .link_rel(None)
         .clean(source)
         .to_string();
     (html, has_images.load(Ordering::Relaxed))
@@ -501,26 +654,58 @@ mod tests {
 
     #[test]
     fn received_html_keeps_formatting_without_navigation_or_resource_loads() {
-        let input = r#"<meta http-equiv="refresh" content="0;url=https://example.org"><style>p{color:red}</style><script>test()</script><table background="https://example.org"><tr><td onclick="test()" style="color:red"><strong>Report</strong></td></tr></table><a href="https://example.org">Details</a><img srcset="https://example.org"><form><input></form>"#;
+        let input = r#"<meta http-equiv="refresh" content="0;url=https://example.org"><style>p{color:red}</style><script>test()</script><table background="https://example.org"><tr><td onclick="test()" style="color:red"><strong>Report</strong></td></tr></table><a href="javascript:run()">Bad</a><img srcset="https://example.org"><form><input></form>"#;
         let (html, has_images) = received_html(input, false);
         assert!(!has_images);
-        assert!(html.contains("<td><strong>Report</strong></td>"));
-        assert!(html.contains("Details"));
+        assert!(
+            html.contains("<td style=\"color:red\"><strong>Report</strong></td>"),
+            "{html}"
+        );
+        assert!(html.contains("Bad"));
         for rejected in [
             "example.org",
             "test()",
-            "style=",
+            "run()",
             "<style",
             "src=",
             "<script",
             "<form",
             "<input",
-            "<a ",
             "<meta",
             "onclick",
+            "href=",
         ] {
             assert!(!html.contains(rejected), "{html}");
         }
+    }
+
+    #[test]
+    fn received_html_keeps_layout_styles_and_safe_links() {
+        let input = r#"<div style="display:none;max-height:0">Preview</div><table><tr><td style="background-color:#f2f3f5;border-radius:8px;padding:24px;position:fixed;background-image:url(https://t.example/p);font-size:32px;letter-spacing:8px">CODE</td></tr></table><p style="color:red;background:u\72l(https://t.example/q)">x</p><a href="https://example.org/a" target="_self">Open</a><a href="mailto:support@example.org">Mail</a>"#;
+        let (html, _) = received_html(input, false);
+        assert!(html.contains("display:none"), "{html}");
+        for kept in [
+            "background-color:#f2f3f5",
+            "border-radius:8px",
+            "padding:24px",
+            "font-size:32px",
+            "letter-spacing:8px",
+            "color:red",
+        ] {
+            assert!(html.contains(kept), "{kept} {html}");
+        }
+        for rejected in ["position", "t.example", "background:"] {
+            assert!(!html.contains(rejected), "{rejected} {html}");
+        }
+        assert!(
+            html.contains(r#"href="https://example.org/a""#)
+                && html.contains(r#"href="mailto:support@example.org""#)
+        );
+        assert!(
+            html.contains(r#"target="_blank""#)
+                && !html.contains("_self")
+                && html.contains("noopener noreferrer")
+        );
     }
 
     #[test]

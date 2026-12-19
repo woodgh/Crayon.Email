@@ -551,8 +551,11 @@ async fn image_view<S: Store>(
     let html = work(move || Ok(core.message_with_images(&session, folder, uid)?)).await?;
     let nonce = rmail_core::SessionToken::generate();
     let nonce = nonce.bearer();
-    let policy = format!("sandbox allow-scripts; default-src 'none'; script-src 'nonce-{nonce}'; style-src 'self'; img-src https:; form-action 'none'; base-uri 'none'; frame-ancestors 'self'");
-    let document = format!(r#"<meta name="color-scheme" content="light dark"><link rel="stylesheet" href="/assets/mail-frame.css"><main>{html}</main><script nonce="{nonce}" src="/assets/mail-frame-size.js"></script>"#);
+    let policy = format!("sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox; default-src 'none'; script-src 'nonce-{nonce}'; style-src 'self' 'unsafe-inline'; img-src https:; form-action 'none'; base-uri 'none'; frame-ancestors 'self'");
+    // A message that sets its own colors is drawn on a white page in every theme.
+    let styled = html.contains(" style=") || html.contains(" bgcolor=");
+    let (scheme, body) = if styled { ("light", r#" class="styled""#) } else { ("light dark", "") };
+    let document = format!(r#"<meta name="color-scheme" content="{scheme}"><link rel="stylesheet" href="/assets/mail-frame.css"><body{body}><main>{html}</main><script nonce="{nonce}" src="/assets/mail-frame-size.js"></script></body>"#);
     Ok(([
         (header::CONTENT_TYPE, "text/html; charset=utf-8"),
         (header::CONTENT_SECURITY_POLICY, policy.as_str()),

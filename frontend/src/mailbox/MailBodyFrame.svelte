@@ -25,16 +25,22 @@
   });
   let {title, html, imageView, composer = false}: {title: string; html: string; imageView?: string; composer?: boolean} = $props();
   const assetBase=window.location.origin+"/assets/mail-frame";
-  const policy=$derived("default-src 'none'; base-uri 'none'; form-action 'none'; script-src "+assetBase+"-size.js; style-src "+assetBase+".css"+(composer?" 'unsafe-inline'":""));
-  const documentHtml=$derived('<meta name="color-scheme" content="'+scheme+'"><meta http-equiv="Content-Security-Policy" content="'+policy+'"><link rel="stylesheet" href="'+assetBase+'.css"><main>'+html+'</main><script src="'+assetBase+'-size.js"><'+'/script>');
+  // Inline styles cannot run code or load anything under default-src 'none', so the message keeps its own layout.
+  const policy="default-src 'none'; base-uri 'none'; form-action 'none'; script-src "+assetBase+"-size.js; style-src "+assetBase+".css 'unsafe-inline'";
+  // A message that sets its own colors is drawn on a white page in every theme, as other mail apps do.
+  const styled=$derived(!composer && /\s(style|bgcolor)=/i.test(html));
+  const frameScheme=$derived(styled ? "light" : scheme);
+  const documentHtml=$derived('<meta name="color-scheme" content="'+frameScheme+'"><meta http-equiv="Content-Security-Policy" content="'+policy+'"><link rel="stylesheet" href="'+assetBase+'.css"><body'+(styled?' class="styled"':'')+'><main>'+html+'</main><script src="'+assetBase+'-size.js"><'+'/script></body>');
+  // Links open in a new tab outside the sandbox; the frame itself never navigates.
+  const sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox";
 </script>
 
 <svelte:window onmessage={resize}/>
 {#key scheme}
 {#if imageView}
-  <iframe bind:this={frame} style:height={height ? height+"px" : undefined} style:color-scheme={scheme} {title} sandbox="allow-scripts" referrerpolicy="no-referrer" src={imageView}></iframe>
+  <iframe bind:this={frame} style:height={height ? height+"px" : undefined} style:color-scheme={frameScheme} {title} {sandbox} referrerpolicy="no-referrer" src={imageView}></iframe>
 {:else}
-  <iframe bind:this={frame} style:height={height ? height+"px" : undefined} style:color-scheme={scheme} {title} sandbox="allow-scripts" referrerpolicy="no-referrer"
+  <iframe bind:this={frame} style:height={height ? height+"px" : undefined} style:color-scheme={frameScheme} {title} {sandbox} referrerpolicy="no-referrer"
     srcdoc={documentHtml}></iframe>
 {/if}
 {/key}

@@ -7887,3 +7887,24 @@ fn message_spam_rule_files_current_and_matching_future_messages() {
         assert_eq!(f.core.mailbox_status(&f.user, f.mailbox).unwrap().messages, 1);
     }
 }
+
+#[test]
+fn billing_settings_are_admin_only_sealed_and_keep_the_saved_token() {
+    let f = setup(0, 0);
+    assert!(f.core.billing_settings().unwrap().is_none());
+    assert!(f.core.set_billing_settings(&f.user, Some("polar_oat_x"), "prod").is_err());
+    assert!(f.core.billing_settings_view(&f.user).is_err());
+    // Without a saved token the first save must include one.
+    assert!(matches!(f.core.set_billing_settings(&f.admin, None, "prod"), Err(Error::Invalid)));
+    f.core.set_billing_settings(&f.admin, Some(" polar_oat_x "), "prod-1").unwrap();
+    let view = f.core.billing_settings_view(&f.admin).unwrap();
+    assert!(view.token_saved && view.product_id == "prod-1");
+    // A new product alone keeps the token.
+    f.core.set_billing_settings(&f.admin, Some(""), "prod-2").unwrap();
+    let saved = f.core.billing_settings().unwrap().unwrap();
+    assert_eq!((saved.access_token.as_str(), saved.product_id.as_str()), ("polar_oat_x", "prod-2"));
+    let raw: String = Connection::open(f.dir.path().join("database/mailserver.db")).unwrap().query_row("SELECT value FROM settings WHERE key='billing_polar'", [], |r| r.get(0)).unwrap();
+    assert!(!raw.contains("polar_oat_x"));
+    f.core.clear_billing_settings(&f.admin).unwrap();
+    assert!(f.core.billing_settings().unwrap().is_none());
+}

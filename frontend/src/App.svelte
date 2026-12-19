@@ -5,6 +5,8 @@
   import { notify } from "./design/messages";
   import DomainConnections from "./domains/DomainConnections.svelte";
   import Subscription from "./pages/Subscription.svelte";
+  import PolarSettings from "./pages/PolarSettings.svelte";
+  import BillingReturn from "./pages/BillingReturn.svelte";
   import Landing from "./pages/Landing.svelte";
   import LegalPage from "./pages/LegalPage.svelte";
   import { legalDocFromPath, type LegalDocId } from "./pages/legal";
@@ -110,6 +112,7 @@
     | "login"
     | "landing"
     | "legal"
+    | "billingReturn"
     | "signup"
     | "invite"
     | "security"
@@ -164,7 +167,7 @@
   const t = (key: string) => translate(resources, lang, key);
   // 랜딩과 정책 문서는 늘 밝은 화면으로 보여 준다.
   $effect(() => {
-    const lightPage = ["landing", "legal", "login", "signup"].includes(screen);
+    const lightPage = ["landing", "legal", "login", "signup", "billingReturn"].includes(screen);
     pinTheme(lightPage ? "light" : null);
   });
   $effect(() => {
@@ -413,6 +416,7 @@
   /** 전달 확인 링크의 코드. 로그인 전이면 로그인한 뒤 전달 화면에서 쓴다. */
   let forwardCode = $state("");
   let legalDoc = $state<LegalDocId>("privacy");
+  let billingReturnMode = $state<"return" | "success">("return");
   async function initialize() {
     screen = "loading";
     // SSO가 실패하면 서버가 /?sso_error=코드 로 돌려보낸다. 알림으로 보이고 주소에서는 지운다.
@@ -433,6 +437,13 @@
     lang = chooseLocale(tags, null, navigator.languages, serverLang);
     setupRequired = setup.setup_required;
     localAdminRequired = !!setup.local_admin_required;
+    // /return · /success 는 Polar 결제·구독 관리에서 돌아온 복귀 화면이다.
+    const cleanPath = location.pathname.replace(/\/+$/, "") || "/";
+    if (cleanPath === "/return" || cleanPath === "/success") {
+      billingReturnMode = cleanPath === "/success" ? "success" : "return";
+      screen = "billingReturn";
+      return;
+    }
     // /privacy, /terms, /security 는 로그인과 관계없이 정책 문서를 보여 준다.
     const doc = legalDocFromPath(location.pathname);
     if (doc) {
@@ -833,7 +844,7 @@
     .filter(item => item.value !== "subscription" || (roles && !roles.server_admin))
     .map(item => ({...item, name: t(item.key)})));
   let accountSetting = $state<AccountSetting>("accountSecurityMenu");
-  const settingsMode = $derived(!!roles && !setupSteps && !["mailbox", "contacts", "loading", "failed", "landing", "legal", "login", "signup", "invite", "setup"].includes(screen));
+  const settingsMode = $derived(!!roles && !setupSteps && !["mailbox", "contacts", "loading", "failed", "landing", "legal", "billingReturn", "login", "signup", "invite", "setup"].includes(screen));
   /** 편지함 목록 다음에 주소록을 표시한다. */
   const sidebarItems = $derived.by(() => {
     if (!roles) return [];
@@ -932,7 +943,7 @@
       </Card>
     {/if}
   {:else if setting === "subscription" && roles && !roles.server_admin}
-    <Subscription {t}/>
+    <Subscription {t} {lang}/>
   {:else if setting === "security" && roles}
     <AccountSecurity mailbox={roles.has_mailbox} {lang} {t} {busy} {act} signOut={()=>act(logout)}/>
   {/if}
@@ -1091,7 +1102,7 @@
     {#if currentTitle || screen==="domainDetail"}<h1 class="sr-only">{screen==="domainDetail"?selected?.name:currentTitle}</h1>{/if}
   {/if}
   {#snippet page()}
-  <main class="single" class:mail-page={screen === "mailbox" && !settingsMode} class:domains-page={screen === "domains"} class:landing-page={screen === "landing" || screen === "legal"} class:auth-page={screen === "login" || screen === "signup" || screen === "invite"}>
+  <main class="single" class:mail-page={screen === "mailbox" && !settingsMode} class:domains-page={screen === "domains"} class:landing-page={screen === "landing" || screen === "legal"} class:auth-page={screen === "login" || screen === "signup" || screen === "invite" || screen === "billingReturn"}>
     <article aria-busy={busy} class:wide class:full>
       {#snippet accountDomainPicker()}
         <div class="account-domain-picker">{@render domainScope("field")}</div>
@@ -1190,6 +1201,10 @@
         </Button>
       {:else if screen === "legal"}
         <LegalPage {t} {lang} doc={legalDoc}/>
+      {:else if screen === "billingReturn"}
+        <BillingReturn {t} mode={billingReturnMode}
+          home={() => { history.replaceState(null, "", "/"); void act(initialize); }}
+          signIn={() => { history.replaceState(null, "", "/"); go("login"); }}/>
       {:else if screen === "landing"}
         <Landing {t} login={() => openLandingAction("login")} signup={() => openLandingAction("signup")}>
           {#snippet headerPreferences()}
@@ -1324,6 +1339,7 @@
           <SsoSettings service="Google" {t} {busy} {act}/>
           <SsoSettings service="Apple" {t} {busy} {act}/>
           <SsoSettings service="GitHub" {t} {busy} {act}/>
+          <PolarSettings {t} {busy} {act}/>
         </div>
       {:else if screen==="system" && roles?.server_admin}
         <SystemStatus {t} {lang} expired={()=>{roles=null;go("login")}}/>
@@ -1461,7 +1477,7 @@
 {/if}
 
 <style>
-  .account-domain-picker { flex: 0 1 auto; inline-size: fit-content; max-inline-size: min(100%, 24ch); min-width: 0; margin-inline-start: auto; }
+  .account-domain-picker { flex: 1 1 auto; inline-size: 100%; min-width: 0; }
   .account-domain-picker :global(.DesignDropdownButton.field) { min-width: 0; }
   .contact-sidebar { margin-block-start: var(--space-md); }
   /* 위 막대: 왼쪽 앱 이름, 가운데 메일 검색, 오른쪽 설정과 계정. 사이드바와 본문 위를 가로지른다. */

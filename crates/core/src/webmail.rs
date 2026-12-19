@@ -523,7 +523,10 @@ mod tests {
                 preview.link_warnings,
                 [("shown.test".into(), "target.test".into())]
             );
-            assert!(!preview.html.unwrap().contains("href"));
+            // Links stay clickable and open in a new tab; the warning above still flags the mismatch.
+            let html = preview.html.unwrap();
+            assert!(html.contains(r#"href="https://target.test/path""#) && html.contains(r#"target="_blank""#));
+            assert!(!html.contains("other.test"));
         }
     }
 

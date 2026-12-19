@@ -171,6 +171,18 @@ impl Records for Db<'_> {
         super::remote_original::envelopes(self.0,self.1,ids)
     }
 
+    fn billing_settings(&self) -> Result<Option<String>> {
+        self.0.query_row("SELECT value FROM settings WHERE key='billing_polar'", [], |row| row.get(0)).optional().db()?.map(|value| super::storage_secret::open(self.1, value)).transpose()
+    }
+
+    fn set_billing_settings(&self, value: Option<&str>) -> Result<()> {
+        match value {
+            None => self.0.execute("DELETE FROM settings WHERE key='billing_polar'", []).db()?,
+            Some(value) => self.0.execute("INSERT INTO settings(key,value) VALUES('billing_polar',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", [super::storage_secret::seal(self.1, value)?]).db()?,
+        };
+        Ok(())
+    }
+
     fn prepared_storage(&self) -> Result<Option<String>> {
         self.0.query_row("SELECT value FROM settings WHERE key='prepared_storage'", [], |row| row.get(0)).optional().db()?.map(|value| super::storage_secret::open(self.1, value)).transpose()
     }
@@ -1093,6 +1105,9 @@ impl Records for Db<'_> {
             AdminChange::AccountCreated(id) => ("account_created", AuditTarget::Account(id)),
             AdminChange::TenantCreated(login) => ("tenant_created", AuditTarget::Label(login)),
             AdminChange::SsoProviderAdded(name) => ("sso_provider_added", AuditTarget::Label(name)),
+            AdminChange::BillingSettingsChanged => {
+                ("billing_settings_changed", AuditTarget::Label("Polar".into()))
+            }
             AdminChange::SsoProviderRemoved(name) => {
                 ("sso_provider_removed", AuditTarget::Label(name))
             }
