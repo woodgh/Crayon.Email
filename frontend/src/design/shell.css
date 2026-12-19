@@ -4,6 +4,13 @@
   :root { --control-height: var(--size-hit-touch); }
 }
 
+/* iOS checks the computed font size before focusing an editable control. */
+@media (any-pointer: coarse) {
+  #app :is(input:not([type]), input:is([type="text"], [type="search"], [type="email"], [type="password"], [type="tel"], [type="url"], [type="number"], [type="date"], [type="time"], [type="datetime-local"]), textarea, select, [contenteditable="true"], [contenteditable="plaintext-only"]) {
+    font-size: max(16px, var(--text-input-touch-size));
+  }
+}
+
 @font-face {
   font-family: "D2Coding";
   src: url("/assets/D2Coding-Regular.woff2") format("woff2");
