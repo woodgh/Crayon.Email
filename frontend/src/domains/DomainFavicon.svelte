@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { apiUrl, usingCloud } from "../services/cloudAuth";
   import Icon from "../design/DesignIcon.svelte";
 
   import { faviconVersions, monochromeTone } from "./favicon";
@@ -6,9 +7,9 @@
   let { name, domainId, large = false }: { name: string; domainId?: number; large?: boolean } = $props();
   const host = $derived(name.trim().toLowerCase().replace(/\.$/, ""));
   const source = $derived.by(() => {
-    if (domainId) return "/api/domains/" + domainId + "/favicon?name=" + encodeURIComponent(host) + "&v=" + ($faviconVersions[domainId] ?? 0);
+    if (domainId) return apiUrl("domains/") + domainId + "/favicon?name=" + encodeURIComponent(host) + "&v=" + ($faviconVersions[domainId] ?? 0);
     if (host.length > 253 || !/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]*$/.test(host)) return "";
-    return "/api/domain-favicon/" + encodeURIComponent(host);
+    return apiUrl("domain-favicon/") + encodeURIComponent(host);
   });
   let tone = $state<"dark" | "light">();
   let loadedSource = $state("");
@@ -18,7 +19,7 @@
 {#if source}
   {#key source}
     {@const requested = source}
-    <img data-tone={tone} src={requested} alt="" hidden={loadedSource !== requested}
+    <img crossorigin={usingCloud() ? "use-credentials" : undefined} data-tone={tone} src={requested} alt="" hidden={loadedSource !== requested}
       onload={event => {
         if (source !== requested || !(event.currentTarget instanceof HTMLImageElement)) return;
         loadedSource = requested;

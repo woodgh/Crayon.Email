@@ -736,6 +736,12 @@ impl LocalStore {
             if version < 83 {
                 tx.execute_batch(include_str!("../../../migrations/0083_mail_spam_rules.sql"))?;
             }
+            if version < 84 {
+                tx.execute_batch(include_str!("../../../migrations/0084_cloud_identities.sql"))?;
+            }
+            if version < 85 {
+                tx.execute_batch(include_str!("../../../migrations/0085_cloud_link_tickets.sql"))?;
+            }
             tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
             tx.commit()?;
         }

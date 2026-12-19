@@ -26,6 +26,8 @@ mod request;
 mod sessions;
 mod setup_access;
 mod signup;
+mod cloud_session;
+pub use cloud_session::start_schema_preparation;
 mod billing;
 mod sso;
 mod storage_target;
@@ -213,7 +215,7 @@ async fn status<S: Store>(
 ) -> Api<Json<Value>> {
     work(move || {
         let required = core.setup_required()?;
-        Ok(Json(json!({"setup_required":required,"local_admin_required":required && access.is_remote(),"default_locale":core.server_locale()?})))
+        Ok(Json(json!({"setup_required":required,"local_admin_required":required && access.is_remote(),"cloud_auth":cloud_session::configured(),"default_locale":core.server_locale()?})))
     })
     .await
 }
@@ -550,6 +552,7 @@ pub async fn serve_configured<S: Store>(
         .merge(language::routes::<S>())
         .merge(billing::routes::<S>())
         .merge(signup::routes::<S>().layer(axum::Extension(access)))
+        .merge(cloud_session::routes::<S>())
         .merge(sso::routes::<S>())
         .merge(storage_target::routes::<S>())
         .merge(media::routes::<S>())

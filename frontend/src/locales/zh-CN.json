@@ -1,4 +1,6 @@
 {
+  "cloudLinkGoogle": "关联 Google 账号",
+  "cloudLinkRequired": "请先登录现有账号，然后前往设置 → 账号关联 Google 账号。",
   "contactImport": "导入",
   "contactImportList": "联系人列表（每行填写邮箱或姓名,邮箱）",
   "contactImportInvalid": "请检查邮箱地址和 CSV 格式。",

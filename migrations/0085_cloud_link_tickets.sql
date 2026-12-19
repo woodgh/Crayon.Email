@@ -1,0 +1,5 @@
+CREATE TABLE IF NOT EXISTS cloud_link_tickets (
+    digest BLOB PRIMARY KEY,
+    session INTEGER NOT NULL UNIQUE REFERENCES sessions(id) ON DELETE CASCADE,
+    expires INTEGER NOT NULL
+);

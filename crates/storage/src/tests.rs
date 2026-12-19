@@ -7908,3 +7908,38 @@ fn billing_settings_are_admin_only_sealed_and_keep_the_saved_token() {
     f.core.clear_billing_settings(&f.admin).unwrap();
     assert!(f.core.billing_settings().unwrap().is_none());
 }
+
+#[test]
+fn cloud_login_keeps_tenants_separate_and_respects_local_revocation() {
+    let f = setup(0, 0);
+    let first_id = "a".repeat(32);
+    let token = SessionToken::generate();
+    f.core.cloud_session(first_id.clone(), "first@example.net", SessionToken::from_bearer(token.bearer().to_owned()),None).unwrap();
+    assert_eq!(f.core.billing_customer(&token).unwrap().0, first_id);
+    assert!(!f.core.is_server_admin(&token).unwrap());
+    assert!(f.core.cloud_session("b".repeat(32), "first@example.net", SessionToken::generate(),None).is_err());
+    let next = SessionToken::generate();
+    f.core.cloud_session(first_id.clone(), "changed@example.net", SessionToken::from_bearer(next.bearer().to_owned()),None).unwrap();
+    assert_eq!(f.core.billing_customer(&next).unwrap().0, first_id);
+    let tenant = f.core.registered_user_details(&f.admin).unwrap().into_iter().find(|u| u.login=="first@example.net").unwrap();
+    f.core.manage_registered_user(&f.admin,tenant.id,Some(false)).unwrap();
+    assert!(f.core.billing_customer(&next).is_err());
+    assert!(f.core.cloud_session(first_id.clone(),"first@example.net",SessionToken::generate(),None).is_err());
+    f.core.manage_registered_user(&f.admin,tenant.id,None).unwrap();
+    assert!(f.core.cloud_session(first_id,"first@example.net",SessionToken::generate(),None).is_err());
+}
+
+#[test]
+fn cloud_link_requires_an_existing_tenant_session_and_matching_identity() {
+    let f = setup(0, 0);
+    let login = "existing@example.net";
+    f.core.sign_up(login, PASSWORD).unwrap();
+    let signed_in = f.core.login(login, PASSWORD).unwrap();
+    let (id,ticket) = f.core.begin_cloud_link(&signed_in).unwrap();
+    assert!(f.core.begin_cloud_link(&f.admin).is_err());
+    assert!(f.core.cloud_session(id.clone(),login,SessionToken::generate(),None).is_err());
+    assert!(f.core.cloud_session(id.clone(),"other@example.net",SessionToken::generate(),Some(SessionToken::from_bearer(ticket.bearer().to_owned()))).is_err());
+    f.core.cloud_session(id.clone(),login,SessionToken::generate(),Some(SessionToken::from_bearer(ticket.bearer().to_owned()))).unwrap();
+    assert!(f.core.cloud_session(id.clone(),login,SessionToken::generate(),Some(ticket)).is_err());
+    assert_eq!(f.core.billing_customer(&signed_in).unwrap().0,id);
+}

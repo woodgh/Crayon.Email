@@ -2,6 +2,7 @@ services:
   mailserver:
     build: .
     environment:
+      CRAYON_GATEWAY_TOKEN: ${CRAYON_GATEWAY_TOKEN:-}
       POLAR_ACCESS_TOKEN: ${POLAR_ACCESS_TOKEN:-}
       POLAR_PRODUCT_ID: ${POLAR_PRODUCT_ID:-}
     restart: unless-stopped

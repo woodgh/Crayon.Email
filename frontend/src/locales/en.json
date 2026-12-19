@@ -1,4 +1,6 @@
 {
+  "cloudLinkGoogle": "Link Google account",
+  "cloudLinkRequired": "Sign in to your existing account, then choose Link Google account in Settings → Account.",
   "contactImport": "Import",
   "contactImportList": "Contact list (email or name,email per line)",
   "contactImportInvalid": "Check the email addresses and CSV format.",

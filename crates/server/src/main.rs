@@ -403,6 +403,7 @@ async fn run_server(
     let dashboard_address = cli.dashboard_address();
     let core = rmail_core::MailCore::new(LocalStore::start(&cli.data_dir)?)
         .require_verified_forwarding_domain(cli.require_verified_forwarding_domain);
+    rmail_web::start_schema_preparation();
     let manager = cli
         .acme_http_listen
         .map(acme::Validation::Http)

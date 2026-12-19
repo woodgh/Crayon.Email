@@ -1,5 +1,7 @@
 import { readonly, writable } from "svelte/store";
 
+import { apiUrl, usingCloud } from "./cloudAuth";
+
 const pending = writable(0);
 export const pendingRequests = readonly(pending);
 
@@ -30,9 +32,9 @@ export async function api(
 async function request(path: string, method: string, data?: unknown): Promise<unknown> {
   let response: Response;
   try {
-    response = await fetch("/api/" + path, {
+    response = await fetch(apiUrl(path), {
       method,
-      credentials: "same-origin",
+      credentials: usingCloud() ? "include" : "same-origin",
       cache: "no-store",
       headers: {
         "X-RMail-Request": "1",

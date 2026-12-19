@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { apiUrl } from "../services/cloudAuth";
   import DesignMessage from "../design/DesignMessage.svelte";
   import Card from "../design/DesignCard.svelte";
   import Button from "../design/DesignButton.svelte";
@@ -19,7 +20,7 @@
 </script>
 
 <Card icon="backups" title={t("mailBackupTitle")} subtitle={t("mailBackupHelp")}>
-  <form method="GET" action="/api/account/mail-backup">
+  <form method="GET" action={apiUrl("account/mail-backup")}>
     <Tabs label={t("mailBackupTitle")} selected={mode} change={value => mode = value}
       items={[{value:"all", name:t("backupAllMail")}, {value:"period", name:t("backupPeriod")}]} />
     {#if mode === "period"}

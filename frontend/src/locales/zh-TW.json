@@ -1,4 +1,6 @@
 {
+  "cloudLinkGoogle": "連結 Google 帳戶",
+  "cloudLinkRequired": "請先登入現有帳戶，再前往設定 → 帳戶連結 Google 帳戶。",
   "contactImport": "匯入",
   "contactImportList": "聯絡人清單（每行輸入電子郵件或姓名,電子郵件）",
   "contactImportInvalid": "請檢查電子郵件地址和 CSV 格式。",

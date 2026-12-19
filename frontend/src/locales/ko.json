@@ -1,4 +1,6 @@
 {
+  "cloudLinkGoogle": "Google 계정 연결",
+  "cloudLinkRequired": "기존 계정으로 로그인한 뒤 설정 → 계정에서 Google 계정 연결을 선택하세요.",
   "contactImport": "가져오기",
   "contactImportList": "연락처 목록 (한 줄에 이메일 또는 이름,이메일)",
   "contactImportInvalid": "이메일 주소와 CSV 형식을 확인해 주세요.",

@@ -31,6 +31,7 @@
   import SignUpForm from "./auth/SignUpForm.svelte";
   import SidebarGroupHeading from "./design/Widgets/SidebarGroupHeading.svelte";
   import SsoSettings from "./pages/SsoSettings.svelte";
+  import { restoreCloud, usingCloud, clearCloud, cloudEnabled, googleAvailable, linkGoogle } from "./services/cloudAuth";
   import SsoButtons from "./auth/SsoButtons.svelte";
   import NavList from "./design/DesignNavList.svelte";
   import SidebarBookmark from "./design/Widgets/SidebarBookmark.svelte";
@@ -430,9 +431,15 @@
     if (ssoError || signedIn || connected || forwardLink) history.replaceState(null, "", location.pathname);
     const setup = await api<{
       setup_required: boolean;
+      cloud_auth?: boolean;
       local_admin_required?: boolean;
       default_locale: string;
     }>("setup");
+    try {
+      await restoreCloud(!!setup.cloud_auth);
+    } catch {
+      if (signedIn) { screen = "login"; error = "sso_unreachable"; return; }
+    }
     serverLang = setup.default_locale;
     lang = chooseLocale(tags, null, navigator.languages, serverLang);
     setupRequired = setup.setup_required;
@@ -459,7 +466,7 @@
       return;
     }
     const savedPage: PageLocation | null = history.state?.mailPage;
-    if ((savedPage || signedIn || connected || forwardCode) && !ssoError && !setupRequired) {
+    if ((usingCloud() || savedPage || signedIn || connected || forwardCode) && !ssoError && !setupRequired) {
       try {
         if (connected) dnsSetupDomain = connected;
         await enter(connected ? { screen: "domainDetail", domainId: connected } : savedPage ?? undefined);
@@ -477,7 +484,7 @@
         dnsSetupDomain = null;
       }
     }
-    screen = ssoError ? "login" : "landing";
+    screen = ssoError || signedIn || savedPage ? "login" : "landing";
     if (ssoError) error = ssoError in resources.en ? ssoError : "sso_failed";
   }
   function openLandingAction(destination: "login" | "signup") {
@@ -552,6 +559,7 @@
     passwordChanged=true;
   }
   async function signedOut() {
+    clearCloud();
     roles = null;
     folderId = undefined;
     rememberPage();
@@ -932,6 +940,16 @@
         </form>
       {:else}
         <Field hideLabel label={t("currentEmail")} value={roles.login} type="email" readOnly required={false}/>
+        {#if roles.tenant && cloudEnabled() && !usingCloud()}
+          {#await googleAvailable() then available}
+            {#if available}
+              <Button icon="google" disabled={busy} onclick={() => act(async () => {
+                const ticket = await api<{user_id:string; ticket:string}>("account/cloud-link", "POST", {});
+                await linkGoogle(ticket);
+              })}>{t("cloudLinkGoogle")}</Button>
+            {/if}
+          {/await}
+        {/if}
       {/if}
     </Card>
     {@render accountPreference("language")}
@@ -1229,6 +1247,7 @@
       {:else if screen === "signup"}
         <AuthPanel brand={t("product")} icon="accounts" title={t("signupLink")}
           error={error ? t(error) : undefined}>
+          {#if cloudEnabled()}<SsoButtons {t} {busy} googleOnly />{/if}
           <SignUpForm {t} {busy} {act} back={() => { error = ""; screen = "login"; }}
             done={async (name, secret) => {
               login = name;

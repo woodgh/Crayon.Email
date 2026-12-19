@@ -69,7 +69,7 @@
       </div>
       {#if plan}
         <dl>
-          <div><dt>{t("subscriptionPrice")}</dt><dd>{money(plan.amount, plan.currency)} / {known("subscriptionInterval_", plan.interval, intervals)}</dd></div>
+          {#if typeof plan.amount === "number" && plan.currency}<div><dt>{t("subscriptionPrice")}</dt><dd>{money(plan.amount, plan.currency)} / {known("subscriptionInterval_", plan.interval, intervals)}</dd></div>{/if}
           <div><dt>{t(plan.cancel_at_period_end ? "subscriptionEnds" : "subscriptionRenews")}</dt><dd>{day(plan.current_period_end)}</dd></div>
           <div><dt>{t("subscriptionStarted")}</dt><dd>{day(plan.started_at)}</dd></div>
         </dl>

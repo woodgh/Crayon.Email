@@ -30,3 +30,9 @@ rustc-ice-*.txt
 
 # Python runtime caches
 __pycache__/
+
+/cloud/auth/node_modules/
+/cloud/auth/.wrangler/
+/cloud/auth/.dev.vars*
+/cloud/auth/.env*
+/cloud/auth/.generated/

@@ -1,0 +1,19 @@
+{
+  "name": "crayon-saas-auth",
+  "version": "1.0.0",
+  "scripts": {
+    "pretest": "node scripts/migrations.mjs",
+    "test": "node --import ./tests/load-sql.mjs --test tests/*.test.mjs",
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
+  },
+  "type": "module",
+  "private": true,
+  "dependencies": {
+    "jose": "^6.3.1",
+    "standardwebhooks": "^1.4.2"
+  },
+  "devDependencies": {
+    "wrangler": "^4.176.0"
+  }
+}

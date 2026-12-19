@@ -176,6 +176,7 @@ async fn start<S: Store>(
     let Ok(settings) = work(move || Ok(core.sso_provider(provider)?)).await else {
         return fail("sso_failed");
     };
+    if super::cloud_session::configured() && settings.issuer == "https://accounts.google.com" { return fail("sso_failed"); }
     let path = if settings.issuer == "https://accounts.google.com" { GOOGLE_CALLBACK_PATH } else { CALLBACK_PATH };
     let Some(redirect_uri) = redirect_uri(&headers, path) else {
         return fail("sso_failed");
@@ -335,6 +336,7 @@ async fn finish<S: Store>(core: MailCore<S>, headers: HeaderMap, reply: Callback
     else {
         return fail("sso_expired");
     };
+    if super::cloud_session::configured() && pending.issuer == "https://accounts.google.com" { return fail("sso_failed"); }
     if apple_post != (pending.issuer == APPLE) { return fail("sso_failed"); }
     if reply.error.is_some() {
         return fail("sso_cancelled");

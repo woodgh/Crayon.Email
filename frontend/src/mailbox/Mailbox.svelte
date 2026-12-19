@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { apiUrl } from "../services/cloudAuth";
   import DesignMessage from "../design/DesignMessage.svelte";
   let labelEditor = $state<MessageLabels>();
   import { matchesLabel, readLabels } from "./mail-labels";
@@ -269,7 +270,7 @@
     else if (value.startsWith("copy:")) { destination = value.slice(5); void act(() => transfer("copy")); }
     else if (value === "download") {
       const link = document.createElement("a");
-      link.href = "/api/" + path + "/" + message.uid + "/original";
+      link.href = apiUrl(path) + "/" + message.uid + "/original";
       link.download = "message.eml";
       link.click();
     }
@@ -594,7 +595,7 @@
               <h3>{t("attachments")}</h3>
               <ul>
                 {#each attachments as part}<li>
-                    <a href={"/api/" + path + "/" + selected.uid + "/attachments/" + part.id} download={part.name}>{part.name}</a>
+                    <a href={apiUrl(path) + "/" + selected.uid + "/attachments/" + part.id} download={part.name}>{part.name}</a>
                   </li>{/each}
               </ul>
             </div>
@@ -625,7 +626,7 @@
           {#if previewLoading}<MailReaderLoading label={t("loading")}/>{:else}
           <div class="reader-body">
             {#if formatted && html}<MailBodyFrame title={t("formattedBody")} {html}
-              imageView={showImages ? "/api/" + path + "/" + selected.uid + "/image-view" : undefined} />
+              imageView={showImages ? apiUrl(path) + "/" + selected.uid + "/image-view" : undefined} />
             {:else if text !== null}<pre class="body">{text}</pre>{:else if !busy && !error}<p>{t("previewUnavailable")}</p>{/if}
           </div>
           {/if}

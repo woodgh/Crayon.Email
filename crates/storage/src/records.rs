@@ -1268,6 +1268,29 @@ impl Records for Db<'_> {
         }
         Ok(id)
     }
+    fn save_cloud_link(&self, session: &[u8], digest: &[u8]) -> Result<()> {
+        self.0.execute("DELETE FROM cloud_link_tickets WHERE expires<=unixepoch()", []).db()?;
+        changed(self.0.execute("INSERT INTO cloud_link_tickets(digest,session,expires)
+            SELECT ?2,id,unixepoch()+600 FROM sessions WHERE digest=?1 AND expires>unixepoch()
+            ON CONFLICT(session) DO UPDATE SET digest=excluded.digest,expires=excluded.expires", params![session,digest]).db()?)
+    }
+    fn take_cloud_link(&self, digest: &[u8]) -> Result<Id> {
+        let principal = self.0.query_row("SELECT s.principal FROM cloud_link_tickets t JOIN sessions s ON s.id=t.session
+            JOIN active_principals p ON p.id=s.principal WHERE t.digest=? AND t.expires>unixepoch() AND s.expires>unixepoch()", [digest], |r| r.get(0)).db()?;
+        self.0.execute("DELETE FROM cloud_link_tickets WHERE digest=?", [digest]).db()?;
+        Ok(principal)
+    }
+    fn cloud_identity(&self, id: &str) -> Result<Option<Option<Id>>> {
+        self.0.query_row("SELECT principal FROM cloud_identities WHERE cloud_id=?", [id], |r| r.get(0)).optional().db()
+    }
+    fn bind_cloud_identity(&self, id: &str, principal: Id) -> Result<()> {
+        self.0.execute("INSERT INTO cloud_identities(cloud_id,principal) VALUES(?,?)", params![id,principal]).db()?;
+        self.0.execute("INSERT INTO billing_customers(principal,external_id) VALUES(?,?) ON CONFLICT(principal) DO NOTHING", params![principal,id]).db()?;
+        Ok(())
+    }
+    fn extend_cloud_session(&self, digest: &[u8]) -> Result<()> {
+        changed(self.0.execute("UPDATE sessions SET expires=created+2592000 WHERE digest=?", [digest]).db()?)
+    }
     fn billing_customer_id(&self, principal: Id) -> Result<String> {
         self.0.execute("INSERT INTO billing_customers(principal) VALUES (?) ON CONFLICT(principal) DO NOTHING", [principal]).db()?;
         self.0.query_row("SELECT external_id FROM billing_customers WHERE principal=?", [principal], |row| row.get(0)).db()

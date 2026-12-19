@@ -1,20 +1,31 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { api } from "../services/api";
+  import { cloudEnabled, cloudOrigin, googleAvailable } from "../services/cloudAuth";
   import Button from "../design/DesignButton.svelte";
   const brands = ["google", "github", "apple"] as const;
   type Provider = { id: number; name: string; brand?: typeof brands[number] };
-  let { t, busy }: { t: (key: string) => string; busy: boolean } = $props();
+  let { t, busy, googleOnly = false }: { googleOnly?: boolean; t: (key: string) => string; busy: boolean } = $props();
   let providers = $state<Provider[]>([]);
   onMount(() => {
-    api<Provider[]>("sso").then(list => providers = list, () => {});
+    void (async () => {
+      const hosted = cloudEnabled();
+      const [legacy, cloud] = await Promise.all([
+        googleOnly ? [] : api<Provider[]>("sso").catch(() => []),
+        googleAvailable(),
+      ]);
+      providers = legacy.filter(p => !hosted || p.brand !== "google");
+      if (cloud) {
+        providers = [...providers, {id: 0, name: "Google", brand: "google"}];
+      }
+    })();
   });
   const available = $derived(brands.flatMap(brand => {
     const provider = providers.find(item => item.brand === brand);
     return provider ? [{ brand, provider }] : [];
   }));
   function start(provider: Provider) {
-    location.assign("/api/auth/" + provider.id + "/start");
+    location.assign(provider.id === 0 ? cloudOrigin + "/auth/google" : "/api/auth/" + provider.id + "/start");
   }
 </script>
 

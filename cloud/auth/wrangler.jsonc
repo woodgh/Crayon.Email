@@ -1,0 +1,63 @@
+{
+  "name": "crayon-saas-auth",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [
+    {
+      "pattern": "api.crayon.email",
+      "custom_domain": true
+    }
+  ],
+  "vars": {
+    "APP_URL": "https://crayon.email",
+    "MAIL_ORIGIN": "https://crayon.email",
+    "GOOGLE_REDIRECT_URI": "https://api.crayon.email/auth/google/callback"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "crayon",
+      "database_id": "f043780e-8c12-4014-a0d9-9dfdf6daa7ea"
+    }
+  ],
+  "rules": [
+    {
+      "type": "Text",
+      "globs": [
+        "**/*.sql"
+      ],
+      "fallthrough": true
+    }
+  ],
+  "ratelimits": [
+    {
+      "name": "LOGIN_LIMIT",
+      "namespace_id": "16731",
+      "simple": {
+        "limit": 30,
+        "period": 60
+      }
+    },
+    {
+      "name": "API_LIMIT",
+      "namespace_id": "16732",
+      "simple": {
+        "limit": 600,
+        "period": 60
+      }
+    }
+  ],
+  "triggers": {
+    "crons": [
+      "17 * * * *"
+    ]
+  },
+  "observability": {
+    "enabled": false
+  },
+  "build": {
+    "command": "node scripts/migrations.mjs"
+  }
+}

@@ -1,4 +1,6 @@
 {
+  "cloudLinkGoogle": "Google アカウントを連携",
+  "cloudLinkRequired": "既存のアカウントでログインし、設定 → アカウントで Google アカウントを連携してください。",
   "contactImport": "インポート",
   "contactImportList": "連絡先リスト（各行にメールアドレスまたは名前,メールアドレス）",
   "contactImportInvalid": "メールアドレスとCSV形式を確認してください。",

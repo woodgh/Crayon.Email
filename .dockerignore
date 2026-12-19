@@ -20,3 +20,8 @@
 !docker/build-server.sh
 !domain-connect/
 !domain-connect/crayon.email.mail.json
+
+!cloud/
+!cloud/auth/
+!cloud/auth/migrations/
+!cloud/auth/migrations/*.sql

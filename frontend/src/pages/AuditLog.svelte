@@ -7,6 +7,7 @@
   }
 </script>
 <script lang="ts">
+  import { apiUrl } from "../services/cloudAuth";
   import {untrack} from "svelte";
   import Card from "../design/DesignCard.svelte";
   import PageTitle from "../design/Widgets/PageTitle.svelte";
@@ -42,7 +43,7 @@
       <DomainDropdown options={domainOptions} selected={domain} label={t("domainScope")} change={value=>domain=value} disabled={busy}/>
       <Dropdown {options} selected={action} label={t("auditAction")} change={value=>action=value} disabled={busy}/>
       <Button type="submit" icon="search" label={t("searchMail")} disabled={busy}/>
-      <Button variant="secondary" icon="download" label={t("auditExport")} disabled={busy} onclick={()=>window.location.assign("/api/account/audit/export")}/>
+      <Button variant="secondary" icon="download" label={t("auditExport")} disabled={busy} onclick={()=>window.location.assign(apiUrl("account/audit/export"))}/>
     </form>
     <AuditEvents events={page.items} {lang} {t}/>
     {#if !page.items.length}<p>{t("auditEmpty")}</p>{/if}

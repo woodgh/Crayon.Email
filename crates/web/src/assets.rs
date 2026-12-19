@@ -16,7 +16,14 @@ fn asset(path: &str, mime: &'static str) -> Response {
     let Some(file) = Dashboard::get(path) else {
         return ApiError(StatusCode::NOT_FOUND, "not_found").into_response();
     };
-    ([(header::CONTENT_TYPE,mime),(header::CONTENT_SECURITY_POLICY,"default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self'; img-src 'self'; frame-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'")],file.data.into_owned()).into_response()
+    let local_policy = "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self'; img-src 'self'; frame-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'";
+    let policy = if super::cloud_session::configured() && path == "index.html" {
+        local_policy.replace("connect-src 'self'", "connect-src 'self' https://api.crayon.email")
+            .replace("img-src 'self'", "img-src 'self' https://api.crayon.email")
+            .replace("form-action 'self'", "form-action 'self' https://api.crayon.email")
+            .replace("frame-src 'self'", "frame-src 'self' https://api.crayon.email")
+    } else { local_policy.to_owned() };
+    ([(header::CONTENT_TYPE,mime),(header::CONTENT_SECURITY_POLICY,&policy)],file.data.into_owned()).into_response()
 }
 
 async fn dashboard() -> Response {

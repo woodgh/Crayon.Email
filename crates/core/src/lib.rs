@@ -337,6 +337,11 @@ pub trait Records: MailboxRecords + DraftRecords + SpamRecords + DestinationReco
     fn account(&self, domain: Id, local: &str, verifier: &str, quota: i64) -> Result<Id>;
     fn local_address_exists(&self, domain: Id, local: &str) -> Result<bool>;
     fn attach_personal_account(&self, principal: Id, domain: Id, local: &str) -> Result<Id>;
+    fn save_cloud_link(&self, session: &[u8], digest: &[u8]) -> Result<()>;
+    fn take_cloud_link(&self, digest: &[u8]) -> Result<Id>;
+    fn cloud_identity(&self, id: &str) -> Result<Option<Option<Id>>>;
+    fn bind_cloud_identity(&self, id: &str, principal: Id) -> Result<()>;
+    fn extend_cloud_session(&self, digest: &[u8]) -> Result<()>;
     fn billing_customer_id(&self, principal: Id) -> Result<String>;
     fn principal_login(&self, principal: Id) -> Result<String>;
     fn record_web_mail_creator(&self, account: Id, actor: Id) -> Result<()>;

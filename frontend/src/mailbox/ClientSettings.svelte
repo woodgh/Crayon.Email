@@ -12,6 +12,7 @@
 </script>
 
 <script lang="ts">
+  import { apiUrl } from "../services/cloudAuth";
   import DesignMessage from "../design/DesignMessage.svelte";
   import PageTitle from "../design/Widgets/PageTitle.svelte";
   import { formatUnit } from "../services/format";
@@ -56,7 +57,7 @@
   {#if settings.imap.some(row => !row.local_host) && settings.submission.some(row => !row.local_host)}
     <h2>{t("clientAppleProfile")}</h2>
     <p>{t("clientAppleHelp")}</p>
-    <Button icon="download" onclick={() => location.assign("/api/mail/apple-profile")}>{t("clientAppleProfile")}</Button>
+    <Button icon="download" onclick={() => location.assign(apiUrl("mail/apple-profile"))}>{t("clientAppleProfile")}</Button>
   {/if}
   {#each services as service}
     <h2>{t(service)}</h2>

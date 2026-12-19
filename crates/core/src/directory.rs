@@ -168,6 +168,53 @@ impl<S: Store> MailCore<S> {
         })?.ok_or(Error::Authentication)
     }
 
+    pub fn begin_cloud_link(&self, session: &SessionToken) -> Result<(String, SessionToken)> {
+        let ticket = SessionToken::generate();
+        let digest = ticket.digest();
+        let source = session.digest();
+        let id = self.authorized(session, move |db,p| {
+            require(db.tenant(p)? && !db.server_admin(p)?)?;
+            let id = db.billing_customer_id(p)?;
+            db.save_cloud_link(&source, &digest)?;
+            Ok(id)
+        })?;
+        Ok((id,ticket))
+    }
+
+    /// Opens a tenant-only session for an identity authenticated by the configured SaaS gateway.
+    pub fn cloud_session(&self, id: String, email: &str, token: SessionToken, link: Option<SessionToken>) -> Result<()> {
+        let email = super::registration_email(email)?;
+        if id.len() != 32 || !id.bytes().all(|c| c.is_ascii_hexdigit()) { return Err(Error::Invalid); }
+        self.0.transaction(move |db| {
+            if db.setup_required()? { return Err(Error::Denied); }
+            let linked = if let Some(ticket) = link {
+                let p = db.take_cloud_link(&ticket.digest())?;
+                require(db.billing_customer_id(p)? == id && db.principal_login(p)?.eq_ignore_ascii_case(&email))?;
+                Some(p)
+            } else { None };
+            let principal = match db.cloud_identity(&id)? {
+                Some(Some(principal)) => { require(linked.is_none_or(|p| p == principal))?; principal },
+                Some(None) => return Err(Error::Denied),
+                None => {
+                    let principal = match linked {
+                        Some(p) => p,
+                        None => {
+                            let verifier = super::password_hash(SessionToken::generate().bearer())?;
+                            create_signup_tenant(db, email, &verifier)?
+                        }
+                    };
+                    db.bind_cloud_identity(&id, principal)?;
+                    principal
+                }
+            };
+            require(db.tenant(principal)? && !db.server_admin(principal)?)?;
+            let digest = token.digest();
+            db.issue(principal, &db.verifier(principal)?, &digest, super::SessionSource::Web, None)?;
+            db.extend_cloud_session(&digest)?;
+            db.record_login(principal, super::SessionSource::Web, true, None)
+        })
+    }
+
     pub fn sign_up(&self, login: &str, password: &str) -> Result<Id> {
         self.sign_up_with_domain(login, password, None, false)
     }

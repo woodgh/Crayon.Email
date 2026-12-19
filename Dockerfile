@@ -11,6 +11,7 @@ WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY crates/ crates/
 COPY migrations/ migrations/
+COPY cloud/auth/migrations/ cloud/auth/migrations/
 COPY frontend/src/locales/ frontend/src/locales/
 COPY --from=dashboard /src/frontend/dist frontend/dist
 COPY docker/build-server.sh /usr/local/src/build-server.sh

@@ -551,7 +551,8 @@ async fn image_view<S: Store>(
     let html = work(move || Ok(core.message_with_images(&session, folder, uid)?)).await?;
     let nonce = rmail_core::SessionToken::generate();
     let nonce = nonce.bearer();
-    let policy = format!("sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox; default-src 'none'; script-src 'nonce-{nonce}'; style-src 'self' 'unsafe-inline'; img-src https:; form-action 'none'; base-uri 'none'; frame-ancestors 'self'");
+    let ancestors = if super::cloud_session::configured() { "'self' https://crayon.email" } else { "'self'" };
+    let policy = format!("sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox; default-src 'none'; script-src 'nonce-{nonce}'; style-src 'self' 'unsafe-inline'; img-src https:; form-action 'none'; base-uri 'none'; frame-ancestors {ancestors}");
     // A message that sets its own colors is drawn on a white page in every theme.
     let styled = html.contains(" style=") || html.contains(" bgcolor=");
     let (scheme, body) = if styled { ("light", r#" class="styled""#) } else { ("light dark", "") };
