@@ -10,7 +10,7 @@
     api<Provider[]>("sso").then(list => providers = list, () => {});
   });
   function start(provider: Provider | undefined) {
-    if (provider) location.assign("/api/sso/" + provider.id + "/start");
+    if (provider) location.assign("/api/auth/" + provider.id + "/start");
   }
 </script>
 

@@ -9,7 +9,7 @@
 
 <!-- 앱 아이콘(탭 아이콘과 같은 크레용 그림)과 이름. 그림은 꾸밈이라 읽지 않는다. -->
 <span class="CrayonMark {size}" class:showMobileIcon>
-  <img class="crayon" src="/assets/crayon-180.png" alt="" aria-hidden="true">
+  <span class="crayon" aria-hidden="true"></span>
   {#if name}<span class="name">{name}</span>{/if}
 </span>
 
@@ -30,14 +30,10 @@
     flex: none;
     width: var(--size-icon-large);
     height: var(--size-icon-large);
-    object-fit: contain;
+    background-color: currentColor;
+    mask: url("/assets/crayon-180.png") center / contain no-repeat;
   }
   .large .crayon { width: var(--space-xxl); height: var(--space-xxl); }
-  /* 그림은 검은 선이다. 어두운 화면에서는 탭 아이콘(crayon-dark)처럼 흰 선으로 뒤집는다. */
-  :global(:root[data-theme="dark"]) .crayon { filter: invert(1); }
-  @media (prefers-color-scheme: dark) {
-    :global(:root:not([data-theme="light"])) .crayon { filter: invert(1); }
-  }
   .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   @media (max-width: 600px) {
     .CrayonMark:not(.showMobileIcon) .crayon { display: none; }

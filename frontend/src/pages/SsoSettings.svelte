@@ -25,9 +25,9 @@
     copied = $state(false);
   let clientId = $state(""), secret = $state("");
   async function load() {
-    const result = await api<{ providers: Provider[]; redirect_uri: string | null }>("system/sso");
+    const result = await api<{ providers: Provider[]; redirect_uri: string | null; google_redirect_uri: string | null }>("system/sso");
     providers = result.providers.filter(provider => provider.issuer === config.issuer);
-    redirect = result.redirect_uri ?? "";
+    redirect = (service === "Google" ? result.google_redirect_uri : result.redirect_uri) ?? "";
   }
   onMount(() => { void load().catch(() => act(load)); });
   async function add() {

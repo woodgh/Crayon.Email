@@ -52,7 +52,7 @@
 <div class="landing">
   <header class="bar">
     <div class="inner header">
-      <a class="brand-home" href="/" aria-label={t("legalBackHome")}><CrayonMark size="large" /></a>
+      <a class="brand-home" href="/" aria-label={t("legalBackHome")}><CrayonMark size="large" showMobileIcon /></a>
       <nav class="links" aria-label={t("landingMenu")}>
         {#each sections as section}
           <Button variant="plain" onclick={() => scrollTo(section.id)}>{t(section.key)}</Button>
@@ -67,6 +67,7 @@
     </div>
     {#if menuOpen}
       <nav class="sheet" aria-label={t("landingMenu")}>
+        <div class="header-preferences sheet-preferences">{@render headerPreferences()}</div>
         {#each sections as section}
           <Button variant="plain" width="fill" onclick={() => scrollTo(section.id)}>{t(section.key)}</Button>
         {/each}
@@ -197,8 +198,8 @@
   .label.accent { color: var(--color-landing-accent); }
 
 
-  .header { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xxl); padding-block: var(--space-lg); }
-  .links { display: flex; flex-wrap: wrap; gap: var(--space-xs); flex: 1 1 auto; }
+  .header { display: flex; white-space: nowrap; align-items: center; gap: var(--space-xxl); padding-block: var(--space-lg); }
+  .links { display: flex; gap: var(--space-xs); flex: 1 1 auto; }
   .account { display: flex; align-items: center; gap: var(--space-sm); margin-inline-start: auto; }
   .header-preferences {
     display: flex; align-items: center; gap: var(--space-xs);
@@ -219,7 +220,7 @@
     font-weight: var(--text-body-bold-weight);
   }
   .header-preferences :global(.check) { color: var(--color-landing-accent); }
-  .compact-only { display: none; }
+  .compact-only, .sheet-preferences { display: none; }
   .sheet {
     display: grid; gap: var(--space-xs); padding: var(--space-sm) var(--space-lg) var(--space-xl);
     border-top: 1px solid var(--color-landing-line); background: var(--color-landing-panel);
@@ -235,7 +236,7 @@
   .hero-copy {
     container-type: inline-size;
     position: relative; display: flex; flex-direction: column; align-items: center; gap: var(--space-xxl); text-align: center;
-    padding-block: calc(var(--space-xxxl) * 3) calc(var(--space-xxxl) * 2);
+    padding-block: var(--space-xl) calc(var(--space-xxxl) * 2);
   }
   .masked { background: var(--color-landing-ground); padding: var(--space-xs) var(--space-lg); }
   h1 {
@@ -307,9 +308,11 @@
     .spec + .spec { border-top: 1px solid var(--color-landing-line); }
   }
   @media (max-width: 600px) {
+    .account .header-preferences { display: none; }
+    .sheet-preferences { display: flex; }
     .landing { --landing-gutter: var(--space-xl); --landing-band: calc(var(--space-xxxl) * 1.6); }
     .header { gap: var(--space-sm); padding-block: var(--space-sm); }
-    .hero-copy { padding-block: calc(var(--space-xxxl) * 1.8) calc(var(--space-xxxl) * 1.6); gap: var(--space-xl); }
+    .hero-copy { padding-block: var(--space-md) calc(var(--space-xxxl) * 1.6); gap: var(--space-xl); }
     .glyph { font-size: var(--text-caption-size); line-height: var(--space-xl); }
     .shot { margin-top: var(--space-sm); border-radius: var(--radius-md); }
     h1 { font-size: min(var(--text-landing-hero-compact-size), 6cqi); line-height: var(--text-landing-hero-compact-line); }

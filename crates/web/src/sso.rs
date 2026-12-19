@@ -30,6 +30,7 @@ use std::{
 /// Binds the provider's redirect back to the browser that started it.
 pub(super) const APPLE: &str = "https://appleid.apple.com";
 pub(super) const CALLBACK_PATH: &str = "/api/sso/callback";
+const GOOGLE_CALLBACK_PATH: &str = "/auth/google/callback";
 const GITHUB: &str = "https://github.com";
 const STATE_COOKIE: &str = "__Host-rmail-sso";
 const PENDING_TTL: Duration = Duration::from_secs(600);
@@ -71,6 +72,8 @@ pub fn routes<S: Store>() -> Router<MailCore<S>> {
     Router::new()
         .route("/api/sso", get(choices::<S>))
         .route("/api/sso/{provider}/start", get(start::<S>))
+        .route("/api/auth/{provider}/start", get(start::<S>))
+        .route(GOOGLE_CALLBACK_PATH, get(callback::<S>))
         .route(CALLBACK_PATH, get(callback::<S>).post(apple_callback::<S>))
         .route("/api/system/sso", get(settings::<S>).post(add::<S>))
         .route("/api/system/sso/{provider}", delete(remove::<S>))
@@ -81,10 +84,10 @@ async fn choices<S: Store>(State(core): State<MailCore<S>>) -> Api<Json<Vec<SsoC
 }
 
 /// The address the provider must redirect to, as seen by this browser.
-fn redirect_uri(headers: &HeaderMap) -> Option<String> {
+fn redirect_uri(headers: &HeaderMap, path: &str) -> Option<String> {
     let host = headers.get(header::HOST)?.to_str().ok()?;
     (!host.is_empty() && !host.contains(['/', '?', '#', ' ', '@']))
-        .then(|| format!("https://{host}/api/sso/callback"))
+        .then(|| format!("https://{host}{path}"))
 }
 
 fn random() -> String {
@@ -170,10 +173,11 @@ async fn start<S: Store>(
     let Ok(provider) = id(&provider, "invalid_provider_id") else {
         return fail("sso_failed");
     };
-    let Some(redirect_uri) = redirect_uri(&headers) else {
+    let Ok(settings) = work(move || Ok(core.sso_provider(provider)?)).await else {
         return fail("sso_failed");
     };
-    let Ok(settings) = work(move || Ok(core.sso_provider(provider)?)).await else {
+    let path = if settings.issuer == "https://accounts.google.com" { GOOGLE_CALLBACK_PATH } else { CALLBACK_PATH };
+    let Some(redirect_uri) = redirect_uri(&headers, path) else {
         return fail("sso_failed");
     };
     let Some(found) = discover(&settings.issuer).await else {
@@ -399,10 +403,11 @@ async fn settings<S: Store>(
     headers: HeaderMap,
 ) -> Api<Json<Value>> {
     let session = token(&headers)?;
-    let callback = redirect_uri(&headers);
+    let callback = redirect_uri(&headers, CALLBACK_PATH);
+    let google_callback = redirect_uri(&headers, GOOGLE_CALLBACK_PATH);
     work(move || {
         let providers: Vec<SsoProviderView> = core.sso_settings(&session)?;
-        Ok(Json(json!({ "providers": providers, "redirect_uri": callback })))
+        Ok(Json(json!({ "providers": providers, "redirect_uri": callback, "google_redirect_uri": google_callback })))
     })
     .await
 }
@@ -512,11 +517,13 @@ mod tests {
     fn redirect_uri_comes_from_a_plain_host() {
         let mut headers = HeaderMap::new();
         headers.insert(header::HOST, "bckim-mac.example.ts.net:8443".parse().unwrap());
+        assert_eq!(redirect_uri(&headers, GOOGLE_CALLBACK_PATH).as_deref(),
+            Some("https://bckim-mac.example.ts.net:8443/auth/google/callback"));
         assert_eq!(
-            redirect_uri(&headers).as_deref(),
+            redirect_uri(&headers, CALLBACK_PATH).as_deref(),
             Some("https://bckim-mac.example.ts.net:8443/api/sso/callback")
         );
         headers.insert(header::HOST, "evil.com/x".parse().unwrap());
-        assert_eq!(redirect_uri(&headers), None);
+        assert_eq!(redirect_uri(&headers, CALLBACK_PATH), None);
     }
 }
