@@ -9,19 +9,24 @@
   onMount(() => {
     api<Provider[]>("sso").then(list => providers = list, () => {});
   });
-  function start(provider: Provider | undefined) {
-    if (provider) location.assign("/api/auth/" + provider.id + "/start");
+  const available = $derived(brands.flatMap(brand => {
+    const provider = providers.find(item => item.brand === brand);
+    return provider ? [{ brand, provider }] : [];
+  }));
+  function start(provider: Provider) {
+    location.assign("/api/auth/" + provider.id + "/start");
   }
 </script>
 
+{#if available.length}
 <div class="SsoButtons">
   <p class="or"><span>{t("signInOr")}</span></p>
-  {#each brands as brand}
-    {@const provider = providers.find(item => item.brand === brand)}
-    <Button variant="secondary" size="large" width="fill" icon={brand} disabled={busy || !provider}
+  {#each available as { brand, provider } (provider.id)}
+    <Button variant="secondary" size="large" width="fill" icon={brand} disabled={busy}
       onclick={() => start(provider)}>{t(brand + "LoginTitle")}</Button>
   {/each}
 </div>
+{/if}
 
 <style>
   .SsoButtons {
