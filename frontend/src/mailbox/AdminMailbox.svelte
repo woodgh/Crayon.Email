@@ -14,6 +14,7 @@
   import { matchesLabel, readLabels } from "./mail-labels";
   import SpamAction from "./SpamAction.svelte";
   import MessageLabels from "./MessageLabels.svelte";
+  import SenderSearch from "./SenderSearch.svelte";
   import MailHeading from "./MailHeading.svelte";
   import "./outlook.css";
   import MailReaderLoading from "./MailReaderLoading.svelte";
@@ -85,6 +86,31 @@
       if(selected?.mailbox===target.mailbox && selected?.uid===target.uid)readError=e instanceof ApiError?e.code:"network";
     }finally{if(selected === target)bodyBusy=false}
   }
+  let senderSearchOpen = $state(false);
+  let senderQuery = $state("");
+  let senderFilter = "";
+  function applySender(value: string) {
+    const next = value.trim().toLowerCase();
+    if (next === senderFilter) return;
+    senderFilter = next;
+    void load();
+  }
+  async function loadSenders(offset: number) {
+    const query = new URLSearchParams({folder, offset: String(offset)});
+    if (domain) query.set("domain", domain);
+    const page = await api<{items: Entry[]; more: boolean}>("admin/mailbox?" + query);
+    return {
+      items: page.items.filter(entry => matchesLabel(login, entry.mailbox, entry.uid, activeLabel)),
+      next: page.more && page.items.length ? offset + page.items.length : null
+    };
+  }
+  function toggleSenderSearch() {
+    senderSearchOpen = !senderSearchOpen;
+    if (!senderSearchOpen) {
+      senderQuery = "";
+      applySender("");
+    }
+  }
   let pendingMatches: Entry[] = [];
   let sourceMore = true;
   let appending = $state(false);
@@ -150,7 +176,8 @@
         if (version !== loadVersion) return;
         offset += page.items.length;
         sourceMore = page.more && page.items.length > 0;
-        pendingMatches.push(...page.items.filter(item => matchesLabel(login,item.mailbox,item.uid,activeLabel)));
+        pendingMatches.push(...page.items.filter(item => matchesLabel(login,item.mailbox,item.uid,activeLabel) &&
+          (!senderFilter || [item.from_name, item.from_address].some(value => value?.toLowerCase().includes(senderFilter)))));
       }
       const batch = pendingMatches.splice(0, 10);
       const existing = new Set(entries.map(entry => entry.mailbox + ":" + entry.uid));
@@ -194,10 +221,17 @@
       {#snippet messageList()}
       <section use:pullToRefresh={refreshList} class="list-pane" aria-live="polite" aria-label={t("folder"+folder)}>
         <div class="list-head">
-          <MailHeading icon={adminFolders.find(item => item.id === folder)?.icon ?? "mailbox"} title={readLabels(login).find(label => label.id === activeLabel)?.name || t("folder"+folder)}
-            navigation={{selected: folder, options: adminFolders.map(item => ({value: item.id, name: t("folder" + item.id), icon: item.icon})), disabled: busy, change: open}}>
+          <MailHeading icon={adminFolders.find(item => item.id === folder)?.icon ?? "mailbox"} title={readLabels(login).find(label => label.id === activeLabel)?.name || t("folder"+folder)}>
+          <div class="heading-actions">
+            {#if senderSearchOpen && folder !== "Outbox"}
+              {#key JSON.stringify([login, domain, folder, activeLabel])}
+                <SenderSearch label={t("searchSender")} bind:value={senderQuery} apply={applySender} load={loadSenders}/>
+              {/key}
+            {/if}
+            {#if folder !== "Outbox"}<Button variant="plain" size="small" icon="search" label={t("searchSender")} expanded={senderSearchOpen} onclick={toggleSenderSearch}/>{/if}
           <Button variant="plain" size="small" icon="refresh" label={t("refreshMail")} disabled={busy || appending}
             onclick={refreshList}/>
+          </div>
           </MailHeading>
         </div>
         {#if folder==="Outbox"}
@@ -231,7 +265,7 @@
       <section class="reading-pane" aria-label={t("message")}>
         {#if selected}
           <div class="reader-tools" role="toolbar" aria-label={t("message")}>
-            <span class="mobile-back"><Button size="small" variant="plain" icon="chevronLeft" disabled={busy} onclick={()=>selectEntry(null)}>{t("back")}</Button></span>
+            <span class="mobile-back"><Button size="small" variant="plain" icon="chevronLeft" label={t("back")} disabled={busy} onclick={()=>selectEntry(null)}/></span>
             <MessageLabels {login} {t} mailbox={selected.mailbox} uid={selected.uid} bind:this={labelEditor} editable/>
             <div class="reader-actions">
               {#if folder==="Trash"}<Button size="small" variant="plain" icon="refresh" iconOnCompact showDesktopIcon label={t("restoreMail")} disabled={busy||bodyBusy} onclick={()=>messageAction("restore")}>{t("restoreMail")}</Button>
@@ -277,5 +311,10 @@
   {/if}
 </div>
 <style>
+  .heading-actions { display: flex; align-items: center; min-width: 0; }
+  @media (max-width: 600px) {
+    .heading-actions:has(:global(.sender-search)) { flex: 1; }
+  }
+  .heading-actions > :global(button) { flex-shrink: 0; }
   pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; margin: 0; }
 </style>

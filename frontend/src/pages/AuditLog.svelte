@@ -12,6 +12,7 @@
   import PageTitle from "../design/Widgets/PageTitle.svelte";
   import AuditEvents from "../design/Widgets/AuditEvents.svelte";
   import Button from "../design/DesignButton.svelte";
+  import DomainDropdown from "../domains/DomainDropdown.svelte";
   import Dropdown from "../design/DesignDropdownButton.svelte";
 
   let {initial, domains = [], lang, t, busy, act}: {
@@ -38,7 +39,7 @@
   <PageTitle title={t("auditLog")}/>
   <Card borderless transparent>
     <form class="audit-filter" onsubmit={(event)=>{event.preventDefault();act(()=>load([0],action,domain));}}>
-      <Dropdown options={domainOptions} selected={domain} icon="domains" label={t("domainScope")} change={value=>domain=value} disabled={busy}/>
+      <DomainDropdown options={domainOptions} selected={domain} label={t("domainScope")} change={value=>domain=value} disabled={busy}/>
       <Dropdown {options} selected={action} label={t("auditAction")} change={value=>action=value} disabled={busy}/>
       <Button type="submit" icon="search" label={t("searchMail")} disabled={busy}/>
       <Button variant="secondary" icon="download" label={t("auditExport")} disabled={busy} onclick={()=>window.location.assign("/api/account/audit/export")}/>

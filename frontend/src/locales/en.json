@@ -1,4 +1,8 @@
 {
+  "contactImport": "Import",
+  "contactImportList": "Contact list (email or name,email per line)",
+  "contactImportInvalid": "Check the email addresses and CSV format.",
+  "domainFormatRule": "Example: example.com. Each part between dots must be 1–63 letters (A–Z), digits, or hyphens. Start and end each part with a letter or digit.",
   "domainRequestSaved": "Domain request saved. Verify ownership in Settings → Connect domain.",
   "domainRegisteredForConnection": "{domain} is registered. Check the domain connection in Settings.",
   "iconHome": "Home",

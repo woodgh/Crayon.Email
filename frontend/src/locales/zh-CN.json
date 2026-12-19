@@ -1,4 +1,8 @@
 {
+  "contactImport": "导入",
+  "contactImportList": "联系人列表（每行填写邮箱或姓名,邮箱）",
+  "contactImportInvalid": "请检查邮箱地址和 CSV 格式。",
+  "domainFormatRule": "例如 example.com。每段由点分隔，可含 1–63 个英文字母、数字或连字符，首尾不能是连字符。",
   "domainRequestSaved": "已保存域名注册申请。请在设置的域名连接中验证所有权。",
   "domainRegisteredForConnection": "已注册 {domain}。请前往设置检查域名连接。",
   "iconHome": "家",

@@ -14,7 +14,7 @@
   {#each steps as step, index}
     <li aria-label={step} class:done={index < current} class:current={index === current} aria-current={index === current ? "step" : undefined}>
       <span class="number" aria-hidden="true">{index + 1}</span>
-      {#if index === current}<span>{step}</span>{/if}
+      <span class="step-name">{step}</span>
     </li>
   {/each}
 </ol>
@@ -53,6 +53,7 @@
   .done { color: var(--color-crayon-green-ink); }
   .done .number { background: var(--color-crayon-green-soft); }
   @media (max-width: 600px) {
+    li:not(.current) .step-name { display: none; }
     .StepTrail { gap: var(--space-sm); font-size: var(--text-body-size); }
   }
 </style>

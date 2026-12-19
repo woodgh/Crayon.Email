@@ -4,11 +4,10 @@
   import MailSplit from "./MailSplit.svelte";
   import "./outlook.css";
 
-  let {t, folders, view, change}: {
+  let {t, folders, view}: {
     t: (key: string) => string;
     folders: {id: string; icon: IconName; text: string}[];
     view?: string;
-    change: (folder: string) => void;
   } = $props();
   const options = $derived(folders.filter(item => item.id !== "mailbox:compose").map(item => ({
     value: item.id.slice("mailbox:".length), name: item.text, icon: item.icon,
@@ -22,8 +21,7 @@
       {#snippet messageList()}
         <section class="list-pane" aria-label={folder.name}>
           <div class="list-head">
-            <MailHeading title={folder.name} icon={folder.icon}
-              navigation={{selected: folder.value, options, disabled: false, change}}/>
+            <MailHeading title={folder.name} icon={folder.icon}/>
           </div>
           <p class="folder-empty">{t("emptyFolder")}</p>
         </section>

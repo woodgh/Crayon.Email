@@ -31,6 +31,7 @@
   import SsoSettings from "./pages/SsoSettings.svelte";
   import SsoButtons from "./auth/SsoButtons.svelte";
   import NavList from "./design/DesignNavList.svelte";
+  import SidebarBookmark from "./design/Widgets/SidebarBookmark.svelte";
   import SideBar from "./design/Widgets/SideBar.svelte";
   import CrayonMark from "./design/Widgets/CrayonMark.svelte";
   import DomainDropdown from "./domains/DomainDropdown.svelte";
@@ -48,6 +49,7 @@
   import { readAliasDirectory, readAccounts, type Account, type Domain, type DomainSummary, type Page } from "./services/domain-directory";
   import DomainList from "./domains/DomainList.svelte";
   import DomainSection from "./domains/DomainSection.svelte";
+  import { validDomainName } from "./domains/domainName";
   import DomainNameField from "./domains/DomainNameField.svelte";
   import DomainWizard from "./domains/DomainWizard.svelte";
   import ReceiveBanner from "./domains/ReceiveBanner.svelte";
@@ -97,16 +99,6 @@
     { value: "ja", name: "日本語" },
     { value: "zh-CN", name: "简体中文" },
     { value: "zh-TW", name: "繁體中文" },
-    { value: "de", name: "Deutsch" },
-    { value: "fr", name: "Français" },
-    { value: "es", name: "Español" },
-    { value: "pt", name: "Português" },
-    { value: "ru", name: "Русский" },
-    { value: "hi", name: "हिन्दी" },
-    { value: "th", name: "ไทย" },
-    { value: "vi", name: "Tiếng Việt" },
-    { value: "ar", name: "العربية" },
-    { value: "it", name: "Italiano" },
   ];
   const tags = names.map(({ value }) => value);
   type Screen =
@@ -177,7 +169,6 @@
   });
   $effect(() => {
     document.documentElement.lang = lang;
-    document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
     document.title = t("product");
   });
   async function act(fn: () => Promise<void>) {
@@ -385,8 +376,8 @@
     mailView = undefined;
     folderId = undefined;
     roles = await api("session");
-    pref = (await api<{ locale: string | null }>("preferences/language"))
-      .locale;
+    const { locale } = await api<{ locale: string | null }>("preferences/language");
+    pref = locale && tags.includes(locale) ? locale : null;
     lang = chooseLocale(tags, pref, navigator.languages, serverLang);
     if (roles?.server_admin || roles?.domain_admin || roles?.tenant) {
       try {
@@ -1034,7 +1025,7 @@
       <div class="app-brand">
         {#if mobileHeader.current}
           <div class="sidebar-toggle">
-            <Button variant="plain" icon="sidebar" expanded={sidebarOpen}
+            <SidebarBookmark expanded={sidebarOpen}
               label={t(sidebarOpen ? "collapseSidebar" : "expandSidebar")} onclick={() => sidebarOpen = !sidebarOpen}/>
           </div>
         {/if}
@@ -1055,6 +1046,7 @@
       </div>
     </header>
     <SideBar
+      brand={mobileHeader.current ? t("product") : undefined}
       scope={managesDomains && !mobileHeader.current ? domainScope : undefined}
       itemsHeading={t("mailFoldersHeading")}
       items={roles.client_mail_only ? sidebarItems.filter(item => item.id !== "mailbox:compose") : sidebarItems}
@@ -1137,7 +1129,7 @@
             disabled={busy}
             hint={screen === "setup" ? passwordRule : undefined}
           />
-        {:else if screen === "domain"}<DomainNameField label={t("domainName")} bind:value={name} disabled={busy}/>
+        {:else if screen === "domain"}<DomainNameField hint={t("domainFormatRule")} label={t("domainName")} bind:value={name} disabled={busy}/>
         {:else}<Field
             label={t("localPart")}
             suffixText={selected ? "@" + selected.name : undefined}
@@ -1163,7 +1155,7 @@
           <p class="setup-note">{t("setupNote")}</p>
         {:else}
         <div class="actions" class:account-actions={screen === "account"}>
-          <Button type="submit" disabled={busy}>
+          <Button type="submit" disabled={busy || (screen === "domain" && !validDomainName(name))}>
             {t(
               busy
                 ? "loading"
@@ -1338,7 +1330,7 @@
       {:else if screen==="audit" && roles && auditPage}
         <AuditLog initial={auditPage} domains={scopeDomains} {lang} {t} {act} {busy}/>
       {:else if screen==="mailbox" && emptyMailbox && !roles?.client_mail_only}
-        <EmptyMailbox {t} folders={mailTree} view={mailView} change={value => { mailView = value; }}/>
+        <EmptyMailbox {t} folders={mailTree} view={mailView}/>
       {:else if screen==="mailbox" && roles && domainMail && !mailboxNeedsDomain}
         {#key activeLabel}<AdminMailbox {activeLabel} login={roles.login} bind:this={adminMailbox} {t} {lang} initial={mailInitial} initialDomain={mailDomain} bind:view={mailView}/>{/key}
       {:else if screen==="mailbox" && roles?.client_mail_only}
@@ -1484,15 +1476,10 @@
   @media (max-width: 600px) {
     .shell.framed { grid-template-columns: minmax(0, 1fr); }
     .app-header { gap: var(--space-sm); padding-inline: var(--space-sm); }
-    .sidebar-toggle { --size-icon: var(--size-icon-large); }
+    .sidebar-toggle { margin-inline-start: calc(0px - var(--space-sm)); }
     .app-header:has(.header-domain) { display: grid; grid-template-columns: minmax(0, 1fr) fit-content(60%) minmax(0, 1fr); }
     .header-domain { grid-column: 2; grid-row: 1; min-width: 0; max-width: 100%; }
     .header-domain :global(.DesignButton) { max-width: 100%; }
-    .header-domain :global(.DesignMenu button) {
-      display: grid;
-      grid-template-columns: var(--size-icon) minmax(0, 1fr) var(--size-icon);
-      text-align: center;
-    }
     .header-domain :global(.DesignMenu .text) { overflow: hidden; text-overflow: ellipsis; }
     .app-header:has(.header-domain) .app-tools { grid-column: 3; grid-row: 1; }
     .app-header:has(.header-domain) .top-search { grid-column: 1 / -1; grid-row: 2; }
@@ -1518,8 +1505,20 @@
   .app-settings-pane :global(main.single article) { width: 100%; max-width: none; padding: 0; }
   @media (max-width: 600px) {
     .app-settings { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: var(--space-sm); }
-    .app-settings:has(> nav) { grid-template-rows: auto minmax(0, auto) minmax(0, 1fr); }
-    .app-settings > nav { max-height: 35dvh; border-inline-end: 0; border-bottom: var(--size-border) solid var(--color-divider); padding: 0 0 var(--space-sm); }
+    .app-settings-pane,
+    .app-settings > nav { grid-area: 2 / 1; }
+    .app-settings > nav {
+      align-self: start;
+      z-index: 1;
+      max-height: min(100%, 35dvh);
+      box-sizing: border-box;
+      overscroll-behavior: contain;
+      padding: var(--space-sm);
+      background: var(--color-surface-raised);
+      border: var(--size-border) solid var(--color-divider);
+      border-radius: var(--radius-md);
+      box-shadow: var(--shadow-mid);
+    }
   }
   /* 랜딩은 띠가 화면 가로 끝까지 닿고, 안쪽 폭은 Landing이 정한다. */
   :global(.scroll) > main.single.landing-page { padding: 0; }

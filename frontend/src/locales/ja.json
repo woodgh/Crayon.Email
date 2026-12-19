@@ -1,4 +1,8 @@
 {
+  "contactImport": "インポート",
+  "contactImportList": "連絡先リスト（各行にメールアドレスまたは名前,メールアドレス）",
+  "contactImportInvalid": "メールアドレスとCSV形式を確認してください。",
+  "domainFormatRule": "例：example.com。ドットで区切った各部分は半角英数字とハイフンで1〜63文字です。先頭と末尾にはハイフンを使えません。",
   "domainRequestSaved": "ドメインの登録申請を保存しました。設定のドメイン接続で所有権を確認してください。",
   "domainRegisteredForConnection": "{domain} を登録しました。設定でドメインの接続を確認してください。",
   "iconHome": "家",

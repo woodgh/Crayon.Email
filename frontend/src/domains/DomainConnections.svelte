@@ -3,7 +3,7 @@
   import {api, ApiError} from "../services/api";
   import type {Domain} from "../services/domain-directory";
   import Card from "../design/DesignCard.svelte";
-  import Dropdown from "../design/DesignDropdownButton.svelte";
+  import DomainDropdown from "./DomainDropdown.svelte";
   import Button from "../design/DesignButton.svelte";
   import Message from "../design/DesignMessage.svelte";
   import {pendingConnectionRecords} from "./setupGuide";
@@ -38,7 +38,7 @@
 
 {#if currentName}
   <header class="connection-heading">
-    <h2><Dropdown variant="quiet" icon="dns" menuAlign="start" label={currentName} selected={currentName} disabled={busy}
+    <h2><DomainDropdown variant="quiet" menuAlign="start" label={currentName} selected={currentName} disabled={busy}
       options={names.map(name => ({ value: name, name }))} change={name => picked = name}/></h2>
     <Button variant="plain" size="small" icon="refresh" label={currentName + " · " + t("refreshDnsRecords")}
       disabled={busy || checking} onclick={() => pending ? verify(currentName!) : steps?.refresh()}/>

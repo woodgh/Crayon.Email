@@ -450,8 +450,7 @@
       {#snippet messageList()}
       <section use:pullToRefresh={refreshList} class="list-pane" aria-live="polite" aria-label={folder ? folderName(folder.name) : t("mailbox")}>
         <div class="list-head">
-          <MailHeading icon={folderIcon(folder?.name)} title={readLabels(login).find(label => label.id === activeLabel)?.name || (folder ? folderName(folder.name) : t("mailbox"))}
-            navigation={{selected: String(folder?.id ?? ""), options: folders.map(f => ({value: String(f.id), name: folderName(f.name), icon: folderIcon(f.name)})), disabled: busy, change: id => { const f = folders.find(item => String(item.id) === id); if (f) void act(() => list(f)); }}}>
+          <MailHeading icon={folderIcon(folder?.name)} title={readLabels(login).find(label => label.id === activeLabel)?.name || (folder ? folderName(folder.name) : t("mailbox"))}>
           <div class="head-tools">
             <Button variant="plain" size="small" icon="search" label={t("searchMail")} pressed={searchOpen} disabled={busy}
               onclick={() => (searchOpen = !searchOpen)}/>
@@ -532,7 +531,7 @@
       <section class="reading-pane" aria-label={t("message")}>
         {#if selected}
           <div class="reader-tools" role="toolbar" aria-label={t("message")}>
-            <span class="mobile-back"><Button size="small" variant="plain" icon="chevronLeft" disabled={busy} onclick={() => { selected = null; pane = "list"; }}>{t("back")}</Button></span>
+            <span class="mobile-back"><Button size="small" variant="plain" icon="chevronLeft" label={t("back")} disabled={busy} onclick={() => { selected = null; pane = "list"; }}/></span>
             {#if folder}<MessageLabels {login} {t} mailbox={folder.id} uid={selected.uid} bind:this={labelEditor} editable/>{/if}
             <Button size="small" variant="plain" icon="reply" iconOnCompact showDesktopIcon label={t("replyMail")} disabled={busy} onclick={() => act(() => reply(false))}>{t("replyMail")}</Button>
             <Button size="small" variant="plain" icon="replyAll" iconOnCompact showDesktopIcon label={t("replyAllMail")} disabled={busy} onclick={() => act(() => reply(true))}>{t("replyAllMail")}</Button>

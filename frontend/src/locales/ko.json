@@ -1,4 +1,8 @@
 {
+  "contactImport": "가져오기",
+  "contactImportList": "연락처 목록 (한 줄에 이메일 또는 이름,이메일)",
+  "contactImportInvalid": "이메일 주소와 CSV 형식을 확인해 주세요.",
+  "domainFormatRule": "예: example.com · 점으로 구분한 각 부분은 영문·숫자·하이픈 1~63자이며, 처음과 끝에는 하이픈을 쓸 수 없습니다.",
   "domainRequestSaved": "도메인 등록 요청을 저장했습니다. 설정의 도메인 연결에서 소유권을 확인하세요.",
   "domainRegisteredForConnection": "{domain} 등록이 완료되었습니다. 설정에서 도메인 연결을 확인하세요.",
   "iconHome": "집",

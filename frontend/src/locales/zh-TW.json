@@ -1,4 +1,8 @@
 {
+  "contactImport": "匯入",
+  "contactImportList": "聯絡人清單（每行輸入電子郵件或姓名,電子郵件）",
+  "contactImportInvalid": "請檢查電子郵件地址和 CSV 格式。",
+  "domainFormatRule": "例如 example.com。每段用點分隔，可含 1–63 個英文字母、數字或連字號，開頭與結尾不能是連字號。",
   "domainRequestSaved": "已儲存網域註冊申請。請在設定的網域連線中驗證所有權。",
   "domainRegisteredForConnection": "已註冊 {domain}。請前往設定檢查網域連線。",
   "iconHome": "家",

@@ -1,13 +1,14 @@
 <script lang="ts">
-  let { name = "Crayon Email", size = "medium" }: {
+  let { name = "Crayon Email", size = "medium", showMobileIcon = false }: {
     /** 로고 옆에 쓰는 이름. */
     name?: string;
+    showMobileIcon?: boolean;
     size?: "medium" | "large";
   } = $props();
 </script>
 
 <!-- 앱 아이콘(탭 아이콘과 같은 크레용 그림)과 이름. 그림은 꾸밈이라 읽지 않는다. -->
-<span class="CrayonMark {size}">
+<span class="CrayonMark {size}" class:showMobileIcon>
   <img class="crayon" src="/assets/crayon-180.png" alt="" aria-hidden="true">
   {#if name}<span class="name">{name}</span>{/if}
 </span>
@@ -39,6 +40,6 @@
   }
   .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   @media (max-width: 600px) {
-    .crayon { display: none; }
+    .CrayonMark:not(.showMobileIcon) .crayon { display: none; }
   }
 </style>

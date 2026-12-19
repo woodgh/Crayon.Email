@@ -187,9 +187,9 @@
   input { flex: 1 1 8ch; min-width: 4ch; width: 0; min-height: var(--control-height); padding: 0; border: 0; background: transparent; color: inherit; font: inherit; }
   input:focus-visible {
     outline: none;
-    box-shadow: inset 0 calc(-1 * var(--size-border)) var(--color-text-secondary);
+    box-shadow: none;
   }
   @media (forced-colors: active) {
-    input:focus-visible { border-bottom: var(--size-border) solid CanvasText; }
+    input:focus-visible { outline: var(--size-border) dashed Highlight; }
   }
 </style>

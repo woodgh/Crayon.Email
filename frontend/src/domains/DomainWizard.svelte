@@ -5,6 +5,7 @@
   import { api, ApiError } from "../services/api";
   import type { Domain } from "../services/domain-directory";
   import Button from "../design/DesignButton.svelte";
+  import { normalizeDomain, validDomainName } from "./domainName";
   import DomainNameField from "./DomainNameField.svelte";
   import CrayonMark from "../design/Widgets/CrayonMark.svelte";
   import StepTrail from "../design/Widgets/StepTrail.svelte";
@@ -24,14 +25,11 @@
   let step = $state(0), busy = $state(false), error = $state("");
   let name = $state(""), description = $state("");
   let local = $state(""), password = $state("");
-  function normalizeDomain(value: string) {
-    return value.trim().toLowerCase().replace(/\.$/, "");
-  }
   const canonical = $derived(normalizeDomain(name));
   const matchingLogin = $derived(!!initialLogin && initialLogin.split("@")[1] === canonical);
   const titles = $derived(matchingLogin ? ["domainStep"] : ["domainStep", "accountStep"]);
   const lastStep = $derived(titles.length - 1);
-  const incomplete = $derived(step === 0 ? !canonical : !local.trim() || [...password].length < minPasswordLength);
+  const incomplete = $derived(step === 0 ? !validDomainName(name) : !local.trim() || [...password].length < minPasswordLength);
 
   onMount(() => {
     dialog.showModal();
@@ -77,7 +75,7 @@
     <h2 id="wizard-heading">{t(titles[step])}</h2>
     <form onsubmit={event => { event.preventDefault(); void advance(); }}>
       {#if step === 0}
-        <DomainNameField label={t("domainName")} disabled={busy} bind:value={name}/>
+        <DomainNameField hint={t("domainFormatRule")} label={t("domainName")} disabled={busy} bind:value={name}/>
         <Field label={t("domainDescription")} bind:value={description} required={false}/>
       {:else}
         <Field label={t("localPart")} bind:value={local} disabled={busy} suffixText={"@" + canonical}/>

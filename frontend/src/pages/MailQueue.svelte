@@ -175,7 +175,7 @@
   <Card flush borderless plainOnCompact>
     <div class="filters">
       <span class="domain">
-        <DomainDropdown compactIcon="domains" size="medium" label={t("queueDomainFilter")} options={domainOptions} selected={domainFilter} disabled={busy}
+        <DomainDropdown size="medium" label={t("queueDomainFilter")} options={domainOptions} selected={domainFilter} disabled={busy}
           change={(domain) => act(() => navigate([0], stateFilter, recipientFilter, domain))} />
       </span>
         <Dropdown compactIcon="rules" label={t("queueStateFilter")} options={stateOptions} selected={stateFilter} disabled={busy}
@@ -475,7 +475,8 @@
       padding: 0 0 var(--space-md);
       border-bottom: 0;
     }
-    .filters > .domain, .filters > :global(.DesignDropdownButton) { flex: 0 0 var(--size-hit-touch); }
+    .filters > .domain { flex: 1 1 12ch; }
+    .filters > :global(.DesignDropdownButton) { flex: 0 0 var(--size-hit-touch); }
     .table {
       padding: 0;
     }

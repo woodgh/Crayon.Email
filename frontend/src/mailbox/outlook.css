@@ -14,6 +14,7 @@
 .mailbox-page .list-pane, .mailbox-page .reading-pane { min-height: 0; overflow-y: auto; }
 .mailbox-page .list-pane[data-pull-ready] .list-head { box-shadow: inset 0 calc(-1 * var(--size-focus-ring)) var(--color-primary); }
 .mailbox-page .list-pane {
+  scrollbar-gutter: stable;
   overscroll-behavior-y: contain;
   display: flex;
   flex-direction: column;
@@ -86,6 +87,9 @@
   overflow-wrap: anywhere;
 }
 .mailbox-page .reader-meta {
+  align-self: stretch;
+  padding-block-end: var(--space-sm);
+  border-block-end: var(--size-border) solid var(--color-divider);
   display: flex;
   align-items: center;
   gap: var(--space-xs);

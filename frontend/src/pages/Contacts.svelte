@@ -1,5 +1,7 @@
 <script lang="ts">
   import DesignMessage from "../design/DesignMessage.svelte";
+  import { parseContacts } from "./contactImport";
+  import TextArea from "../design/DesignTextArea.svelte";
   import Field from "../design/DesignTextField.svelte";
   import Button from "../design/DesignButton.svelte";
 
@@ -17,7 +19,38 @@
   let failed = $state(false);
   let input = $state("");
   const query = $derived(input.trim().toLowerCase());
-  let dialog: Dialog;
+  let dialog: Dialog, importDialog: Dialog;
+  let importText = $state(""), importError = $state("");
+  let fileRead = 0;
+  let readingFile = $state(false);
+  async function readFile(file?: File) {
+    const version = ++fileRead;
+    if (!file) { readingFile = false; return; }
+    readingFile = true;
+    importError = "";
+    try {
+      const content = await file.text();
+      if (version === fileRead) importText = content;
+    } catch {
+      if (version === fileRead) importError = "contactImportInvalid";
+    } finally {
+      if (version === fileRead) readingFile = false;
+    }
+  }
+  async function importRows() {
+    if (saving || readingFile) return;
+    const target = scope;
+    saving = true;
+    importError = "";
+    try {
+      const entries = parseContacts(importText, activeGroup);
+      saved(target, await contactBook(target, entries));
+      input = "";
+      importDialog.close();
+    } catch (error) {
+      importError = error instanceof Error && error.message === "contactImportInvalid" ? error.message : "contactStorageError";
+    } finally { saving = false; }
+  }
   let email = $state(""), name = $state(""), description = $state("");
   let mode = $state<"group" | "email">("email");
   let icon = $state<ContactIcon>("contacts");
@@ -83,7 +116,16 @@
 <form role="search" onsubmit={event => event.preventDefault()}>
   <Field type="search" label={t("contactSearch")} placeholder={t("contactSearch")} hideLabel required={false} bind:value={input}/>
   <Button type="button" variant="secondary" size="small" icon="plus" onclick={() => openAdd()}>{t("actionAdd")}</Button>
+  <Button variant="secondary" size="small" disabled={saving || loadFailed} onclick={() => { importText = importError = ""; importDialog.open(); }}>{t("contactImport")}</Button>
 </form>
+<Dialog compact bind:this={importDialog} label={t("contactImport")} doneLabel={t("closeMenu")} ondismiss={() => { fileRead++; readingFile = false; }}>
+  <form class="editor" onsubmit={event => { event.preventDefault(); void importRows(); }}>
+    <label>CSV <input type="file" accept=".csv,.txt,text/csv,text/plain" disabled={saving} onchange={event => void readFile(event.currentTarget.files?.[0])}/></label>
+    <TextArea label={t("contactImportList")} rows={5} bind:value={importText} disabled={saving || readingFile}/>
+    {#if importError}<DesignMessage error text={t(importError)}/>{/if}
+    <div class="actions"><Button type="submit" disabled={saving || readingFile || !importText.trim()}>{t("contactImport")}</Button></div>
+  </form>
+</Dialog>
 {#if failed || loadFailed}<DesignMessage error text={t("contactStorageError")}/>{/if}
 <div class="frame">
   <table aria-label={t("contacts")}>
@@ -135,7 +177,7 @@
   td.name-cell { padding: 0; }
   .name-cell button { display: flex; align-items: center; gap: var(--space-sm); width: 100%; padding: var(--space-sm) var(--space-md); border: 0; background: transparent; color: inherit; font: inherit; text-align: start; overflow-wrap: anywhere; cursor: pointer; }
   .name-cell button:hover { text-decoration: underline; }
-  form { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-sm); }
+  form { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: var(--space-sm); }
   .frame { margin-top: var(--space-md); border: var(--size-border) solid var(--color-divider); border-radius: var(--radius-lg); }
   table { width: 100%; table-layout: fixed; border-collapse: collapse; }
   .name-column { width: 30%; }

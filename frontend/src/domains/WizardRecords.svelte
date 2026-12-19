@@ -3,6 +3,8 @@
   import {onDestroy} from "svelte";
   import Button from "../design/DesignButton.svelte";
   import Icon from "../design/DesignIcon.svelte";
+  import Dialog from "../design/DesignDialog.svelte";
+  import {verificationHelp} from "./verification";
   import Table from "../design/DesignTable.svelte";
   import {copyText} from "../services/clipboard";
   import {recordResult, type CheckedRecord, type RecordRow} from "./setupGuide";
@@ -32,6 +34,8 @@
   function status(row:RecordRow & {status?:string}) {
     return row.status ?? recordResult(checked,row)?.status ?? "pending";
   }
+  let dialog: Dialog;
+  let issue = $state<{row: RecordRow; message: string; help?: string}>();
   onDestroy(()=>clearTimeout(timer));
 </script>
 {#if heading}
@@ -54,7 +58,20 @@
         {@const state = status(row)}
         {@const done = state === "verified" || state === "published"}
         <tr>
-          <td><span class:done>{#if done}<span role="img" aria-label={t(row.statusKey ?? ("dns_" + state))} title={t(row.statusKey ?? ("dns_" + state))}><Icon name="check" /></span>{:else}{t(row.statusKey ?? ("dns_" + state))}{/if}</span></td>
+          <td>
+            {#if done}
+              <span class="done" role="img" aria-label={t(row.statusKey ?? ("dns_" + state))} title={t(row.statusKey ?? ("dns_" + state))}><Icon name="check"/></span>
+            {:else}
+              <button class="issue" type="button" aria-haspopup="dialog" aria-label={row.fqdn + " · " + t(row.statusKey ?? ("dns_" + state))}
+                onclick={() => {
+                  issue = {row, message: row.statusKey ?? ("dns_" + state), help: group === "ownership" ? "dnsOwnershipHelp" : row.policy ? undefined : verificationHelp(row.kind, state, recordResult(checked,row)?.conflict)};
+                  dialog.open();
+                }}>
+                <Icon name={state === "pending" || state === "verifying" ? "clock" : "warning"}/>
+                <span>{t(row.statusKey ?? ("dns_" + state))}</span>
+              </button>
+            {/if}
+          </td>
           <td>{row.kind}{row.policy ? " · " + row.policy.toUpperCase() : ""}</td>
           {#each [row.relative_name || row.fqdn, row.value] as value, column}
             {@const key = JSON.stringify([row.kind, row.fqdn, row.value, column])}
@@ -68,7 +85,20 @@
 </Table>
 <DesignMessage text={notice ? t(notice) : ""}/>
 {/if}
+<Dialog compact bind:this={dialog} label={t("wizardStatus")} doneLabel={t("closeMenu")}>
+  {#if issue}
+    <strong>{issue.row.kind} · {issue.row.fqdn}</strong>
+    <p>{t(issue.message)}</p>
+    {#if issue.help}<p>{t(issue.help)}</p>{/if}
+    {#if issue.row.value}<p class="detail-value">{t("dnsValue")} · <code>{issue.row.value}</code></p>{/if}
+    {#if issue.row.priority != null}<p>{t("dnsPriority")} · {issue.row.priority}</p>{/if}
+  {/if}
+</Dialog>
 <style>
+  .issue { display: inline-flex; align-items: center; gap: var(--space-xs); min-height: var(--control-height); padding: 0 var(--space-xs); background: transparent; border: 0; color: var(--color-warning); font: inherit; cursor: pointer; }
+  .issue span { color: var(--color-text); }
+  .detail-value { overflow-wrap: anywhere; }
+  @media (max-width: 600px) { .issue span { display: none; } }
   header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); }
   h3 { margin: 0; font-family: var(--font-hand); font-size: var(--text-headline-size); line-height: var(--text-headline-line); }
   p { margin: 0; }

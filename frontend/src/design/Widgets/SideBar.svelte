@@ -2,7 +2,7 @@
   import ResizeHandle from "./ResizeHandle.svelte";
   import CrayonMark from "./CrayonMark.svelte";
   import { onMount, type Snippet } from "svelte";
-  import Button from "../DesignButton.svelte";
+  import SidebarBookmark from "./SidebarBookmark.svelte";
   import NavList, { type NavItem as Item } from "../DesignNavList.svelte";
   let {
     brand,
@@ -79,6 +79,16 @@
       // 저장소를 못 쓰면 이 탭에서만 유지한다.
     }
   });
+  function slideSidebar(node: HTMLElement) {
+    const duration = compact && !matchMedia("(prefers-reduced-motion: reduce)").matches
+      ? parseFloat(getComputedStyle(node).getPropertyValue("--motion-normal"))
+      : 0;
+    return {
+      duration,
+      easing: (t: number) => 1 - (1 - t) ** 3,
+      css: (t: number) => `transform: translateX(${(t - 1) * 100}%)`
+    };
+  }
   function choose(id: string) {
     if (compact) open = false;
     select(id);
@@ -89,19 +99,12 @@
 
 {#if open}
   {#if compact}<button class="scrim" type="button" tabindex="-1" aria-label={closeLabel} onclick={() => (open = false)}></button>{/if}
-  <aside id="sidebar" class="SideBar" class:compact bind:offsetWidth={measured} style:--sidebar-width={width && !compact ? width + "px" : undefined}>
-    <div class="sidebar-content">
+  <aside transition:slideSidebar id="sidebar" class="SideBar" class:compact bind:offsetWidth={measured} style:--sidebar-width={width && !compact ? width + "px" : undefined}>
     {#if brand || compact}<div class="head" class:toggleOnly={!brand}>
-      {#if brand}<span class="name"><CrayonMark name={brand} /></span>{/if}
-      <Button
-        variant="plain"
-        size="small"
-        icon="sidebar"
-        label={collapseLabel}
-        expanded={true}
-        onclick={() => (open = false)}
-      />
+      {#if brand}<span class="name"><CrayonMark name={brand} showMobileIcon /></span>{/if}
+      <div class="bookmark"><SidebarBookmark expanded={true} label={collapseLabel} onclick={() => (open = false)}/></div>
     </div>{/if}
+    <div class="sidebar-content">
     {#if leading.length}<NavList dense items={leading} {current} {label} {disabled} select={choose} />{/if}
     {#if scope}<div class="scope">{@render scope()}</div>{/if}
     <div class="main">
@@ -150,10 +153,9 @@
     gap: var(--space-sm);
     min-height: var(--size-hit-touch);
   }
-  .head.toggleOnly { display: flex; justify-content: flex-start; }
-  .head > :global(.DesignButton) {
-    --size-icon: var(--size-icon-large);
-  }
+  .head.toggleOnly { display: flex; justify-content: flex-end; }
+  .head { position: relative; }
+  .bookmark { position: absolute; inset-inline-end: 0; top: 50%; transform: translate(50%, -50%); z-index: 1; }
   .name {
     color: var(--color-text);
     min-width: 0;
@@ -195,13 +197,13 @@
     inset-inline-start: 0;
     z-index: 20;
     width: min(calc(100% - var(--space-xxxl)), calc(var(--space-xxxl) * 6));
-    padding-top: calc(var(--space-sm) + env(safe-area-inset-top, 0px));
+    padding-top: env(safe-area-inset-top, 0px);
     box-shadow: var(--shadow-high);
-    animation: slide var(--motion-normal) var(--easing-enter);
   }
-  @keyframes slide {
-    from {
-      transform: translateX(-100%);
-    }
+  .compact .head {
+    flex: none;
+    height: var(--app-header-height);
+    padding-inline: var(--space-sm);
+    border-bottom: var(--size-border) solid var(--color-divider);
   }
 </style>
