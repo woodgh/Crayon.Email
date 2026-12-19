@@ -146,6 +146,7 @@
   </section>
 
   <AdSenseFrame label={t("advertisement")}/>
+  <AdSenseFrame kakao label={"Kakao · " + t("advertisement")}/>
 
   <footer class="panel">
     <div class="inner footer">

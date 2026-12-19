@@ -25,17 +25,27 @@ async fn dashboard() -> Response {
 
 async fn ad_frame() -> Response {
     let policy = "sandbox allow-scripts; default-src 'none'; script-src https://pagead2.googlesyndication.com; frame-src https://*.googlesyndication.com https://*.doubleclick.net; connect-src https://*.googlesyndication.com https://*.doubleclick.net; img-src https://*.googlesyndication.com https://*.doubleclick.net; style-src 'unsafe-inline'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'";
+    ad_document(include_str!("adsense.html"), policy)
+}
+
+async fn kakao_ad_frame() -> Response {
+    let policy = "sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox; default-src 'none'; script-src https://t1.kakaocdn.net https://display.ad.daum.net; frame-src https://*.daum.net https://*.kakao.com; connect-src https://*.daum.net https://*.kakao.com https://t1.kakaocdn.net; img-src https://*.kakaocdn.net https://*.daum.net https://*.kakao.com; style-src 'unsafe-inline'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'";
+    ad_document(include_str!("kakao_ad.html"), policy)
+}
+
+fn ad_document(html: &'static str, policy: &'static str) -> Response {
     ([
         (header::CONTENT_TYPE, "text/html; charset=utf-8"),
         (header::CONTENT_SECURITY_POLICY, policy),
         (header::REFERRER_POLICY, "no-referrer"),
-    ], include_str!("adsense.html")).into_response()
+    ], html).into_response()
 }
 
 pub fn routes<S: Clone + Send + Sync + 'static>() -> Router<S> {
     Router::new()
         .route("/", get(dashboard))
         .route("/ads/frame", get(ad_frame))
+        .route("/ads/kakao", get(kakao_ad_frame))
         .route("/favicon.ico", get(|| async { asset("favicon.ico", "image/x-icon") }))
         .route("/dashboard", get(dashboard))
         .route("/dashboard/", get(dashboard))
