@@ -1,4 +1,10 @@
 {
+  "gatewayTitle": "Google 登入連線",
+  "gatewayToken": "閘道權杖",
+  "gatewayConnect": "驗證並連線",
+  "gatewayConnected": "已連線",
+  "gatewayPending": "正在檢查連線",
+  "gatewayVerifyFailed": "無法驗證連線。請檢查 Worker 閘道權杖。",
   "cloudLinkGoogle": "連結 Google 帳戶",
   "cloudLinkRequired": "請先登入現有帳戶，再前往設定 → 帳戶連結 Google 帳戶。",
   "contactImport": "匯入",

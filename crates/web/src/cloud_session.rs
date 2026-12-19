@@ -9,6 +9,11 @@ use axum::{
 use rmail_core::{MailCore, SessionToken, Store};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
+use std::{
+    io::Write,
+    path::{Path, PathBuf},
+    sync::{OnceLock, RwLock},
+};
 use subtle::ConstantTimeEq;
 
 #[derive(Deserialize)]
@@ -37,8 +42,21 @@ fn expected_schema() -> Option<(String, String)> {
 
 static READY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+static TOKEN_FILE: OnceLock<PathBuf> = OnceLock::new();
+static SAVED: RwLock<Option<String>> = RwLock::new(None);
+
+fn environment_token() -> Option<String> {
+    std::env::var("CRAYON_GATEWAY_TOKEN")
+        .ok()
+        .filter(|v| v.len() >= 32)
+}
+
+fn credential() -> Option<String> {
+    environment_token().or_else(|| SAVED.read().unwrap().clone())
+}
+
 pub fn configured() -> bool {
-    std::env::var("CRAYON_GATEWAY_TOKEN").is_ok_and(|v| v.len() >= 32)
+    credential().is_some()
 }
 
 pub fn ready() -> bool {
@@ -46,41 +64,50 @@ pub fn ready() -> bool {
 }
 
 /// Start with the other services. A D1 outage must not interrupt existing SMTP or IMAP.
-pub fn start_schema_preparation() {
-    if !configured() {
-        return;
+async fn verify_schema(token: &str) -> bool {
+    let Some((version, checksum)) = expected_schema() else {
+        return false;
+    };
+    let Ok(client) = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(15))
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+    else {
+        return false;
+    };
+    client
+        .post("https://api.crayon.email/internal/schema")
+        .bearer_auth(token)
+        .header("X-Crayon-Migration", version)
+        .header("X-Crayon-Checksum", &checksum)
+        .send()
+        .await
+        .is_ok_and(|r| {
+            r.status() == StatusCode::NO_CONTENT
+                && r.headers()
+                    .get("X-Crayon-Checksum")
+                    .and_then(|v| v.to_str().ok())
+                    == Some(checksum.as_str())
+        })
+}
+
+pub fn start_schema_preparation(data: &Path) -> std::io::Result<()> {
+    let path = TOKEN_FILE.get_or_init(|| data.join("database/cloud-gateway.secret"));
+    match std::fs::read_to_string(path) {
+        Ok(value) => *SAVED.write().unwrap() = Some(value),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
+        Err(e) => return Err(e),
     }
-    tokio::spawn(async {
-        let Ok(token) = std::env::var("CRAYON_GATEWAY_TOKEN") else {
-            return;
-        };
-        let Ok(client) = reqwest::Client::builder()
-            .timeout(std::time::Duration::from_secs(15))
-            .redirect(reqwest::redirect::Policy::none())
-            .build()
-        else {
-            return;
-        };
-        let Some((version, checksum)) = expected_schema() else {
-            tracing::error!("Cloud authentication migrations missing");
-            return;
-        };
+    let Some(token) = credential() else {
+        return Ok(());
+    };
+    tokio::spawn(async move {
         let mut delay = 5;
         loop {
-            let result = client
-                .post("https://api.crayon.email/internal/schema")
-                .bearer_auth(&token)
-                .header("X-Crayon-Migration", &version)
-                .header("X-Crayon-Checksum", &checksum)
-                .send()
-                .await;
-            if result.is_ok_and(|r| {
-                r.status() == StatusCode::NO_CONTENT
-                    && r.headers()
-                        .get("X-Crayon-Checksum")
-                        .and_then(|value| value.to_str().ok())
-                        == Some(checksum.as_str())
-            }) {
+            if credential().as_ref() != Some(&token) {
+                return;
+            }
+            if verify_schema(&token).await {
                 READY.store(true, std::sync::atomic::Ordering::Release);
                 tracing::info!("Cloud authentication schema ready");
                 return;
@@ -90,22 +117,86 @@ pub fn start_schema_preparation() {
             delay = (delay * 2).min(300);
         }
     });
+    Ok(())
 }
 
 pub fn routes<S: Store>() -> Router<MailCore<S>> {
-    if configured() {
-        Router::new()
-            .route("/internal/cloud/session", post(open::<S>))
-            .route("/api/account/cloud-link", post(link::<S>))
-    } else {
-        Router::new()
+    Router::new()
+        .route("/internal/cloud/session", post(open::<S>))
+        .route("/api/account/cloud-link", post(link::<S>))
+        .route(
+            "/api/system/cloud-gateway",
+            axum::routing::get(status::<S>).put(save::<S>),
+        )
+}
+
+async fn admin<S: Store>(core: MailCore<S>, headers: &HeaderMap) -> Api<()> {
+    let session = super::token(headers)?;
+    work(move || {
+        if core.is_server_admin(&session)? {
+            Ok(())
+        } else {
+            Err(ApiError(StatusCode::FORBIDDEN, "denied"))
+        }
+    })
+    .await
+}
+
+async fn status<S: Store>(
+    State(core): State<MailCore<S>>,
+    headers: HeaderMap,
+) -> Api<axum::Json<serde_json::Value>> {
+    admin(core, &headers).await?;
+    Ok(axum::Json(
+        serde_json::json!({"configured":configured(),"ready":ready(),"environment":environment_token().is_some()}),
+    ))
+}
+
+#[derive(Deserialize)]
+struct GatewayInput {
+    token: String,
+}
+
+async fn save<S: Store>(
+    State(core): State<MailCore<S>>,
+    headers: HeaderMap,
+    data: Payload<GatewayInput>,
+) -> Api<StatusCode> {
+    admin(core, &headers).await?;
+    if environment_token().is_some() {
+        return Err(ApiError(StatusCode::CONFLICT, "conflict"));
     }
+    let token = payload(data)?.token;
+    if !(32..=512).contains(&token.len()) || !token.bytes().all(|b| b.is_ascii_graphic()) {
+        return Err(ApiError(StatusCode::BAD_REQUEST, "invalid"));
+    }
+    if !verify_schema(&token).await {
+        return Err(ApiError(StatusCode::BAD_GATEWAY, "gatewayVerifyFailed"));
+    }
+    let unavailable = || ApiError(StatusCode::SERVICE_UNAVAILABLE, "service_unavailable");
+    let path = TOKEN_FILE.get().ok_or_else(unavailable)?;
+    let mut saved = SAVED.write().unwrap();
+    let mut temp = tempfile::NamedTempFile::new_in(path.parent().ok_or_else(unavailable)?)
+        .map_err(|_| unavailable())?;
+    temp.write_all(token.as_bytes())
+        .and_then(|_| temp.as_file().sync_all())
+        .map_err(|_| unavailable())?;
+    temp.persist(path).map_err(|_| unavailable())?;
+    *saved = Some(token);
+    READY.store(true, std::sync::atomic::Ordering::Release);
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn link<S: Store>(
     State(core): State<MailCore<S>>,
     headers: HeaderMap,
 ) -> Api<axum::Json<serde_json::Value>> {
+    if !ready() {
+        return Err(ApiError(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "service_unavailable",
+        ));
+    }
     let session = super::token(&headers)?;
     work(move || {
         let (user_id, ticket) = core.begin_cloud_link(&session)?;
@@ -122,7 +213,7 @@ async fn open<S: Store>(
     data: Payload<Grant>,
 ) -> Api<StatusCode> {
     let deny = || ApiError(StatusCode::FORBIDDEN, "denied");
-    let expected = std::env::var("CRAYON_GATEWAY_TOKEN").map_err(|_| deny())?;
+    let expected = credential().ok_or_else(deny)?;
     let supplied = headers
         .get("authorization")
         .and_then(|v| v.to_str().ok())

@@ -5,6 +5,8 @@
   import { notify } from "./design/messages";
   import DomainConnections from "./domains/DomainConnections.svelte";
   import Subscription from "./pages/Subscription.svelte";
+  import { isCloudSite } from "./services/cloudAuth";
+  import GatewaySettings from "./pages/GatewaySettings.svelte";
   import PolarSettings from "./pages/PolarSettings.svelte";
   import BillingReturn from "./pages/BillingReturn.svelte";
   import Landing from "./pages/Landing.svelte";
@@ -1355,7 +1357,11 @@
         <h2><HeadingLabel icon="applications" text={t("applications")}/></h2>
         <div class="page">
           <ServiceDnsSettings {t} {busy} {act}/>
-          <SsoSettings service="Google" {t} {busy} {act}/>
+          {#if isCloudSite()}
+            <GatewaySettings {t} {busy} {act}/>
+          {:else}
+            <SsoSettings service="Google" {t} {busy} {act}/>
+          {/if}
           <SsoSettings service="Apple" {t} {busy} {act}/>
           <SsoSettings service="GitHub" {t} {busy} {act}/>
           <PolarSettings {t} {busy} {act}/>

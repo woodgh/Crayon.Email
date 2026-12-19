@@ -1,4 +1,10 @@
 {
+  "gatewayTitle": "Google ログイン接続",
+  "gatewayToken": "ゲートウェイトークン",
+  "gatewayConnect": "確認して接続",
+  "gatewayConnected": "接続済み",
+  "gatewayPending": "接続を確認中",
+  "gatewayVerifyFailed": "接続できません。Worker のゲートウェイトークンを確認してください。",
   "cloudLinkGoogle": "Google アカウントを連携",
   "cloudLinkRequired": "既存のアカウントでログインし、設定 → アカウントで Google アカウントを連携してください。",
   "contactImport": "インポート",

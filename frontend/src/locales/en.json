@@ -1,4 +1,10 @@
 {
+  "gatewayTitle": "Google sign-in connection",
+  "gatewayToken": "Gateway token",
+  "gatewayConnect": "Verify and connect",
+  "gatewayConnected": "Connected",
+  "gatewayPending": "Checking connection",
+  "gatewayVerifyFailed": "Could not verify the connection. Check the Worker gateway token.",
   "cloudLinkGoogle": "Link Google account",
   "cloudLinkRequired": "Sign in to your existing account, then choose Link Google account in Settings → Account.",
   "contactImport": "Import",

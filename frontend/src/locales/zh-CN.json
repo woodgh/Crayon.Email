@@ -1,4 +1,10 @@
 {
+  "gatewayTitle": "Google 登录连接",
+  "gatewayToken": "网关令牌",
+  "gatewayConnect": "验证并连接",
+  "gatewayConnected": "已连接",
+  "gatewayPending": "正在检查连接",
+  "gatewayVerifyFailed": "无法验证连接。请检查 Worker 网关令牌。",
   "cloudLinkGoogle": "关联 Google 账号",
   "cloudLinkRequired": "请先登录现有账号，然后前往设置 → 账号关联 Google 账号。",
   "contactImport": "导入",

@@ -1,5 +1,6 @@
 /** Only the hosted dashboard opts into the API host's isolated, HttpOnly session. */
 export const cloudOrigin = "https://api.crayon.email";
+export function isCloudSite() { return location.origin === "https://crayon.email"; }
 let hosted = false;
 let authenticated = false;
 export function usingCloud() { return authenticated; }
@@ -9,7 +10,7 @@ export function apiUrl(path: string) {
   return (authenticated ? cloudOrigin : "") + "/api/" + path;
 }
 export async function restoreCloud(enabled: boolean) {
-  hosted = enabled && location.origin === "https://crayon.email";
+  hosted = enabled && isCloudSite();
   authenticated = false;
   if (hosted) {
     const result = await fetch(cloudOrigin + "/auth/me", { credentials: "include", cache: "no-store" });

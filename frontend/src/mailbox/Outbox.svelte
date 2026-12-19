@@ -2,12 +2,15 @@
   import DesignMessage from "../design/DesignMessage.svelte";
   import { onMount } from "svelte";
   import MailLoadMore from "./MailLoadMore.svelte";
+  import BottomSheet from "../design/Widgets/BottomSheet.svelte";
   import MailRow from "../design/Widgets/MailRow.svelte";
   import { api, ApiError, type Page } from "../services/api";
 
   let { domain, lang, t }: { domain: string; lang: string; t: (key:string)=>string } = $props();
   type Delivery = { id:number; sender:string; recipient:string; created:number; state:"pending"|"sending" };
   let page = $state<Page<Delivery>>({items:[], next:null});
+  let selected = $state<Delivery>();
+  let detailsOpen = $state(false);
   let version = 0;
   let busy = $state(true), error = $state("");
 
@@ -36,9 +39,23 @@
   <ul class="messages">
     {#each page.items as entry (entry.id)}
       <li><MailRow icon="clock" primary={entry.recipient} secondary={entry.sender + " · " + t("queueShort_" + entry.state)}
-        time={new Date(entry.created*1000).toLocaleString(lang)} datetime={new Date(entry.created*1000).toISOString()}/></li>
+        onclick={() => { selected = entry; detailsOpen = true; }}
+        time={new Date(entry.created*1000).toLocaleString(lang)}
+        datetime={new Date(entry.created*1000).toISOString()}/></li>
     {/each}
   </ul>
 {:else if !busy && !error}<p class="folder-empty">{t("emptyFolder")}</p>{/if}
 {#if error}<DesignMessage error text={t(error)}/>
 {:else if !busy && page.next !== null}<MailLoadMore label={t("loading")} load={() => void load(true)}/>{/if}
+
+{#if selected}
+  {@const entry = selected}
+  <BottomSheet centered bind:open={detailsOpen} label={t("queueDetails").replace("{recipient}", entry.recipient)} closeLabel={t("closeMenu")}>
+    {#snippet header()}{entry.recipient}{/snippet}
+    <dl>
+      <dt>{t("queueSender")}</dt><dd>{entry.sender}</dd>
+      <dt>{t("queueColumnStatus")}</dt><dd>{t("queueShort_" + entry.state)}</dd>
+      <dt>{t("queueAcceptedAt")}</dt><dd>{new Date(entry.created * 1000).toLocaleString(lang)}</dd>
+    </dl>
+  </BottomSheet>
+{/if}
