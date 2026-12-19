@@ -5,7 +5,6 @@
   import { notify } from "./design/messages";
   import DomainConnections from "./domains/DomainConnections.svelte";
   import Subscription from "./pages/Subscription.svelte";
-  import { isCloudSite } from "./services/cloudAuth";
   import GatewaySettings from "./pages/GatewaySettings.svelte";
   import PolarSettings from "./pages/PolarSettings.svelte";
   import BillingReturn from "./pages/BillingReturn.svelte";
@@ -1357,7 +1356,7 @@
         <h2><HeadingLabel icon="applications" text={t("applications")}/></h2>
         <div class="page">
           <ServiceDnsSettings {t} {busy} {act}/>
-          {#if isCloudSite()}
+          {#if cloudEnabled()}
             <GatewaySettings {t} {busy} {act}/>
           {:else}
             <SsoSettings service="Google" {t} {busy} {act}/>

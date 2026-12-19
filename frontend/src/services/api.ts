@@ -29,6 +29,10 @@ export async function api(
   }
 }
 
+export async function savedSecret(path: string, scope: unknown = {}) {
+  return (await api<{secret: string}>(path + "/secret", "POST", scope)).secret;
+}
+
 async function request(path: string, method: string, data?: unknown): Promise<unknown> {
   let response: Response;
   try {

@@ -122,6 +122,7 @@ pub fn start_schema_preparation(data: &Path) -> std::io::Result<()> {
 
 pub fn routes<S: Store>() -> Router<MailCore<S>> {
     Router::new()
+        .route("/api/system/cloud-gateway/secret", post(reveal_saved::<S>))
         .route("/internal/cloud/session", post(open::<S>))
         .route("/api/account/cloud-link", post(link::<S>))
         .route(
@@ -140,6 +141,12 @@ async fn admin<S: Store>(core: MailCore<S>, headers: &HeaderMap) -> Api<()> {
         }
     })
     .await
+}
+
+async fn reveal_saved<S: Store>(State(core): State<MailCore<S>>, headers: HeaderMap) -> Api<axum::response::Response> {
+    admin(core, &headers).await?;
+    let saved = SAVED.read().unwrap().clone().ok_or(ApiError(StatusCode::NOT_FOUND, "not_found"))?;
+    Ok(super::secret_response(saved))
 }
 
 async fn status<S: Store>(

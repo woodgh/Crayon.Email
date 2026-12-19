@@ -198,6 +198,16 @@ async fn check<S: Store>(
     Ok(Json(true))
 }
 
+async fn reveal_saved<S: Store>(State(core): State<MailCore<S>>, headers: HeaderMap, data: Payload<Target>) -> Api<axum::response::Response> {
+    let session = token(&headers)?;
+    let mut target = payload(data)?;
+    work(move || {
+        target.reuse_saved(core.prepared_storage(&session)?.as_deref());
+        if target.credential().is_empty() { return Err(ApiError(StatusCode::NOT_FOUND, "not_found")); }
+        Ok(super::secret_response(target.credential().to_owned()))
+    }).await
+}
+
 async fn prepared<S: Store>(
     State(core): State<MailCore<S>>,
     headers: HeaderMap,
@@ -349,6 +359,7 @@ mod usage;
 
 pub(super) fn routes<S: Store>() -> Router<MailCore<S>> {
     Router::new()
+        .route("/api/system/storage/secret", post(reveal_saved::<S>))
         .route("/api/system/storage/usage", axum::routing::get(usage::read::<S>))
         .route(
             "/api/system/storage/prepared",

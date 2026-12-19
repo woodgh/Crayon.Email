@@ -19,7 +19,7 @@ pub struct SsoProviderView {
     pub issuer: String,
     pub client_id: String,
 }
-/// Full settings for the redirect flow, including the client secret. Stays on the server.
+/// Full settings for the redirect flow, including the client secret.
 pub struct SsoProvider {
     pub id: Id,
     pub name: String,
@@ -70,6 +70,13 @@ impl<S: Store> MailCore<S> {
                 .into_iter()
                 .find(|p| p.id == id && provider_brand(&p.issuer).is_some())
                 .ok_or(Error::Missing)
+        })
+    }
+    pub fn saved_sso_secret(&self, session: &SessionToken, id: Id) -> Result<String> {
+        self.authorized(session, move |db, principal| {
+            require(db.server_admin(principal)?)?;
+            db.sso_providers()?.into_iter().find(|provider| provider.id == id)
+                .map(|provider| provider.client_secret).ok_or(Error::Missing)
         })
     }
     pub fn sso_settings(&self, session: &SessionToken) -> Result<Vec<SsoProviderView>> {

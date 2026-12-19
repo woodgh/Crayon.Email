@@ -7,6 +7,8 @@
     label,
     show,
     hide,
+    readOnly = false,
+    loadSaved,
     copyLabel,
     copyStatus,
     value = $bindable(""),
@@ -17,6 +19,8 @@
     label: string;
     show: string;
     hide: string;
+    readOnly?: boolean;
+    loadSaved?: () => Promise<string | undefined>;
     copyLabel?: string;
     copyStatus?: (status: string) => void;
     value?: string;
@@ -27,7 +31,21 @@
   } = $props();
   let revealed = $state(false),
     input = $state<HTMLInputElement>();
+  let savedText = $state("");
+  let generation = 0;
+  function conceal() {
+    generation++;
+    revealed = false;
+    savedText = "";
+  }
   async function toggle() {
+    if (revealed) { conceal(); return; }
+    if (loadSaved && !value) {
+      const request = ++generation;
+      const saved = await loadSaved();
+      if (!saved || request !== generation || value) return;
+      savedText = saved;
+    }
     const start = input?.selectionStart,
       end = input?.selectionEnd;
     revealed = !revealed;
@@ -37,21 +55,23 @@
   }
 </script>
 
-<svelte:window onblur={() => (revealed = false)} />
+<svelte:window onblur={conceal} />
 <DesignTextField
   {label}
+  readOnly={readOnly || !!savedText}
+  placeholder={loadSaved ? "••••••••" : undefined}
   {autocomplete}
   {disabled}
   {hint}
-  bind:value
+  bind:value={() => savedText || value, next => { if (!savedText) value = next; }}
   bind:input
   type={revealed ? "text" : "password"}
 >
   {#snippet suffix()}
-    {#if revealed && value && copyLabel}
+    {#if revealed && (savedText || value) && copyLabel}
       <DesignButton variant="plain" icon="copy" label={copyLabel} {disabled}
         onclick={async () => {
-          const status = await copyText(value);
+          const status = await copyText(savedText || value);
           if (status === "dnsCopyFailed") input?.select();
           copyStatus?.(status);
         }}/>

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { api } from "../services/api";
+  import { api, savedSecret } from "../services/api";
   import Button from "../design/DesignButton.svelte";
   import Field from "../design/DesignTextField.svelte";
   import Password from "../design/DesignPasswordField.svelte";
@@ -40,6 +40,13 @@
     await api("system/sso/" + provider.id, "DELETE");
     await load();
   }
+  async function reveal(provider: Provider) {
+    let value: string | undefined;
+    await act(async () => {
+      value = await savedSecret("system/sso/" + provider.id);
+    });
+    return value;
+  }
   async function copy() {
     await navigator.clipboard.writeText(redirect);
     copied = true;
@@ -61,8 +68,11 @@
     {#if providers && !providers.length}<p class="note">{t("ssoEmpty")}</p>
     {:else if providers}<ul>
       {#each providers as provider (provider.id)}
-        <li><span class="text"><strong>{provider.name}</strong><small>{provider.issuer} · {provider.client_id}</small></span>
-          <Button variant="plain" size="small" icon="trash" label={t("ssoRemove")} disabled={busy} onclick={() => act(() => remove(provider))}/></li>
+        <li><div class="provider"><span class="text"><strong>{provider.name}</strong><small>{provider.issuer} · {provider.client_id}</small></span>
+          <Button variant="plain" size="small" icon="trash" label={t("ssoRemove")} disabled={busy} onclick={() => act(() => remove(provider))}/></div>
+          <Password label="Client Secret" show={t("showPassword")} hide={t("hidePassword")}
+            autocomplete="off" readOnly loadSaved={() => reveal(provider)}/>
+        </li>
       {/each}
     </ul>{/if}
   </section>
@@ -111,7 +121,8 @@
     margin: 0;
     padding: 0;
   }
-  li {
+  li { display: grid; gap: var(--space-sm); }
+  .provider {
     display: flex;
     align-items: center;
     gap: var(--space-sm);

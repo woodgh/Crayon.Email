@@ -29,6 +29,10 @@ mod signup;
 mod cloud_session;
 pub use cloud_session::start_schema_preparation;
 mod billing;
+fn secret_response(value: String) -> axum::response::Response {
+    use axum::response::IntoResponse;
+    ([(axum::http::header::CACHE_CONTROL, "no-store")], axum::Json(serde_json::json!({"secret":value}))).into_response()
+}
 mod sso;
 mod storage_target;
 mod storage_pilot;

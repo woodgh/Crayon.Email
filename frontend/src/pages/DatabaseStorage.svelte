@@ -1,7 +1,7 @@
 <script lang="ts">
   import DesignMessage from "../design/DesignMessage.svelte";
   import { onMount } from "svelte";
-  import { api, ApiError } from "../services/api";
+  import { api, ApiError, savedSecret } from "../services/api";
   import Field from "../design/DesignTextField.svelte";
   import Password from "../design/DesignPasswordField.svelte";
   import Button from "../design/DesignButton.svelte";
@@ -106,6 +106,12 @@
     } finally { resetting = false; }
   }
   let statusDialog: Dialog;
+  async function reveal() {
+    const scope = target === "postgres" ? {provider:"postgres", project:project.trim()} :
+      {provider:"d1", account:account.trim(), database:database.trim(), bucket:bucket.trim()};
+    try { return await savedSecret("system/storage", {...scope, credential:""}); }
+    catch { clipboardStatus = "dbCheckFailed"; }
+  }
   async function check() {
     statusDialog.open();
     if (checking) return;
@@ -189,10 +195,12 @@
           <p>{t("objectStoreHelp")}</p>
           <Field label={t("pilotBucket")} bind:value={() => bucket, setBucket} disabled={checking || migrating}/>
         {/if}
-        <Password label={target === "postgres" ? "Supabase Management API Token" : "Cloudflare API Token"}
+        {#key JSON.stringify([target, project, account, database, bucket])}
+        <Password loadSaved={savedCredential && target === active ? reveal : undefined} label={target === "postgres" ? "Supabase Management API Token" : "Cloudflare API Token"}
           copyLabel={t("copyMail")} copyStatus={status => { clipboardStatus = status; }}
           bind:value={credential} show={t("showToken")} hide={t("hideToken")} autocomplete="new-password" disabled={checking || migrating}
           hint={savedCredential && !credential ? t("storageTokenSaved") : undefined}/>
+        {/key}
         {#if clipboardStatus}<DesignMessage text={t(clipboardStatus)}/>{/if}
         <div class="form-actions"><Button type="submit" variant="secondary" disabled={checking || migrating || (!credential.trim() && !savedCredential)}>{t(checking ? "dbCheckPending" : "dbCheck")}</Button></div>
       </form>

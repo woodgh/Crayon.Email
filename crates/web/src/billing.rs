@@ -170,9 +170,21 @@ pub fn routes<S: Store>() -> Router<MailCore<S>> {
         .route("/api/account/subscription", get(state::<S>))
         .route("/api/account/subscription/session", post(session::<S>))
         .route(
+            "/api/system/billing/secret", axum::routing::post(reveal_saved::<S>),
+        )
+        .route(
             "/api/system/billing",
             get(settings::<S>).put(save::<S>).delete(clear::<S>),
         )
+}
+
+async fn reveal_saved<S: Store>(State(core): State<MailCore<S>>, headers: HeaderMap) -> Api<axum::response::Response> {
+    let session = super::token(&headers)?;
+    work(move || {
+        rmail_core::require(core.is_server_admin(&session)?)?;
+        let saved = core.billing_settings()?.ok_or(rmail_core::Error::Missing)?;
+        Ok(super::secret_response(saved.access_token))
+    }).await
 }
 
 async fn settings<S: Store>(

@@ -7147,6 +7147,8 @@ fn sso_providers_are_admin_managed_and_only_open_existing_accounts() {
         .unwrap();
     let choices = f.core.sso_choices().unwrap();
     assert_eq!((choices[0].id, choices[0].name.as_str()), (id, "Corp"));
+    assert!(f.core.saved_sso_secret(&f.user, id).is_err());
+    assert_eq!(f.core.saved_sso_secret(&f.admin, id).unwrap(), "secret");
     let stored = f.core.sso_provider(id).unwrap();
     assert_eq!(stored.issuer, "https://github.com");
     assert_eq!(stored.client_secret, "secret");

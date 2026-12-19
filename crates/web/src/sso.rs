@@ -76,6 +76,7 @@ pub fn routes<S: Store>() -> Router<MailCore<S>> {
         .route(GOOGLE_CALLBACK_PATH, get(callback::<S>))
         .route(CALLBACK_PATH, get(callback::<S>).post(apple_callback::<S>))
         .route("/api/system/sso", get(settings::<S>).post(add::<S>))
+        .route("/api/system/sso/{provider}/secret", axum::routing::post(reveal_secret::<S>))
         .route("/api/system/sso/{provider}", delete(remove::<S>))
 }
 
@@ -443,6 +444,19 @@ async fn add<S: Store>(
     })
     .await
 }
+async fn reveal_secret<S: Store>(
+    State(core): State<MailCore<S>>,
+    Path(provider): Path<String>,
+    headers: HeaderMap,
+) -> Api<Response> {
+    let session = token(&headers)?;
+    let provider = id(&provider, "invalid_provider_id")?;
+    work(move || {
+        let secret = core.saved_sso_secret(&session, provider)?;
+        Ok(super::secret_response(secret))
+    }).await
+}
+
 async fn remove<S: Store>(
     State(core): State<MailCore<S>>,
     Path(provider): Path<String>,

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { api } from "../services/api";
-  import { isCloudSite, cloudOrigin, googleAvailable } from "../services/cloudAuth";
+  import { cloudEnabled, cloudOrigin, googleAvailable } from "../services/cloudAuth";
   import Button from "../design/DesignButton.svelte";
   const brands = ["google", "github", "apple"] as const;
   type Provider = { id: number; name: string; brand?: typeof brands[number] };
@@ -9,7 +9,7 @@
   let providers = $state<Provider[]>([]);
   onMount(() => {
     void (async () => {
-      const hosted = isCloudSite();
+      const hosted = cloudEnabled();
       const [legacy, cloud] = await Promise.all([
         googleOnly ? [] : api<Provider[]>("sso").catch(() => []),
         googleAvailable(),

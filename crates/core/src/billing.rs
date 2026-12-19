@@ -1,5 +1,5 @@
 //! Polar billing credentials. Server administrators save them from the settings screen;
-//! the web layer reads them to talk to Polar. The access token is never returned.
+//! the web layer reads them to talk to Polar. The settings listing omits the access token.
 use super::{AdminChange, Error, MailCore, Result, SessionToken, Store, require};
 use serde::{Deserialize, Serialize};
 

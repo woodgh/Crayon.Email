@@ -1,13 +1,13 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { api } from "../services/api";
+  import { api, savedSecret } from "../services/api";
   import Button from "../design/DesignButton.svelte";
   import Field from "../design/DesignTextField.svelte";
   import Password from "../design/DesignPasswordField.svelte";
   import Card from "../design/DesignCard.svelte";
   import Badge from "../design/DesignBadge.svelte";
 
-  /** 서버 관리자가 Polar 결제 API 키와 상품 ID를 저장한다. 저장된 토큰은 다시 보여 주지 않는다. */
+  /** 서버 관리자가 Polar 결제 API 키와 상품 ID를 저장한다. 보기 버튼으로 저장된 토큰을 조회한다. */
   let { t, busy, act }: {
     t: (key: string) => string;
     busy: boolean;
@@ -22,6 +22,11 @@
     product = view.product_id;
   }
   onMount(() => { void load().catch(() => act(load)); });
+  async function reveal() {
+    let value: string | undefined;
+    await act(async () => { value = await savedSecret("system/billing"); });
+    return value;
+  }
   async function save() {
     await api("system/billing", "PUT", { access_token: token.trim() || undefined, product_id: product.trim() });
     token = "";
@@ -48,7 +53,7 @@
         {:else}<Badge tone="warning">{t("polarNotConfigured")}</Badge>{/if}
       </div>
       <form onsubmit={(e) => { e.preventDefault(); void act(save); }}>
-        <Password label="Access Token" show={t("showToken")} hide={t("hideToken")} bind:value={token}
+        <Password loadSaved={view?.token_saved ? reveal : undefined} label="Access Token" show={t("showToken")} hide={t("hideToken")} bind:value={token}
           autocomplete="new-password" disabled={busy}
           hint={view.token_saved && !token ? t("storageTokenSaved") : undefined}/>
         <Field label="Product ID" bind:value={product} disabled={busy}/>

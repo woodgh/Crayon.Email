@@ -38,9 +38,10 @@
     initial?:string;
     /** 지금 보이는 화면("compose" 또는 폴더 이름). 바깥 메뉴의 현재 표시에 쓴다. */
     view?:string}=$props();
-  import Outbox from "./Outbox.svelte";
+  import Outbox, { type Delivery } from "./Outbox.svelte";
   import AdminComposer from "./AdminComposer.svelte";
   let reply=$state<{from:string;to:string;subject:string;quote:string}|null>(null);
+  let delivery = $state<Delivery | null>(null);
   let composer=$state<ReturnType<typeof AdminComposer>>();
   let outbox=$state<ReturnType<typeof Outbox>>();
   export function canLeave(){return composer?.canLeave()??true}
@@ -72,7 +73,7 @@
   let selected=$state<Entry|null>(null), body=$state<Preview|null>(null);
   let readError=$state("");
   function selectEntry(entry:Entry|null){
-    selected=entry;body=null;readError="";bodyBusy=false;
+    delivery=null;selected=entry;body=null;readError="";bodyBusy=false;
   }
   let bodyBusy=$state(false);
   async function openBody(){
@@ -217,7 +218,7 @@
     <AdminComposer bind:this={composer} {reply} {domains} scope={domain} {t} close={sent=>{composing=false;submitted=sent;if(sent){folder="Sent";offset=0;void load()}}}/>
   {:else}
     <!-- 모든 폴더(받은·보낼·보낸·스팸·휴지통)가 같은 아웃룩 2단 분할 스타일을 쓴다. -->
-    <MailSplit selected={!!selected} label={t("folder"+folder)}>
+    <MailSplit selected={!!selected || !!delivery} label={t("folder"+folder)}>
       {#snippet messageList()}
       <section use:pullToRefresh={refreshList} class="list-pane" aria-live="polite" aria-label={t("folder"+folder)}>
         <div class="list-head">
@@ -235,7 +236,7 @@
           </MailHeading>
         </div>
         {#if folder==="Outbox"}
-          {#key domain}<Outbox bind:this={outbox} {domain} {lang} {t}/>{/key}
+          {#key domain}<Outbox bind:selected={delivery} bind:this={outbox} {domain} {lang} {t}/>{/key}
         {:else if busy}
           <p class="folder-empty">{t("loading")}</p>
         {:else if error}
@@ -263,7 +264,19 @@
       {/snippet}
       {#snippet reader()}
       <section class="reading-pane" aria-label={t("message")}>
-        {#if selected}
+        {#if folder === "Outbox" && delivery}
+          <div class="reader-tools">
+            <span class="mobile-back"><Button size="small" variant="plain" icon="chevronLeft" label={t("back")} onclick={()=>delivery=null}/></span>
+          </div>
+          <header class="reader-head">
+            <h2 class="subject">{delivery.recipient}</h2>
+            <strong>{t("queueSender")} · {delivery.sender}</strong>
+            <div class="reader-meta">
+              <span>{t("queueShort_" + delivery.state)}</span><span>·</span>
+              <time datetime={new Date(delivery.created*1000).toISOString()}>{new Date(delivery.created*1000).toLocaleString(lang)}</time>
+            </div>
+          </header>
+        {:else if selected}
           <div class="reader-tools" role="toolbar" aria-label={t("message")}>
             <span class="mobile-back"><Button size="small" variant="plain" icon="chevronLeft" label={t("back")} disabled={busy} onclick={()=>selectEntry(null)}/></span>
             <MessageLabels {login} {t} mailbox={selected.mailbox} uid={selected.uid} bind:this={labelEditor} editable/>
