@@ -378,7 +378,10 @@ async fn finish<S: Store>(core: MailCore<S>, headers: HeaderMap, reply: Callback
     let Some(email) = email else {
         return fail("sso_failed");
     };
-    match work(move || Ok(core.sso_login(&email)?)).await {
+    let google = pending.issuer == "https://accounts.google.com";
+    match work(move || {
+        Ok(if google { core.google_login(&email)? } else { core.sso_login(&email)? })
+    }).await {
         Ok(session) => {
             let mut response = (StatusCode::SEE_OTHER, [(header::LOCATION, "/?signed_in=1")]).into_response();
             let headers = response.headers_mut();

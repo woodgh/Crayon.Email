@@ -127,6 +127,16 @@ impl<S: Store> MailCore<S> {
     /// Opens a web session for the mail account whose address the provider verified.
     /// Accounts are never created here.
     pub fn sso_login(&self, email: &str) -> Result<SessionToken> {
+        self.session_for_verified_email(email, false)
+    }
+
+    /// Google has verified a Gmail or managed Workspace address. Use the existing
+    /// account login even when its owner has no mailbox or uses another mail domain.
+    pub fn google_login(&self, email: &str) -> Result<SessionToken> {
+        self.session_for_verified_email(email, true)
+    }
+
+    fn session_for_verified_email(&self, email: &str, allow_dashboard_login: bool) -> Result<SessionToken> {
         let login = email.trim().to_ascii_lowercase();
         if login.is_empty() || login.len() > 320 || !login.contains('@') {
             return Err(Error::Authentication);
@@ -135,9 +145,11 @@ impl<S: Store> MailCore<S> {
         let digest = token.digest();
         self.0.transaction(move |db| {
             let (principal, verifier) = db.credential(&login)?;
-            let account = db.owned_account(principal).map_err(|_| Error::Authentication)?;
-            if !db.primary_address(account)?.eq_ignore_ascii_case(&login) {
-                return Err(Error::Authentication);
+            if !(allow_dashboard_login && (db.tenant(principal)? || db.server_admin(principal)?)) {
+                let account = db.owned_account(principal).map_err(|_| Error::Authentication)?;
+                if !db.primary_address(account)?.eq_ignore_ascii_case(&login) {
+                    return Err(Error::Authentication);
+                }
             }
             db.issue(principal, &verifier, &digest, SessionSource::Web, None)?;
             db.record_login(principal, SessionSource::Web, true, None)

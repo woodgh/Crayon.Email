@@ -7172,6 +7172,22 @@ fn sso_providers_are_admin_managed_and_only_open_existing_accounts() {
 }
 
 #[test]
+fn verified_google_login_reuses_existing_dashboard_principal_without_mailbox() {
+    let f = setup(0, 0);
+    let email = "existing@gmail.com";
+    f.core.sign_up(email, PASSWORD).unwrap();
+    let before = f.core.registered_users(&f.admin).unwrap();
+    let session = f.core.google_login("Existing@Gmail.com").unwrap();
+    assert!(f.core.admin_roles(&session).unwrap().tenant);
+    assert!(!f.core.is_server_admin(&session).unwrap());
+    assert_eq!(before, f.core.registered_users(&f.admin).unwrap());
+    assert!(f.core.google_login("unregistered@gmail.com").is_err());
+    assert!(f.core.sso_login(email).is_err());
+    let admin = f.core.google_login("root@operator.test").unwrap();
+    assert!(f.core.is_server_admin(&admin).unwrap());
+}
+
+#[test]
 fn delete_domain_purges_delivery_queue_entries() {
     let f = setup(0, 0);
     let name = "queued.example";
